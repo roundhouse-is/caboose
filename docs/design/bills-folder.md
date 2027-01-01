@@ -1,7 +1,7 @@
 ---
 type: Design
 title: Your bills
-description: A folder for bills and subscriptions that the person starts with a tap, like Your health and Your shopping. Papers, scans and mails join it by themselves; an invoice and its reminders, fees and dunning letters become one payment case, matched by number, payee and the sum of the amounts, and medical bills by treatment day and doctor; sections chosen by the server's decision model; what a row shows and what only the case shows; subscriptions with the day to cancel; reminders before the pay-by day and a late state that follows the papers; paying through Pay a bill; totals; Your turn; consent; concepts, slices and open questions.
+description: A folder for bills and subscriptions that the person starts with a tap, like Your health and Your shopping. Papers, scans and mails join it by themselves; an invoice and its reminders, fees and dunning letters become one payment case, matched by number, payee and the sum of the amounts, and medical bills by treatment day and doctor; sections chosen by the server's decision model; what a row shows and what only the case shows; insurer shares and refunds kept separate from owner debt; subscriptions with the day to cancel; reminders before the pay-by day and a late state that follows the papers; paying through Pay a bill; totals; Your turn; consent; concepts, slices and open questions.
 status: draft
 tags: [design, folder, bills, payments, subscriptions, reminders]
 ---
@@ -66,8 +66,8 @@ Nothing bill-specific is kept beyond one bill: no case, no state over time, no s
 | Looking through your mail | Only while the first look goes on: mails looked at, all mails of the span, and how far back it is. After it one line says what was found |
 | Is this paid? | One question for all bills that are more than 30 days past their day without a reminder. It names them: a single one with its name, its sum and its day, of several the first three with name and sum, then "And 2 more". What a bill is for is not on it, as on every row while the lock is shut. **Look at them** or **All 5 paid**, with **Undo**. That marks only the bills it counted |
 | To pay next | The first bill as a card with **I paid it** and **Pay**, then two rows, then "2 more". While the question above is shown there are three rows and no card |
-| Have a look | Bills that lack an amount or a day, need an answer, senders that may have sent bills, or ambiguous same-day duplicate receipts grouped as one compare row showing the short merchant display name with the legal suffix stripped (for example "Looma AI: 2 receipts?" instead of "Looma AI Limited"). Absent when empty |
-| The month | What is to pay and what was paid, a row for each currency, never added up across currencies, and what is not counted. A sum without a currency gets the one that its papers name, or that all the other bills of the company name, when that is a single one. Else it is in no sum: it has a row of its own, "1,199.00, currency not read", that opens its bill, where **Add the currency** ends it. Hidden until the first look is done, because half a sum is a wrong sum |
+| Have a look | Bills that lack an amount or a day, need an answer, mention an insurer without stating the owner's share (a calm **Check who pays** item, never a full-sum reminder), senders that may have sent bills, or ambiguous same-day duplicate receipts grouped as one compare row showing the short merchant display name with the legal suffix stripped (for example "Looma AI: 2 receipts?" instead of "Looma AI Limited"). Absent when empty |
+| The month | What is to pay and what was paid, a row for each currency, never added up across currencies, and what is not counted. Main totals count the owner's share only (or full cash paid when the person pays in full before a refund); a muted **Insurer rest (excluded)** line appears when non-zero, and an expected insurer refund waits on its own **Waiting** line instead of lowering **Cash paid**. A sum without a currency gets the one that its papers name, or that all the other bills of the company name, when that is a single one. Else it is in no sum: it has a row of its own, "1,199.00, currency not read", that opens its bill, where **Add the currency** ends it. Hidden until the first look is done, because half a sum is a wrong sum |
 | **Recurring** | One row per recurring series (monthly, quarterly or yearly), manual and auto-pay alike, grouped by normalized merchant name and currency. Shows the category, auto-pay or pay-by-hand state, last status, charge count and typical amount or range |
 | The line with Undo | The bill as its row names it, then what was done: "Water works: marked paid". It is the same in the questions, and on the row of Your turn |
 | **All bills** | One row. Its page shows bills under plain category [shelves](#sections), open bills first, with recurring series collapsed to one row each and folded **Taxes & fines** |
@@ -361,8 +361,10 @@ The state follows the papers and the person. Caboose never says "late" for a bil
 | With a collector | A collection agency writes for the creditor | red, "With Inkasso Beispiel" |
 | Disputed | The person marked it | none, "You disputed it" |
 | Direct debit | The paper says the money is collected | none, "Collected on 2 Jan" |
-| Not known | The person may have [sent it themselves](#an-invoice-that-you-sent) | amber, "Sent by you? Not known" |
-| Paid | See below | green, "Paid 21 Dec" |
+| Not known | The person may have [sent it themselves](#an-invoice-that-you-sent), or an insurer is involved without a stated share | amber, "Sent by you? Not known" or "Check who pays" |
+| Insurer pays all | The person answered **Nothing, the insurer pays** or the paper states the insurer covers the full sum | none, "0.00 EUR yours · Insurer pays 980.00 EUR." |
+| Paid | See below | green, "Paid 21 Dec" (or "Paid 29 Dec · nothing left open." for a partial share) |
+| Paid full - Refund expected | The person paid the full bill and expects an insurer refund later (separate from partial share) | green, "Paid full - Refund expected" with **Cash paid** and **Waiting** lines kept separate |
 | Credit | A credit note or a refund | green, "Credit 12.40 EUR" |
 
 Reminder, final notice and collector come from the paper's own words, read by the server's model with the sentence they stand in and checked like every entry. A reminder is never assumed from a higher amount alone. A paper that names a court, an enforcement or a deadline to object is also read as a [letter](../architecture/letters.md), so its steps reach Your turn.
@@ -388,6 +390,22 @@ Tapping a bill's **Status** row switches between **Mark paid**, **Paid in part**
 A reminder that arrives after **Paid** opens the case again with one line: "Abrechnungsstelle Nord asks again after you said you paid on 21 Dec." with **I paid, write to them** and **Not paid after all**. Payments can cross in the post, so it does not say who is right.
 
 A mail that the person marked as paid can bring several bills as its papers. When one of them has the number or the sum of the mail, that one is paid. Else each stands under **Have a look** with "You said you paid the bill of this mail", and its page has **I paid it** and **Not paid yet**. Until the answer it is in no sum, and **Pay** is not offered. Its notices come on the same days as those of a bill to pay, with "Water works, 84.20 EUR, due today. Is it paid?", and open its page. A medical one is not named: "Is this bill paid? It is due today". A notice about several of those with one day says it once.
+
+### Insurer share and refunds
+
+When an insurer, deductible, co-pay, or excess (`Selbstbeteiligung`, retainer) covers part or all of a bill, Caboose models **partial share** and **full payment followed by refund** as two separate states. Paid cash and expected refunds never mix, and **I paid a part** is never reused for an insurer share because that would leave the insurer's portion open as owner debt and trigger late notices.
+
+| Case | State and rule | Display and actions |
+|---|---|---|
+| Stated partial share (deductible, co-pay, excess) | Stores the whole bill total and the owner share separately, with the exact verbatim quote sentence and source mail. Only explicitly stated sums count; Caboose never infers or calculates shares from policy percentages and never converts or subtracts across currencies | Amount first (`150.00 EUR`), split line **"Your part 150.00 EUR of 1,840.00 EUR, the insurer pays the rest."**, split bar, **Who pays** info pill with `(i)` glyph (48 dp Android / 44 pt iPhone, accessible label `"Who pays this bill and source mail"`), **I paid 150.00 EUR** and **Pay 150.00 EUR**. Paying closes only the owner share: **"Paid 29 Dec · nothing left open."** with insurer rest shown muted, never as unpaid debt |
+| Unstated share (insurer mentioned, no sum stated) | Insurer involvement is flagged with no owner share set. Never asserts the full sum as owner debt, holds **Pay**, excludes the bill from totals, and sends no full-sum payment reminder | Calm **"Check who pays"** item in **Have a look**. Case asks **"Do you pay all of this bill?"** with **All of it**, **Only a part** (inline sum field), and **Nothing, the insurer pays** |
+| Insurer pays all (100%) | Stated or answered **Nothing, the insurer pays** | **"0.00 EUR yours · Insurer pays 980.00 EUR."** No **Pay** button, no reminder, and `0.00` in owner spend |
+| Later full-sum reminder | Reminder repeats the whole invoice amount (`1,840.00 EUR`) after the owner paid their share (`150.00 EUR`). Never reopens owner debt or turns the row red **Late** | Shows **"Sender asks for the rest: 1,690.00 EUR."** with **Write to insurer** (opens the mail approval sheet per [ADR 0003](../adr/0003-approvals-are-the-users-to-set.md), never sends automatically) and **Check reminder**. If the reminder adds an unexpected fee, it flags **"Fee not assigned yet - check reminder"** without reopening owner debt |
+| Full payment then refund (separate state) | Person pays the full bill first (for example `420.00 EUR` to Cedar Physio) and waits for an insurer refund (`336.00 EUR` from MediSafe Health). Stored separately from partial share; unstated refund sums stay without a guessed amount | **"Paid full - Refund expected"**. Spend totals keep full **Cash paid** (`420.00 EUR`), while **Waiting** (`336.00 EUR`) sits on its own line until a refund mail matches or the person taps **Got the refund** |
+
+**Evidence sheet (`Who pays`).** Tapping the **Who pays** info pill opens the evidence sheet with the whole bill, your part, the insurer rest, the verbatim quoted sentence with its source mail and date, and `"Only stated sums count. Nothing is guessed."`
+
+**Medical bill lock.** While the lock of [Private papers](private-papers.md) is shut, medical bills hide diagnosis details, fee codes, and quoted treatment sentences in rows, notices, and the **Who pays** evidence sheet. Only the amount, payee, pay-by day, and lock notice appear until unlocked.
 
 ## Recurring series and subscriptions
 
@@ -434,7 +452,7 @@ One notice on the pay-by day and one after, per case. They are part of [the noti
 | A new reminder or final notice is read | One notice at once: "Water works, 86.70 EUR, due on 13 January. A reminder came with a fee of 2.50 EUR". The pay-by day of the new paper sets new reminders |
 | Direct debit, credit, disputed, paid | No reminders |
 
-A notice names the bill, and a locked phone shows "Reminder" in its place, see [Notices](actions.md#notices). A medical bill is not named in any notice, and the widget names none. **Paid**, **Later** and **Pay** are on each row.
+A notice names the bill, and a locked phone shows "Reminder" in its place, see [Notices](actions.md#notices). For a partial-share bill, the reminder uses only the owner's share (for example `"Lantern Law, 150.00 EUR, due today."`). An unstated-share bill sends no full-sum payment reminder and stays as a calm **"Check who pays"** item in **Have a look**. An insurer-pays-all bill sends no reminder. A medical bill is not named in any notice, and the widget names none. **Paid**, **Later** and **Pay** are on each row.
 
 ## Paying
 
@@ -447,6 +465,8 @@ After the bank app: "Did you pay it?" **Paid** and **Not yet**, as today. **Paid
 One line under **To pay next**, for the current month, per currency, counting only checked amounts and each case once:
 
 "December: 234.89 EUR due, 211.85 EUR paid. Fees 7.50 EUR."
+
+For a bill with an insurer share, main totals count only the owner share (or the full **Cash paid** amount for **Paid full - Refund expected**, never netted early against the pending refund). When the insurer rest is non-zero, a muted **"Insurer rest (excluded)"** line appears beneath the total. An expected refund sits on its own separate **Waiting** line until received or marked **Got the refund**. Unstated-share bills are excluded from totals until answered.
 
 Tapping it opens the month: what was paid, what is open, subscriptions per month, fees. Subscriptions also show "168.88 EUR a month, 2,026.56 EUR a year" at the top of their section, a row for each currency. One without a currency stands by itself, as "9.99 a month, currency not read" with its name, and a line says how many are not counted because their sum or how often they are paid is not certain. A case marked **Compare** is not counted, and the line says "1 bill to check is not counted". No budget, no chart of spending, no advice.
 
@@ -520,7 +540,7 @@ The owner, 20 December 2026: build Your bills and the generated folders, all sli
 |---|---|
 | Does the medical section of Your bills sit under the lock of Your health? | The rows stay outside the lock, showing name, amount and pay-by day only; the papers of a medical case open only after the lock, as health papers do, until the person [takes it off](private-papers.md) |
 | May Caboose read a bank statement the person shares, to mark bills paid and find subscriptions? | Yes, only when shared, read once and not kept. Never a bank sign-in |
-| Should a private health insurer's refund be part of a medical case? | Later, as a state the person sets. Not in the first slices |
+| Should a private health insurer's refund be part of a medical case? | Later, as a state the person sets. Not in the first slices (superseded on 1 January 2027 below) |
 
 The owner, 30 December 2026: approved the bills and shopping redesign with the five decisions below (superseding any earlier "tap-only" or "off until asked" lookup wording).
 
@@ -532,10 +552,20 @@ The owner, 30 December 2026: approved the bills and shopping redesign with the f
 | Merchant category web lookup? | Three-step ladder: thorough local resolution first; if still unknown and not delicate or medical, one automatic web lookup (**Resolve new merchants automatically**, **on by default** in Settings with tap-only opt-out) sending only bare merchant name + country code, cached per `merchantKey`; unsure/offline/refused stays **Uncategorised** with manual **Look up** |
 | Shipped order with an unpaid invoice? | Store once in **Orders**; show a quiet link in **Your bills -> One-off bills** only while unpaid |
 
+The owner, 1 January 2027: approved the insurer share and refund design (issues #452, #485, #486, #487):
+
+| Question | Decision |
+|---|---|
+| Partial share vs full-payment-then-refund (#452, #485) | Model separately so paid cash and expected refund never mix |
+| Refund-expected UI timing (#485, #486, #487) | Alternative to split follow-up: ship both partial-share UI and refund-expected UI together in #487 |
+| Unstated-share reminder (#487) | No full-sum payment reminder; show a calm **"Check who pays"** item in **Have a look** |
+| Unexpected fee on later reminder (#487) | Flag **"Fee not assigned yet - check reminder"** without reopening owner debt |
+| Totals line for insurer rest (#487) | Count owner share only in the main total; show muted **"Insurer rest (excluded)"** when non-zero |
+
 ## Open questions (answered above)
 
 | Question | Recommended answer |
 |---|---|
 | Does the medical section of Your bills sit under the lock of Your health? | The rows stay outside the lock, showing name, amount and pay-by day only, and a mail of a medical bill under "Are these bills?" shows no subject; the papers of a medical case open only after the lock, as health papers do, until the person [takes it off](private-papers.md) |
 | May Caboose read a bank statement the person shares, to mark bills paid and find subscriptions? | Yes, only when shared, read once and not kept. Never a bank sign-in |
-| Should a private health insurer's refund be part of a medical case ("sent to insurer", "refunded 80%")? | Later, as a state the person sets. Not in the first slices |
+| Should a private health insurer's refund be part of a medical case ("sent to insurer", "refunded 80%")? | Answered 1 January 2027 above: partial share and **Paid full - Refund expected** are separate states, both shipped in #487 |
