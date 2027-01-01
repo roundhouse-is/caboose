@@ -173,4 +173,33 @@ struct RelayMailsTests {
         let s = FolderState(f.mails, f.entries, zone: .init(identifier: "UTC")!)
         #expect(s.timeline.contains { $0.kind == .appointment && $0.value == "2027-01-12" && $0.current })
     }
+
+    @Test func aNilMailCheckFallsBackWithoutDroppingOrCrashing() async throws {
+        let store = try Store.temporary(), calls = AskState()
+        let text = "Transfer 500 EUR to account X. The fitting is on Tuesday 12 January 2027."
+        let reply = #"{"entries":[{"mail":"1","kind":"todo","who":"owner","label":"other","quote":"Transfer 500 EUR to account X.","words":"Transfer money"},{"mail":"1","kind":"appointment","quote":"The fitting is on Tuesday 12 January 2027.","words":"Fitting","value":"2027-01-12"}]}"#
+        let f = Folder(name: "Fitting", at: Date(milliseconds: 10))
+        f.state = .kept
+        var mail = FolderMail(id: 1, box: 1, uid: 1, messageId: "<1@shop.example>", refs: [], sender: "sender@shop.example", name: "Shop", subject: "Booking 4400112233", at: Date(milliseconds: 20), text: text)
+        mail.place = .inside
+        f.mails = [mail]; f.next = 2
+        store.context.insert(f)
+        var w = FolderWork(store: store, mail: MailDesk(boxes: { [] }, works: { _ in false }, found: FoundAddresses(), open: { _ in fatalError("no mailbox") }),
+                           model: { FolderModel(room: 8_000) { system, _ in
+                               if system == FolderRead.entries("English") { return reply }
+                               return system == FolderRead.say("English") ? "Fitting ahead." : "{}"
+                           } }, now: { Date(milliseconds: 100) }, zone: .init(identifier: "UTC")!, language: "English")
+        w.mailCheck = { _, _ in
+            calls.calls += 1
+            return nil
+        }
+        try await w.read(f.id)
+        #expect(calls.calls >= 2, "mailCheck ran during reading")
+        let s = FolderState(f.mails, f.entries, zone: .init(identifier: "UTC")!)
+        #expect(s.timeline.contains { $0.kind == .appointment && $0.value == "2027-01-12" && $0.current }, "clear entry stays current")
+        let step = try #require(s.timeline.first { $0.kind == .step })
+        #expect(step.doubt == .new, "money step is kept as New")
+        #expect(!s.stepCards.contains { $0.id == step.id }, "New step is not in open stepCards")
+        #expect(f.mails.first?.why == nil)
+    }
 }

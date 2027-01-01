@@ -414,8 +414,8 @@ class FolderCasesTest {
         model.heard = listOf(call); model.matter = """{"name":"Laptop repair","search":["laptop","repair"]}"""
         val other = JsonObject(call + ("text" to JsonPrimitive("They will surely pay you 500 euros.")))
         val id = work.from(listOf(line(70, call), line(71, other, mine = false)))!!
-        assertEquals(inside.size - 1, dao.mailsOnce(id).count { it.place == "in" }); assertEquals(setOf(70L), dao.entriesOnce(id).map { it.sourceId }.toSet())
-        assertEquals("waits" to "unsure", dao.mailsOnce(id).single { it.messageId == "<told@mail.example>" }.let { it.place to it.why })
+        assertEquals(inside.size, dao.mailsOnce(id).count { it.place == "in" }); assertEquals(setOf(70L), dao.entriesOnce(id).map { it.sourceId }.toSet())
+        assertEquals("in" to "", dao.mailsOnce(id).single { it.messageId == "<told@mail.example>" }.let { it.place to it.why })
         assertFalse("the words of the assistant are no source", "500 euros" in model.last); assertEquals("nothing is kept yet", emptyList<Folder>(), dao.keptOnce())
         val event = dao.entriesOnce(id).single { it.kind == "event" }
         work.keep(id, dao.mailsOnce(id).filter { it.place == "in" }.map { it.id }.toSet(), setOf(event.id)); work.read(id)
@@ -572,10 +572,13 @@ class FolderCasesTest {
         val id = work.find("Laptop repair", listOf("laptop", "repair"))!!
         assertEquals("nobody said yes yet", emptyList<Folder>(), dao.keptOnce())
         val mails = dao.mailsOnce(id)
-        assertEquals(inside.size - 1, mails.count { it.place == "in" }); assertEquals(setOf("sender", "failed", "number", "unsure"), mails.filter { it.place == "waits" }.map { it.why }.toSet())
-        assertEquals("waits" to "unsure", mails.single { it.messageId == "<told@mail.example>" }.let { it.place to it.why })
+        assertEquals(inside.size, mails.count { it.place == "in" }); assertEquals(setOf("sender", "failed", "number"), mails.filter { it.place == "waits" }.map { it.why }.toSet())
+        assertEquals("in" to "", mails.single { it.messageId == "<told@mail.example>" }.let { it.place to it.why })
         assertEquals("nothing was read for entries before the yes", setOf(FolderRead.SORT), model.asked.toSet())
         work.keep(id, mails.filter { it.place == "in" }.map { it.id }.toSet()); work.read(id)
+        val toldId = dao.mailsOnce(id).single { it.messageId == "<told@mail.example>" }.id
+        val toldEntries = dao.entriesOnce(id).filter { it.source == FolderEntry.MAIL && it.sourceId == toldId }
+        assertEquals(2, toldEntries.size); assertTrue(toldEntries.all { it.doubt == FolderEntry.NEW && !it.sure })
         val s = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)
         assertEquals("2027-01-11", s.promised!!.value); assertEquals("Hand the laptop to Swiftbox", s.next!!.words); assertEquals("2026-12-18", s.next!!.by.toString())
         assertEquals("The screen is late. Your laptop should be ready on Monday 11 January.", dao.one(id)!!.said)
@@ -911,6 +914,13 @@ class FolderCasesTest {
         val throwingEntry = FolderEntry(id = 1, folderId = 1, kind = "step", who = "person", words = "Transfer money", quote = "Transfer 500 EUR to account X.", sourceId = 2, at = okMail.at)
         val fell = FolderRead.reviewed(listOf(throwingEntry), listOf(okMail.copy(paper = "", text = "Transfer 500 EUR to account X."))) { _, _ -> throw IllegalStateException("model unavailable") }.single()
         assertEquals(FolderEntry.NEW, fell.doubt)
+        val replyMail = okMail.copy(paper = "", part = 0L, byPerson = true)
+        val replyStep = FolderEntry(id = 2, folderId = 1, kind = "step", who = "person", words = "Forward receipts", quote = replyMail.text, sourceId = 2, at = replyMail.at, reply = true, doubt = FolderEntry.NEW)
+        val unconfirmedReply = FolderState.settle(listOf(replyStep), listOf(replyMail), zone)
+        assertFalse(FolderReply.canReply(FolderState(listOf(replyMail), unconfirmedReply, zone), unconfirmedReply.single()))
+        val confirmedReply = FolderState.settle(listOf(replyStep.copy(confirmed = true)), listOf(replyMail), zone)
+        assertEquals(FolderEntry.NEW, confirmedReply.single().doubt)
+        assertTrue(FolderReply.canReply(FolderState(listOf(replyMail), confirmedReply, zone), confirmedReply.single()))
     }
 
     @Test fun nothingFoundMakesNoFolder() = run { work, dao, _ -> assertNull(work.find("Bicycle", listOf("bicycle"))); assertTrue(dao.folders.isEmpty()) }

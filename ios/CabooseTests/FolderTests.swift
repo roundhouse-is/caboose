@@ -379,11 +379,13 @@ import Testing
     @Test func fromTheSentenceToThePage() async throws {
         let store = try Store.temporary(), m = model(Self.well), w = work(m, store), f = try #require(try await w.find("Laptop repair", ["laptop", "repair"]))
         #expect(store.folders.isEmpty && f.state == .offer, "nobody said yes yet")
-        #expect(f.inside == inside.count - 1 && Set(f.mails.filter { $0.place == .waits }.map(\.why)) == [.sender, .failed, .number, .unsure])
-        let told = f.mails.first { $0.messageId == "<told@mail.example>" }
-        #expect(told?.place == .waits && told?.why == .unsure)
+        #expect(f.inside == inside.count && Set(f.mails.filter { $0.place == .waits }.map(\.why)) == [.sender, .failed, .number])
+        let told = try #require(f.mails.first { $0.messageId == "<told@mail.example>" })
+        #expect(told.place == .inside && told.why == nil)
         #expect(Set(m.asked) == [FolderRead.sort], "nothing was read for entries before the yes")
         w.keep(f, insiders(f)); try await w.read(f.id)
+        let toldEntries = f.entries.filter { $0.mail == told.id }
+        #expect(toldEntries.count == 2 && toldEntries.allSatisfy { $0.doubt == .new && !$0.sure })
         let state = FolderState(f.mails, f.entries, zone: zone), asked = m.asked.count
         #expect(store.folders == [f] && state.promised?.value == "2027-01-11" && state.next?.words == "Hand the laptop to Swiftbox" && state.next?.by?.iso == "2026-12-18" && f.said == Self.well)
         #expect(m.inputs.allSatisfy { !$0.contains("gateway") } && FolderWork.unread(f).isEmpty)
@@ -492,6 +494,14 @@ import Testing
         okMail.paper = .mail
         okMail.part = 1
         #expect(FolderRead.titles(#"{"titles":[{"mail":"1","title":"Forward all receipts"}]}"#, [.init(mail: okMail, text: okMail.text)])[2] == "Forward all receipts")
+        var replyMail = okMail; replyMail.paper = nil; replyMail.part = nil; replyMail.byPerson = true
+        var replyStep = FolderEntry(id: 2, kind: .step, words: "Forward receipts", yours: true, quote: replyMail.text, mail: 2, at: replyMail.at, doubt: .new)
+        replyStep.reply = true
+        let unconfirmedReply = FolderState.settle([replyStep], [replyMail], zone: zone)
+        #expect(!FolderReply.canReply(FolderState([replyMail], unconfirmedReply, zone: zone), unconfirmedReply[0]))
+        replyStep.confirmed = true
+        let confirmedReply = FolderState.settle([replyStep], [replyMail], zone: zone)
+        #expect(confirmedReply[0].doubt == .new && FolderReply.canReply(FolderState([replyMail], confirmedReply, zone: zone), confirmedReply[0]))
     }
 }
 
