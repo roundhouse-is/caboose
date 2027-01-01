@@ -164,11 +164,27 @@ nonisolated enum FolderCheck {
     private static let start = Finder(#"(?<![\d.:])(?<!\d\s?[-–]\s?)\d{1,2}[.:]\d{2}(?![\d.:])"#)
 
     private static let hour = Finder(#"(?i)(?<![\d.,:])(\d{1,2})(?:[.:h](\d{2}))?(?![\d:])\s*(am|pm|a\.m|p\.m)?"#)
+    private static let rangeSep = Finder(#"(?i)^\s*(?:[-\u2013]|to)\s*$"#)
     static func clock(_ quote: String, _ t: (hour: Int, minute: Int)) -> Bool {
-        hour.groups(quote).contains { m in
-            let h = m[1].flatMap { Int($0) } ?? 0, half = m[3]?.lowercased().first
+        let matches = hour.all(in: quote), q = quote as NSString
+        return matches.indices.contains { i in
+            let match = matches[i], m = match.groups
+            let h = m[1].flatMap { Int($0) } ?? 0, min = m[2].flatMap { Int($0) } ?? 0
+            var half = m[3]?.lowercased().first
+            if half == nil, (1...12).contains(h), i + 1 < matches.count {
+                let nextMatch = matches[i + 1], next = nextMatch.groups
+                let nextHalf = next[3]?.lowercased().first
+                let nextH = next[1].flatMap { Int($0) } ?? 0, nextMin = next[2].flatMap { Int($0) } ?? 0
+                let between = q.substring(with: NSRange(location: NSMaxRange(match.at), length: nextMatch.at.location - NSMaxRange(match.at)))
+                if (nextHalf == "a" || nextHalf == "p"), (1...12).contains(nextH), rangeSep.hit(between) {
+                    // "11 - 12pm" starts in the morning and "11 - 12am" at night.
+                    if nextH == 12, h < 12 { half = nextHalf == "p" ? "a" : "p" }
+                    else if h == 12, nextH < 12 { half = nextHalf }
+                    else if h < nextH || (h == nextH && min < nextMin) { half = nextHalf }
+                }
+            }
             let full = half == "p" ? (h < 12 ? h + 12 : h) : half == "a" && h == 12 ? 0 : h
-            return full == t.hour && (m[2].flatMap { Int($0) } ?? 0) == t.minute
+            return full == t.hour && min == t.minute
         }
     }
 

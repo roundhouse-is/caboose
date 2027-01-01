@@ -22,6 +22,7 @@ nonisolated enum Invites {
     private static let head = Finder("(?is)^(\(on)|\(calledOff)|\(no))(?: (?:with note|mit notiz|mit hinweis))?\\s*:\\s*(.+)$")
     private static let offs = Finder("(?i)^(?:\(calledOff))$"), nos = Finder("(?i)^(?:\(no))$")
     private static let clock = Finder(#"(?i)(?<![\d.:])(\d{1,2})(?:[.:]([0-5]\d))?\s*(am|pm|a\.m\.|p\.m\.|uhr|h)?(?![\p{L}\d:])"#)
+    private static let rangeSep = Finder(#"(?i)^\s*(?:[-\u2013]|to)\s*$"#)
     private static let lead = Finder(#"^(?:\p{L}+\.?,?\s*)?$"#)
     static let label = "invite"
 
@@ -80,15 +81,26 @@ nonisolated enum Invites {
         guard let first = seen.first, !first.unsure, lead.hit(n.substring(to: first.at.location)), let day = day(first, sent) else { return nil }
         let next = seen.count > 1 ? seen[1] : nil
         let second = next.flatMap { $0.unsure ? nil : Self.day($0, day) }
-        let from = first.at.location + first.at.length, hours = clock.groups(n.substring(with: NSRange(location: from, length: (next?.at.location ?? n.length) - from)))
+        let from = first.at.location + first.at.length, until = n.substring(with: NSRange(location: from, length: (next?.at.location ?? n.length) - from))
+        let hours = clock.all(in: until), u = until as NSString
         func half(_ s: String?) -> String? { let h = (s ?? "").lowercased().replacingOccurrences(of: ".", with: ""); return h == "am" || h == "pm" ? h : nil }
         var time = ""
-        if let c = hours.first, let h = Int(c[1] ?? "") {
-            // "9 - 10pm": the half of the day stands once.
-            let by = half(c[3]) ?? (c[3] == nil && hours.count > 1 ? half(hours[1][3]) : nil)
+        if let firstHour = hours.first, let h = Int(firstHour.groups[1] ?? "") {
+            let c = firstHour.groups, min = Int(c[2] ?? "") ?? 0
+            // "9 - 10pm": the half of the day stands once; "11 - 12pm" starts in the morning and "11 - 12am" at night.
+            var by = half(c[3])
+            if by == nil, c[3] == nil, (1...12).contains(h), hours.count > 1 {
+                let nextHour = hours[1], nextH = Int(nextHour.groups[1] ?? "") ?? 0, nextMin = Int(nextHour.groups[2] ?? "") ?? 0
+                let between = u.substring(with: NSRange(location: NSMaxRange(firstHour.at), length: nextHour.at.location - NSMaxRange(firstHour.at)))
+                if let nextHalf = half(nextHour.groups[3]), (1...12).contains(nextH), rangeSep.hit(between) {
+                    if nextH == 12, h < 12 { by = nextHalf == "pm" ? "am" : "pm" }
+                    else if h == 12, nextH < 12 { by = nextHalf }
+                    else if h < nextH || (h == nextH && min < nextMin) { by = nextHalf }
+                }
+            }
             let bare = by == nil && c[3] == nil && c[2] == nil
             if !bare, h <= 23, by == nil || (1...12).contains(h) {
-                time = String(format: "T%02d:%02d", by == "pm" ? h % 12 + 12 : by == "am" ? h % 12 : h, Int(c[2] ?? "") ?? 0)
+                time = String(format: "T%02d:%02d", by == "pm" ? h % 12 + 12 : by == "am" ? h % 12 : h, min)
             }
         }
         // An evening that ends after midnight is one day.
@@ -96,10 +108,11 @@ nonisolated enum Invites {
         return (day.iso + time, last)
     }
 
-    /// Without a year it is the next such day from `near` on. A weekday that does not fit makes it no day.
+    /// Without a year it is the closest such day from a month before `near` on. A weekday that does not fit makes it no day.
     private static func day(_ s: SeenDay, _ near: Day) -> Day? {
-        (s.year.map { [$0] } ?? [near.year, near.year + 1]).compactMap { Day(String(format: "%04d-%02d-%02d", $0, s.month, s.day)) }
-            .first { d in (s.year != nil || d >= near) && (s.weekday == nil || s.weekday == d.weekday) }
+        let since = near.plus(months: -1)
+        return (s.year.map { [$0] } ?? [near.year - 1, near.year, near.year + 1]).compactMap { Day(String(format: "%04d-%02d-%02d", $0, s.month, s.day)) }
+            .first { d in (s.year != nil || d > since) && (s.weekday == nil || s.weekday == d.weekday) }
     }
 
     /// The entry of `i`, from the mail `m`. A cancelled one says so and has no day.

@@ -211,10 +211,15 @@ import Testing
         #expect(FolderAsk.pick("f7", [w]).map(\.folder) == [f], "an old chat's f id is accepted quietly")
     }
 
-    @Test func monthFirstRangeKeepsBothDaysAndYear() {
+    @Test func monthFirstRangeKeepsBothDaysAndYearAndClockSharesRangeSuffix() {
         #expect(FolderDates.find("Feb 9 - 12, 2027").map { [$0.year, $0.month, $0.day] } == [[2027, 2, 9], [2027, 2, 12]])
         #expect(FolderDates.find("Feb 9 - 12pm").map { [$0.year, $0.month, $0.day] } == [[nil, 2, 9]])
         #expect(FolderDates.find("Feb 9 - 12 Mar 2027").map { [$0.year, $0.month, $0.day] } == [[nil, 2, 9], [2027, 3, 12]])
         #expect(FolderDates.find("Tue Feb 9 - 12, 2027").first?.weekday == 2)
+        // Repro: FolderCheck.clock must read "11 - 12pm" as 11:00 and not 23:00, and share the suffix for "9 - 10pm".
+        #expect(FolderCheck.clock("11 - 12pm", (11, 0)))
+        #expect(!FolderCheck.clock("11 - 12pm", (23, 0)))
+        #expect(FolderCheck.clock("9 - 10pm", (21, 0)))
+        #expect(!FolderCheck.clock("9 - 10pm", (9, 0)))
     }
 }

@@ -30,6 +30,7 @@ object Invites {
     private val off = Regex(OFF, RegexOption.IGNORE_CASE)
     private val no = Regex(NO, RegexOption.IGNORE_CASE)
     private val clock = Regex("(?<![\\d.:])(\\d{1,2})(?:[.:]([0-5]\\d))?\\s*(am|pm|a\\.m\\.|p\\.m\\.|uhr|h)?(?![\\p{L}\\d:])", RegexOption.IGNORE_CASE)
+    private val rangeSep = Regex("^\\s*(?:[-\\u2013]|to)\\s*$", RegexOption.IGNORE_CASE)
     private val lead = Regex("^(?:\\p{L}+\\.?,?\\s*)?$")
 
     /** The event of [m], or null when it is no calendar mail or neither its file nor its subject gives a day. */
@@ -82,19 +83,29 @@ object Invites {
         val until = text.substring(first.at.last + 1, seen.getOrNull(1)?.at?.first ?: text.length); val hours = clock.findAll(until).toList()
         fun half(s: String) = s.lowercase().replace(".", "").takeIf { it == "am" || it == "pm" }
         val time = hours.firstOrNull()?.let { c ->
-            val h = c.groupValues[1].toInt(); val mark = c.groupValues[3]
-            // "9 - 10pm": the half of the day stands once.
-            val by = half(mark) ?: if (mark.isEmpty()) hours.getOrNull(1)?.let { half(it.groupValues[3]) } else null
+            val h = c.groupValues[1].toInt(); val min = c.groupValues[2].toIntOrNull() ?: 0; val mark = c.groupValues[3]
+            // "9 - 10pm": the half of the day stands once; "11 - 12pm" starts in the morning and "11 - 12am" at night.
+            val by = half(mark) ?: if (mark.isEmpty()) hours.getOrNull(1)?.let { next ->
+                val nextHalf = half(next.groupValues[3]) ?: return@let null
+                val nextH = next.groupValues[1].toInt(); val nextMin = next.groupValues[2].toIntOrNull() ?: 0
+                if (h !in 1..12 || nextH !in 1..12 || !rangeSep.matches(until.substring(c.range.last + 1, next.range.first))) return@let null
+                when {
+                    nextH == 12 && h < 12 -> if (nextHalf == "pm") "am" else "pm"
+                    h == 12 && nextH < 12 -> nextHalf
+                    h < nextH || h == nextH && min < nextMin -> nextHalf
+                    else -> null
+                }
+            } else null
             if (by == null && mark.isEmpty() && c.groupValues[2].isEmpty() || h > 23 || by != null && h !in 1..12) null
-            else LocalTime.of(when (by) { "pm" -> h % 12 + 12; "am" -> h % 12; else -> h }, c.groupValues[2].toIntOrNull() ?: 0)
+            else LocalTime.of(when (by) { "pm" -> h % 12 + 12; "am" -> h % 12; else -> h }, min)
         }
         // An evening that ends after midnight is one day.
         return "$day${time?.let { "T$it" }.orEmpty()}" to (second?.takeIf { it > day && (time == null || it > day.plusDays(1)) }?.toString().orEmpty())
     }
 
-    /** Without a year it is the next such day from [near] on. A weekday that does not fit makes it no day. */
-    private fun day(s: SeenDay, near: LocalDate): LocalDate? = (s.year?.let { listOf(it) } ?: listOf(near.year, near.year + 1))
-        .mapNotNull { y -> runCatching { LocalDate.of(y, s.month, s.day) }.getOrNull() }.firstOrNull { d -> (s.year != null || d >= near) && (s.weekday == null || s.weekday == d.dayOfWeek) }
+    /** Without a year it is the closest such day from a month before [near] on. A weekday that does not fit makes it no day. */
+    private fun day(s: SeenDay, near: LocalDate): LocalDate? = (s.year?.let { listOf(it) } ?: listOf(near.year - 1, near.year, near.year + 1))
+        .mapNotNull { y -> runCatching { LocalDate.of(y, s.month, s.day) }.getOrNull() }.firstOrNull { d -> (s.year != null || d > near.minusMonths(1)) && (s.weekday == null || s.weekday == d.dayOfWeek) }
 
     /** The entry of [i], from the mail [m]. A cancelled one says so and has no day. */
     private fun entry(m: FolderMail, i: Invite) = FolderEntry(folderId = m.folderId, kind = if (i.off) "event" else "appointment", label = LABEL, words = if (i.off) "Cancelled: ${i.title}" else i.title,

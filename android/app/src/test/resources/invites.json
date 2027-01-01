@@ -45,6 +45,31 @@
    }
   },
   {
+   "say": "Google, morning to noon keeps morning before noon",
+   "subject": "Invitation: Lunch @ Tue 9 Feb 2027 11 - 12pm (CET)",
+   "event": {
+    "title": "Lunch",
+    "start": "2027-02-09T11:00"
+   }
+  },
+  {
+   "say": "Google, recent past day without a year stays in this year",
+   "subject": "Accepted: Meeting @ 4 Jan",
+   "event": {
+    "title": "Meeting",
+    "start": "2027-01-04"
+   }
+  },
+  {
+   "say": "Google, American month-first range keeps its end day",
+   "subject": "Accepted: Tom visiting @ Feb 9 - 12, 2027",
+   "event": {
+    "title": "Tom visiting",
+    "start": "2027-02-09",
+    "last": "2027-02-12"
+   }
+  },
+  {
    "say": "Google, in 24 hours",
    "subject": "Invitation: Picking up Tom @ Tue 9 Feb 2027 21:00 - 22:00 (CET)",
    "event": {
