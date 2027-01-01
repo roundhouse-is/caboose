@@ -174,7 +174,7 @@ class ParcelLookTest {
         val undoReal = ParcelDesk.real(app, p.id)!!; val r = ParcelDesk.one(app, p.id)!!
         assertEquals("Show number", rows().primaryButton); assertEquals(2, ParcelPlan.notices(r, "", zone).size); assertEquals("You said that this one is real.", ParcelPlan.sender(r))
         assertNull(ParcelDesk.real(app, p.id))
-        // Undo via back restores unsure, and the returned step does the same.
+        // Undo via back exercises the guarded fallback branch, and the returned step does the same.
         ParcelDesk.back(app, p.id)
         val reverted = ParcelDesk.one(app, p.id)!!
         assertFalse(reverted.real); assertEquals("Look", rows().primaryButton); assertEquals(0, ParcelPlan.notices(reverted, "", zone).size)
@@ -183,6 +183,42 @@ class ParcelLookTest {
         // Re-mark real for the backup check.
         ParcelDesk.real(app, p.id)
         assertEquals(r, Json.decodeFromString(ParcelCopy.serializer(), Json.encodeToString(ParcelCopy.serializer(), ParcelDesk.copy(app))).parcels.single())
+    }
+    @Test fun `real undo ignores received parcels and clears stale say undo`() = runBlocking {
+        val shopping = ShopDesk.start(app); val id = AppDb.get(app).folders().insert(Folder(name = "Voltwerk: lamp", state = Folder.KEPT, createdAt = now))
+        ShopDesk.dao(app).putPage(ShopPage(id, ShopPage.ORDER, parentId = shopping, number = "VW-418833"))
+        ParcelDesk.change(app) { listOf(Parcel(id = "p_real", carrier = "Parcelway", number = "551200987705", order = "$id", trust = Parcel.UNSURE, mails = listOf(ParcelMail(at = now)))) }
+        val undoReal = ParcelDesk.real(app, "p_real")!!
+        assertTrue(ParcelDesk.one(app, "p_real")!!.real)
+        // Marking the order received moves the parcel to picked; undoReal and back must not drop real.
+        ShopDesk.markReceived(app, id)!!
+        assertEquals(Parcel.PICKED, ParcelDesk.one(app, "p_real")?.state)
+        assertNull(ParcelDesk.real(app, "p_real"))
+        undoReal()
+        assertTrue(ParcelDesk.one(app, "p_real")!!.real)
+        assertEquals(Parcel.PICKED, ParcelDesk.one(app, "p_real")?.state)
+        ParcelDesk.back(app, "p_real")
+        ParcelDesk.one(app, "p_real")!!.let {
+            assertEquals(Parcel.WAITING, it.state)
+            assertFalse(it.mine)
+            assertTrue(it.real)
+        }
+        assertEquals(0L, ShopDesk.dao(app).page(id)!!.receivedAt)
+        // say(PICKED) followed by notHere clears the stale say undo so back reverts real.
+        ParcelDesk.say(app, "p_real", Parcel.PICKED)
+        assertTrue(ShopDesk.dao(app).page(id)!!.receivedAt > 0L)
+        ShopDesk.notHere(app, id)!!
+        ParcelDesk.one(app, "p_real")!!.let {
+            assertEquals(Parcel.WAITING, it.state)
+            assertFalse(it.mine)
+            assertTrue(it.real)
+        }
+        ParcelDesk.back(app, "p_real")
+        assertFalse(ParcelDesk.one(app, "p_real")!!.real)
+        // A parcel that is no longer waiting cannot be marked real.
+        ParcelDesk.say(app, "p_real", Parcel.NOT_MINE)
+        assertNull(ParcelDesk.real(app, "p_real"))
+        ParcelDesk.back(app, "p_real")
     }
     @Test fun `a linked picture goes to another host only after a tap`() = runBlocking {
         val seen = ArrayList<String>()

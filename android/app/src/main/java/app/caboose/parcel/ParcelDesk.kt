@@ -163,17 +163,22 @@ object ParcelDesk {
 
     /** The person says that a parcel of an unknown sender is real. From then on it is one like any other. The returned step takes it back. */
     suspend fun real(ctx: Context, id: String): (suspend () -> Unit)? {
-        val was = one(ctx, id)?.takeIf { !it.real } ?: return null
-        change(ctx) { l -> l.map { if (it.id == id) it.copy(real = true) else it } }
-        val back: suspend () -> Unit = { change(ctx) { l -> l.map { if (it.id == id) it.copy(real = was.real) else it } } }
-        undo = id to back
-        return back
+        val was = one(ctx, id)?.takeIf { it.unsure && it.state == Parcel.WAITING } ?: return null
+        var changed = false
+        change(ctx) { l ->
+            changed = false
+            l.map { if (it.id == id && it.unsure && it.state == Parcel.WAITING) { changed = true; it.copy(real = true) } else it }
+        }
+        if (!changed) return null
+        undo?.takeIf { it.first == id }?.let { undo = null }
+        return { change(ctx) { l -> l.map { if (it.id == id && it.state == Parcel.WAITING && !it.mine && it.trust == Parcel.UNSURE) it.copy(real = was.real) else it } } }
     }
 
     /** The person has the whole [order], so nothing of it waits any more. The returned step takes that back. */
     suspend fun received(ctx: Context, order: Long, at: Long): suspend () -> Unit {
         val ids = load(ctx).filter { it.order == "$order" && it.state == Parcel.WAITING && !it.unsure }.map { it.id }.toSet()
         change(ctx) { l -> l.map { if (it.id in ids) it.copy(state = Parcel.PICKED, stateAt = at, mine = true) else it } }
+        undo?.takeIf { it.first in ids }?.let { undo = null }
         return { change(ctx) { l -> l.map { if (it.id in ids && it.state == Parcel.PICKED && it.stateAt == at) it.copy(state = Parcel.WAITING, stateAt = 0, mine = false) else it } } }
     }
 
@@ -182,6 +187,7 @@ object ParcelDesk {
         // Picked up on a parcel comes a moment before the order is received by it.
         val was = load(ctx).filter { it.order == "$order" && it.state == Parcel.PICKED && it.mine && it.stateAt in at - MOMENT_MS..at }.associateBy { it.id }
         change(ctx) { l -> l.map { if (it.id in was) it.copy(state = Parcel.WAITING, stateAt = 0, mine = false) else it } }
+        undo?.takeIf { it.first in was }?.let { undo = null }
         return { change(ctx) { l -> l.map { p -> was[p.id]?.let { p.copy(state = it.state, stateAt = it.stateAt, mine = it.mine) } ?: p } } }
     }
     private const val MOMENT_MS = 10_000L

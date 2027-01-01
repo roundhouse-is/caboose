@@ -159,22 +159,23 @@ nonisolated enum ParcelLink {
     }
     /// The person says that a parcel of an unknown sender is real. From then on it is one like any other. The returned step takes it back.
     @discardableResult func real(_ id: String) -> (() -> Void)? {
-        guard let was = one(id), !was.real else { return nil }
+        guard let was = one(id), was.unsure, was.state == Parcel.waiting else { return nil }
         change { $0.map { p in var p = p; if p.id == id { p.real = true }; return p } }
-        let back = { [weak self] in
-            self?.change { $0.map { p in var p = p; if p.id == id { p.real = was.real }; return p } }
+        if undo?.id == id { undo = nil }
+        return { [weak self] in
+            self?.change { $0.map { p in var p = p; if p.id == id, p.state == Parcel.waiting, !p.mine, p.trust == Parcel.unsure { p.real = was.real }; return p } }
         }
-        undo = (id, back)
-        return back
     }
     /// The person has the whole `order`, so nothing of it waits any more. The returned step takes that back.
     @discardableResult func received(_ order: UUID, at: Date) -> () -> Void {
         let was = all.filter { $0.order == order.uuidString && $0.state == Parcel.waiting && !$0.unsure }
+        let ids = Set(was.map(\.id))
         change { $0.map { p in
             var p = p
-            if p.order == order.uuidString, p.state == Parcel.waiting, !p.unsure { p.state = Parcel.picked; p.stateAt = Int(at.timeIntervalSince1970 * 1000); p.mine = true }
+            if ids.contains(p.id) { p.state = Parcel.picked; p.stateAt = Int(at.timeIntervalSince1970 * 1000); p.mine = true }
             return p
         } }
+        if let undo, ids.contains(undo.id) { self.undo = nil }
         return { [weak self] in self?.put(was) }
     }
     /// The `order` that was received at `at` is not here: the parcels that this closed wait again. The returned step takes that back.
@@ -182,7 +183,9 @@ nonisolated enum ParcelLink {
         // Picked up on a parcel comes a moment before the order is received by it.
         let ms = Int(at.timeIntervalSince1970 * 1000)
         let was = all.filter { $0.order == order.uuidString && $0.state == Parcel.picked && $0.mine && (ms - 10_000...ms).contains($0.stateAt) }
+        let ids = Set(was.map(\.id))
         put(was.map { p in var p = p; p.state = Parcel.waiting; p.stateAt = 0; p.mine = false; return p })
+        if let undo, ids.contains(undo.id) { self.undo = nil }
         return { [weak self] in self?.put(was) }
     }
     /// Gives the parcels of `was` their states back.

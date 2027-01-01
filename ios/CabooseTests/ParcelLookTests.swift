@@ -161,7 +161,7 @@ import UserNotifications
         let r = try #require(desk.one(p.id))
         #expect(button() == "Show number" && ParcelPlan.notices(r, "", zone).count == 2 && ParcelPlan.sender(r) == "You said that this one is real.")
         #expect(desk.real(p.id) == nil)
-        // Undo via back restores unsure, and the returned step does the same.
+        // Undo via back exercises the guarded fallback branch, and the returned step does the same.
         desk.back(p.id)
         let reverted = try #require(desk.one(p.id))
         #expect(!reverted.real && button() == "Look" && ParcelPlan.notices(reverted, "", zone).isEmpty)
@@ -170,6 +170,39 @@ import UserNotifications
         // Re-mark real for the backup check.
         desk.real(p.id)
         #expect(try JSONDecoder().decode(ParcelCopy.self, from: JSONEncoder().encode(desk.copy())).parcels == [r])
+    }
+    @Test func realUndoIgnoresReceivedParcelsAndClearsStaleSayUndo() throws {
+        let f = Folder(name: "Voltwerk: lamp", at: .now)
+        f.state = .kept
+        app.store.context.insert(f)
+        app.store.context.insert(ShopPage(folderId: f.id, role: "order")); try app.store.context.save()
+        var p = try parcel(order: f.id.uuidString)
+        p.id = "p_real"; p.trust = Parcel.unsure
+        desk.change { _ in [p] }
+        let undoReal = try #require(desk.real("p_real"))
+        #expect(desk.one("p_real")?.real == true)
+        // Marking the order received moves the parcel to picked; undoReal and back must not drop real.
+        app.shop.markReceived(f)
+        #expect(desk.one("p_real")?.state == Parcel.picked)
+        #expect(desk.real("p_real") == nil)
+        undoReal()
+        #expect(desk.one("p_real")?.real == true && desk.one("p_real")?.state == Parcel.picked)
+        desk.back("p_real")
+        let waited = try #require(desk.one("p_real"))
+        #expect(waited.state == Parcel.waiting && !waited.mine && waited.real)
+        #expect(app.store.shopPage(for: f.id)?.receivedAt == nil)
+        // say(picked) followed by notHere clears the stale say undo so back reverts real.
+        desk.say("p_real", Parcel.picked)
+        #expect(app.store.shopPage(for: f.id)?.receivedAt != nil)
+        _ = try #require(app.shop.notHere(f))
+        let reopened = try #require(desk.one("p_real"))
+        #expect(reopened.state == Parcel.waiting && !reopened.mine && reopened.real)
+        desk.back("p_real")
+        #expect(desk.one("p_real")?.real == false)
+        // A parcel that is no longer waiting cannot be marked real.
+        desk.say("p_real", Parcel.notMine)
+        #expect(desk.real("p_real") == nil)
+        desk.back("p_real")
     }
 
     /// Sends /a on to /b on the same host, and /b on to another one.
