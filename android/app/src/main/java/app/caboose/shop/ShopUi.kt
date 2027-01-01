@@ -32,6 +32,7 @@ import app.caboose.folders.FolderEntry
 import app.caboose.folders.FolderMail
 import app.caboose.mail.Linked
 import app.caboose.mail.MailHub
+import app.caboose.net.Decide
 import app.caboose.ui.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -68,6 +69,7 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
     val serverReady = settings.of(ModelJob.Chat).ready
     val list = lists[serverId]
     val canAskModel = serverReady && (list == null || list.models.any { it.modality == ModelJob.Chat.kind })
+    val decideModel = remember(settings, lists) { Decide.model(settings) }
     val p = page ?: return
     val linked = mailboxes ?: return
     val hasMailbox = linked.isNotEmpty()
@@ -119,7 +121,8 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
         else if (finding.fault.isEmpty()) TaskLine(finding.line.ifBlank { "Searching your mail" })
     }
     LaunchedEffect(id) { ShopCheckRunner.dueOnOpen(ctx); runCatching { ShopOrders.merge(ctx.applicationContext, id) }; runCatching { WaitingJob.resume(ctx.applicationContext) } }
-    LaunchedEffect(id, canAskModel) { if (canAskModel && !closed) { runCatching { ShopLook.recheckWaiting(ctx.applicationContext, id) }; runCatching { ShopSpend.sortOnce(ctx.applicationContext, id) }; runCatching { ShopSellers.again(ctx.applicationContext, id) } } }
+    LaunchedEffect(id, canAskModel) { if (canAskModel && !closed) { runCatching { ShopSpend.sortOnce(ctx.applicationContext, id) }; runCatching { ShopSellers.again(ctx.applicationContext, id) } } }
+    LaunchedEffect(id, closed, decideModel) { if (!closed && decideModel != null) { runCatching { ShopLook.recheckWaiting(ctx.applicationContext, id) } } }
     val foodRides = rememberFoodRides()
     val foodOpen by ShopSpend.listOpen.collectAsStateWithLifecycle()
     FoodRidesMoved(id)
