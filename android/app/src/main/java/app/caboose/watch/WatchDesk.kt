@@ -510,7 +510,7 @@ object WatchDesk {
             } else {
                 dao.insertSource(WatchSourceRow(watchId = id, slot = WatchSourceSlot.OFFICIAL, url = clean, state = WatchSourceState.ON))
             }
-            dao.updateWatch(w.copy(state = WatchState.READING, terminalState = "", endedAt = 0L, consecutiveFailures = 0, firstFailureAt = 0L, updatedAt = now))
+            dao.updateWatch(w.copy(state = WatchState.READING, terminalState = "", endedAt = 0L, consecutiveFailures = 0, firstFailureAt = 0L, entityStatusJson = "", updatedAt = now))
         }
         app.caboose.actions.ActionsStore.bump()
         return true

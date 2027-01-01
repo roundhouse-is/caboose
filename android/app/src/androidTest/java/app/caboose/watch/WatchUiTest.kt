@@ -1,6 +1,7 @@
 package app.caboose.watch
 
 import android.app.Application
+import android.content.res.Configuration
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -12,12 +13,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.CompositionLocalProvider
@@ -196,7 +199,11 @@ class WatchUiTest {
             WatchEntityFact("Terminal", "Terminal 1"),
         )
         rule.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
+            val config = Configuration(LocalConfiguration.current).apply { fontScale = 2f }
+            CompositionLocalProvider(
+                LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f),
+                LocalConfiguration provides config,
+            ) {
                 CabooseTheme("dark") {
                     Column(Modifier.fillMaxSize().background(C.bg).verticalScroll(rememberScrollState()).padding(16.dp)) {
                         EntityStatusCard(
@@ -219,11 +226,11 @@ class WatchUiTest {
         }
         rule.onNodeWithText("ENDED · LANDED").assertIsDisplayed()
         rule.onNodeWithText("Northview 412 arrived").assertIsDisplayed()
-        rule.onNodeWithText("Landed").assertIsDisplayed()
-        rule.onNodeWithText("17:42").assertIsDisplayed()
-        rule.onNodeWithText("Terminal 1").assertIsDisplayed()
-        rule.onNodeWithText("Source: Public search summary").assertIsDisplayed()
-        rule.onNodeWithText("No live gate or belt alerts.").assertIsDisplayed()
+        rule.onNodeWithText("Landed").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("17:42").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Terminal 1").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Source: Public search summary").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("No live gate or belt alerts.").performScrollTo().assertIsDisplayed()
         assertTrue(rule.onAllNodesWithText("Gate B14").fetchSemanticsNodes().isEmpty())
     }
 

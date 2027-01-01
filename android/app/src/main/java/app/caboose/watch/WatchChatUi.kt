@@ -160,7 +160,7 @@ fun EntityStatusCard(
 ) {
     val shown = remember(facts) { WatchEntityFacts.sanitize(facts) }
     if (shown.isEmpty()) return
-    val isEnded = state == WatchState.ENDED
+    val isEnded = state in WatchState.terminalStates
     val fill = if (isEnded) C.surface2 else C.surface
     val border = if (isEnded) C.edge else C.line
     val headerMod = if (onClick != null) {

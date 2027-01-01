@@ -461,7 +461,7 @@ object WatchUiRules {
     fun latestEntityStatus(watch: WatchSummary, events: List<WatchEventSummary>): WatchEntityStatus? {
         if (watch.kind != WatchType.ENTITY) return null
         watch.entityStatus?.takeIf { it.facts.isNotEmpty() }?.let { return it }
-        if (watch.state == WatchState.ENDED && watch.terminalState in WatchTerminal.entityEnded) {
+        if (watch.state in WatchState.terminalStates) {
             val endEv = events.firstOrNull { it.kind == WatchEventKind.ENDED && it.entityFacts.isNotEmpty() } ?: return null
             return WatchEntityStatus(facts = endEv.entityFacts, checkedAt = endEv.checkedAt)
         }

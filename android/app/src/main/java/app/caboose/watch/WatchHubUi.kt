@@ -643,9 +643,19 @@ fun WatchDetailScreen(id: Long, onClose: () -> Unit, onOpenChat: (String) -> Uni
                             val heroSource = entitySourceEv?.let {
                                 WatchUiRules.entitySourceLine(it.sourceKind, it.host.ifBlank { WatchPrompt.hostOf(it.url) })
                             }.orEmpty()
-                            val footer = if (isEnded && w.terminalState in WatchTerminal.entityEnded) {
-                                "No more checks. Moves to Past in 7 days."
-                            } else ""
+                            val footer = when {
+                                w.state == WatchState.ENDED && w.terminalState in WatchTerminal.entityEnded ->
+                                    "No more checks. Moves to Past in 7 days."
+                                w.state in setOf(
+                                    WatchState.PAUSED,
+                                    WatchState.SNOOZED,
+                                    WatchState.BLOCKED,
+                                    WatchState.FAILED,
+                                    WatchState.ON_OPEN,
+                                    WatchState.ARCHIVED,
+                                ) -> WatchUiRules.statusLine(summary, srcSummaries)
+                                else -> ""
+                            }
                             EntityStatusCard(
                                 facts = entityStatus.facts,
                                 checkedAt = if (entityStatus.checkedAt > 0L) entityStatus.checkedAt else w.lastCheckedAt,

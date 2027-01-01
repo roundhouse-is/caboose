@@ -459,5 +459,10 @@ class WatchUiRulesTest {
         assertNull(WatchUiRules.latestEntityStatus(endedNoSnap, listOf(staleFyi)))
         val endedWithFacts = WatchEventSummary(id = 2L, watchId = 9L, kind = WatchEventKind.ENDED, sourceKind = WatchSourceKind.EXTERNAL, title = "Landed", checkedAt = 200L, entityFacts = facts)
         assertEquals(WatchEntityStatus(facts, 200L), WatchUiRules.latestEntityStatus(endedNoSnap, listOf(staleFyi, endedWithFacts)))
+        val timedOutNoSnap = summary(9L, kind = WatchType.ENTITY, state = WatchState.ENDED).copy(terminalState = "", entityStatus = null)
+        assertNull(WatchUiRules.latestEntityStatus(timedOutNoSnap, listOf(staleFyi)))
+        val archivedNoSnap = summary(9L, kind = WatchType.ENTITY, state = WatchState.ARCHIVED).copy(terminalState = WatchTerminal.LANDED, entityStatus = null)
+        assertNull(WatchUiRules.latestEntityStatus(archivedNoSnap, listOf(staleFyi)))
+        assertEquals(WatchEntityStatus(facts, 200L), WatchUiRules.latestEntityStatus(archivedNoSnap, listOf(staleFyi, endedWithFacts)))
     }
 }
