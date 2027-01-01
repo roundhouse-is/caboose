@@ -463,7 +463,7 @@ private nonisolated final class Halves: ChatBackend, @unchecked Sendable {
         let london = try #require(TimeZone(identifier: "Europe/London"))
         #expect(EventZones.named(["Call at 10:00 Kathmandu time"], kathmandu, day))
         #expect(EventZones.named(["Meeting in Europe/Moscow at 10:00"], moscow, day))
-        #expect(!EventZones.named(["Call in Lisbon at 10:00"], london, day))
+        #expect(!EventZones.named(["Call at 10:00 Lisbon time"], london, day))
     }
 
     // MARK: On the iPhone
