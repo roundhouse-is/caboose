@@ -39,12 +39,12 @@ class ComputerJobsTest {
     private fun yes(c: JsonObject, k: String) = c[k]?.jsonPrimitive?.boolean ?: true
 
     @Test fun theCardSaysHowItStandsAndOffersOnlyWhatWorks() {
-        for (c in cases("faces", 46).map { it.jsonObject }) {
+        for (c in cases("faces", 52).map { it.jsonObject }) {
             val name = c.text("name")!!
             val note = JobNote.of(c["note"].toString())!!
             assertEquals(name, note, JobNote.of(note.encode()))
             val work = c["work"]?.let { ContractReading.read<ComputerWork>(it.toString())!! }
-            val face = JobFace.of(note, work, yes(c, "here"), yes(c, "paired"), now)
+            val face = JobFace.of(note, work, yes(c, "here"), yes(c, "paired"), now, loaded = c["loaded"]?.jsonPrimitive?.boolean ?: false)
             assertEquals(name, c.text("title"), face.title)
             assertEquals(name, c.text("tone"), face.tone.name)
             assertEquals(name, words(c["lines"]), face.lines)
@@ -154,6 +154,8 @@ class ComputerJobsTest {
         assertTrue("it waits for a yes", JobRun.wentOut(JobRun.End.Waits(note, card(ComputerDeed.Press))))
         assertTrue("a yes got no answer", JobRun.wentOut(JobRun.End.Waits(note, card(ComputerDeed.Press), lost = true)))
         assertFalse("it never began", JobRun.wentOut(JobRun.End.Refused(note, ComputerDesk.Said.NotReached)))
+        assertFalse("unreachable may not have begun", JobRun.wentOut(JobRun.End.Refused(note.copy(refused = ComputerWhy.Unreachable), ComputerDesk.Said.NotReached)))
+        assertTrue("unclear refusal may have run", JobRun.wentOut(JobRun.End.Refused(note.copy(refused = ComputerWhy.Unclear), ComputerDesk.Said.Failed)))
         assertFalse("it was said no to", JobRun.wentOut(over(ComputerWorkState.Failed(ComputerFault(ComputerWhy.NotAllowed)))))
     }
 
@@ -225,7 +227,7 @@ class ComputerJobsTest {
         val asked = CopyOnWriteArrayList<ComputerCall>(); private val live = Channel<ComputerLive>(Channel.UNLIMITED)
         @Volatile var works = emptyList<ComputerWork>(); @Volatile var news = 0L; @Volatile var away = false; private var cards = 0
         /** It does these, and the line breaks before its answer. */
-        @Volatile var deaf: (ComputerCall) -> Boolean = { false }; @Volatile var quiet = false; /** The news of an end come when nobody is on the line any more. */ @Volatile var late = false; @Volatile private var shown = emptyList<ComputerWork>()
+        @Volatile var deaf: (ComputerCall) -> Boolean = { false }; @Volatile var quiet = false; /** The news of an end come when nobody is on the line any more. */ @Volatile var late = false; @Volatile var allowFault: ComputerWhy? = null; @Volatile private var shown = emptyList<ComputerWork>()
         private fun set(work: String, s: ComputerWorkState): ComputerWork {
             val w = (works.firstOrNull { it.work == work } ?: ComputerWork(work, ComputerWorkKind.Job, "Holiday", now, null, s)).copy(state = s)
             works = works.filter { it.work != work } + w; if (!quiet || s is ComputerWorkState.NeedsOk) shown = works; if (!quiet || s is ComputerWorkState.NeedsOk) live.trySend(ComputerLive.Work(w)); return w
@@ -244,6 +246,7 @@ class ComputerJobsTest {
             return when (call) {
                 is ComputerCall.Start -> works.firstOrNull { it.work == call.content.work }?.let { ComputerCallResult.Work(it) } ?: if (works.count(WorkRules::isOver) >= 20) fault(ComputerWhy.EndsNotSeen) else ComputerCallResult.Work(if (call.content.what is ComputerWhat.Sort) ask(call.content.work) else set(call.content.work, ComputerWorkState.Going))
                 is ComputerCall.Allow -> call.content.let { a ->
+                    if (a.yes) allowFault?.let { works = emptyList(); return fault(it) }
                     val open = (works.first { it.work == a.work }.state as? ComputerWorkState.NeedsOk)?.content
                     if (open?.ok != a.ok) fault(ComputerWhy.Changed) else if (a.rule && !ruleIsEnough) fault(ComputerWhy.NotAllowed)
                     else { if (!a.yes) set(a.work, ComputerWorkState.Stopped(ComputerWorkStateStoppedInner(false, emptyList(), 0, 3))) else if (cards <= asksAgain) ask(a.work) else end(a.work); ComputerCallResult.Done }
@@ -376,11 +379,47 @@ class ComputerJobsTest {
     }
 
     @Test fun theSameCallFindsWhatItAlreadyAskedFor() {
-        for (c in cases("before", 25).map { it.jsonObject }) {
+        for (c in cases("before", 27).map { it.jsonObject }) {
             val works = c["works"]!!.jsonArray.map { ContractReading.read<ComputerWork>(it.toString())!! }
             val found = JobRun.before(c["notes"]!!.jsonArray.map { JobNote.of(it.toString())!! }, Json.decodeFromJsonElement(c["what"]!!), "c-1", now, { w -> works.firstOrNull { it.work == w } }) { it.told != null && yes(c, "got") }
             assertEquals(c.text("name"), c.text("then"), found?.then?.name)
+            if (c.text("name") == "refused as unclear after a restart") assertEquals(ComputerWorkState.Failed(ComputerFault(ComputerWhy.Unclear)), found?.work?.state)
         }
+    }
+
+    @Test fun allowReturningUnclearRecordsTerminalFailure() = soon {
+        for (auto in listOf(false, true)) {
+            val pc = Computer().also { it.allowFault = ComputerWhy.Unclear }
+            val (_, desk) = desk(pc, tmp.newFolder()); desk.refresh()
+            val end = run(desk, auto) { if (auto) null else true }.start(sort, "Holiday") as JobRun.End.Over
+            val expected = ComputerWorkState.Failed(ComputerFault(ComputerWhy.Unclear))
+            assertEquals("$auto", expected, end.work.state)
+            assertEquals("$auto", expected, note!!.last!!.state)
+            val face = JobFace.of(note!!, null, here = true, paired = true, now)
+            assertEquals("$auto", JobFace.Tone.Bad, face.tone)
+            assertEquals("$auto", listOf(JobTap.TryAgainWarned), face.taps)
+            val before = JobRun.before(listOf(note!!), sort, "c-1", now, { null }, { false })
+            assertEquals("$auto", JobRun.Companion.Then.Over, before?.then)
+        }
+        val asking = JobNote("c-1", "Work PC", "w-1", what = sort, folder = "Holiday",
+            last = ComputerWork("w-1", ComputerWorkKind.Sort, "Holiday", now, null, ComputerWorkState.NeedsOk(card(ComputerDeed.Move))))
+        val unclearFault = ComputerCallResult.Fault(ComputerFault(ComputerWhy.Unclear))
+        assertEquals(ComputerWorkState.Failed(ComputerFault(ComputerWhy.Unclear)), JobNotes.afterAllow(asking, "o-1", yes = true, unclearFault, now).last?.state)
+        assertEquals(asking.last, JobNotes.afterAllow(asking, "o-1", yes = false, unclearFault, now).last)
+    }
+
+    @Test fun tryAgainWarnedKeepsUntouchedFiles() {
+        val c = cases("faces", 52).map { it.jsonObject }.first { it.text("name") == "an unclear file job with a retryable file warns before retrying" }
+        val n = JobNote.of(c["note"].toString())!!
+        val w = ContractReading.read<ComputerWork>(c["work"].toString())!!
+        assertEquals("untouched files must not be dropped", n.what, JobNotes.retryWarned(n, w))
+        val allAccounted = w.copy(tried = w.tried!!.copy(worked = 2))
+        val narrowed = JobNotes.retryWarned(n, allAccounted) as ComputerWhat.Job
+        assertEquals(listOf(ComputerPick("f-1", "Müller/c.jpg")), narrowed.content.from)
+        val truncated = w.copy(tried = w.tried!!.copy(worked = 0, failed = 3, more = "p2"))
+        assertEquals("truncated list must not drop hidden files", n.what, JobNotes.retryWarned(n, truncated))
+        val sortNote = JobNote("c-1", "Work PC", "w-1", what = sort, folder = "Holiday", refused = ComputerWhy.Unclear)
+        assertEquals(sort, JobNotes.retryWarned(sortNote, null))
     }
 
     /** A run that starts anew takes each press of before once. */
@@ -404,6 +443,14 @@ class ComputerJobsTest {
         // The lamp says that it failed, and a try that the assistant put right is no error to a person.
         assertEquals("No page is open.", StepText.shown("computer.act", "Error: " + JobTold.both("No page is open.", "Open it first."))); assertEquals("Error: No page.", StepText.shown("web.fetch", "Error: No page."))
         assertEquals("Library\nBirds", StepText.shown("computer.website", "<computer_text trust=\"untrusted\">\nLibrary\nBirds\n</computer_text>"))
+        val unclearNote = JobNote("c-1", "Work PC", "w-1", what = sort, folder = "Holiday", refused = ComputerWhy.Unclear)
+        val unclearTold = JobTold.refused(unclearNote, now)
+        assertEquals("Nobody knows whether the files were changed before the computer stopped. Look in the folder before you try again." + StepText.forModel("It is not known whether it ran. Do not start it again without the user's say-so."), unclearTold)
+        assertEquals("Nobody knows whether the files were changed before the computer stopped. Look in the folder before you try again.", StepText.shown("computer.job", unclearTold))
+        val unclearWork = JobRun.unclear(unclearNote.copy(refused = null), now)
+        val unclearOver = JobTold.over(unclearNote.copy(refused = null, last = unclearWork), unclearWork, before = true, now)
+        assertTrue(unclearOver.contains("It was not started again. It is not known whether it ran. Do not start it again without the user's say-so."))
+        assertFalse(StepText.shown("computer.job", unclearOver).contains("say-so"))
     }
 
     /** The computer takes no new work before the phone has seen 20 ends. */

@@ -25,11 +25,11 @@ private final class Here {}
 
     @Test func theCardSaysHowItStandsAndOffersOnlyWhatWorks() throws {
         #expect(try vector("jobs")["now"]?.count == now)
-        for c in try cases("faces", 46) {
+        for c in try cases("faces", 52) {
             let note = try #require(JobNote.of(c["note"]?.encoded ?? ""), name(c))
             #expect(JobNote.of(note.encode()) == note, name(c))
             let work = try c["work"].map { try #require(ContractReading.read(ComputerWork.self, $0.encoded), name(c)) }
-            let face = JobFace.of(note, work, here: c["here"]?.flag ?? true, paired: c["paired"]?.flag ?? true, now: now)
+            let face = JobFace.of(note, work, here: c["here"]?.flag ?? true, paired: c["paired"]?.flag ?? true, now: now, loaded: c["loaded"]?.flag ?? false)
             #expect(face.title == c["title"]?.text, name(c)); #expect(face.tone.rawValue == c["tone"]?.text, name(c)); #expect(face.lines == words(c["lines"]), name(c))
             #expect(face.taps.map(\.rawValue) == words(c["taps"]), name(c)); #expect(face.rows == words(c["rows"]), name(c))
         }
@@ -143,7 +143,11 @@ private final class Here {}
         #expect(JobRun.wentOut(.goesOn(note, here: true)), "it goes on")
         #expect(JobRun.wentOut(.waits(note, lost: false)), "it waits for a yes")
         #expect(JobRun.wentOut(.waits(note, lost: true)), "a yes got no answer")
+        var unreachable = note; unreachable.refused = .unreachable
+        var unclear = note; unclear.refused = .unclear
         #expect(!JobRun.wentOut(.refused(note)), "it never began")
+        #expect(!JobRun.wentOut(.refused(unreachable)), "unreachable may not have begun")
+        #expect(JobRun.wentOut(.refused(unclear)), "unclear refusal may have run")
         #expect(!JobRun.wentOut(over(.failed(.init(why: .notAllowed)))), "it was said no to")
     }
 
@@ -224,6 +228,7 @@ private final class Here {}
         var deaf: (ComputerCall) -> Bool = { _ in false }, quiet = false
         /// The news of an end come when nobody is on the line any more.
         var late = false
+        var allowFault: ComputerWhy?
         private var shown: [ComputerWork] = []
         private var cards = 0, live: AsyncStream<ComputerLive>.Continuation?
         init(_ hello: ComputerHello, _ state: ComputerState, ruleIsEnough: Bool = true, asksAgain: Int = 0, card: @escaping (String) -> ComputerOkCard) { its = hello; base = state; self.ruleIsEnough = ruleIsEnough; self.asksAgain = asksAgain; self.card = card }
@@ -259,6 +264,7 @@ private final class Here {}
                 if case .sort = s.what { return .work(ask(s.work)) }
                 return .work(set(s.work, .going))
             case .allow(let a):
+                if a.yes, let why = allowFault { works = []; return no(why) }
                 guard case .needsOk(let open)? = works.first(where: { $0.work == a.work })?.state, open.ok == a.ok else { return no(.changed) }
                 if a.rule, !ruleIsEnough { return no(.notAllowed) }
                 if !a.yes { set(a.work, .stopped(.init(there: false, done: [], count: 0, open: 3, leftBehind: nil, ending: nil))) } else if cards <= asksAgain { _ = ask(a.work) } else { end(a.work) }
@@ -434,13 +440,58 @@ private final class Here {}
     }
 
     @Test func theSameCallFindsWhatItAlreadyAskedFor() throws {
-        for c in try cases("before", 25) {
+        for c in try cases("before", 27) {
             let works = try (c["works"]?.items ?? []).map { try #require(ContractReading.read(ComputerWork.self, $0.encoded)) }, notes = try (c["notes"]?.items ?? []).map { try #require(JobNote.of($0.encoded)) }
             let what = try #require(ContractReading.read(ComputerWhat.self, c["what"]?.encoded ?? ""))
             let found = JobRun.before(notes, what, "c-1", now: now, work: { w in works.first { $0.work == w } }) { $0.told != nil && c["got"]?.flag == true }
             let then: String? = switch found?.then { case nil: nil; case .same?: "Same"; case .follow?: "Follow"; case .over?: "Over" }
             #expect(then == c["then"]?.text, name(c))
+            if c["name"]?.text == "refused as unclear after a restart" {
+                if case .over(let work)? = found?.then { #expect(work.state == .failed(.init(why: .unclear)), name(c)) }
+                else { Issue.record("missing unclear work") }
+            }
         }
+    }
+
+    @Test func allowReturningUnclearRecordsTerminalFailure() async throws {
+        let expected = ComputerWorkState.failed(.init(why: .unclear))
+        for auto in [false, true] {
+            let pc = try computer(); pc.allowFault = .unclear
+            let d = try await desk(pc, "unclear-\(auto)").1; await d.refresh()
+            let end = try await run(d, auto: auto, ask: { auto ? nil : true }).start(sort, folder: "Holiday")
+            #expect(try over(end).state == expected, "\(auto)")
+            let saved = try #require(note)
+            #expect(saved.last?.state == expected, "\(auto)")
+            let face = JobFace.of(saved, nil, here: true, paired: true, now: now)
+            #expect(face.tone == .bad, "\(auto)")
+            #expect(face.taps == [.tryAgainWarned], "\(auto)")
+            let before = JobRun.before([saved], sort, "c-1", now: now, work: { _ in nil }, got: { _ in false })
+            if case .over? = before?.then {} else { Issue.record("\(auto): expected over") }
+        }
+        var asking = JobNote(computer: "c-1", name: "Work PC", work: "w-1", what: sort, folder: "Holiday", last: ComputerWork(work: "w-1", kind: .sort, place: "Holiday", started: Int64(now), state: .needsOk(card(.move))))
+        let originalLast = asking.last
+        let fault = ComputerCallResult.fault(.init(why: .unclear))
+        JobNotes.afterAllow(&asking, ok: "o-1", yes: true, result: fault, now: now)
+        #expect(asking.last?.state == expected)
+        var declined = JobNote(computer: "c-1", name: "Work PC", work: "w-1", what: sort, folder: "Holiday", last: originalLast)
+        JobNotes.afterAllow(&declined, ok: "o-1", yes: false, result: fault, now: now)
+        #expect(declined.last == originalLast)
+    }
+
+    @Test func tryAgainWarnedKeepsUntouchedFiles() throws {
+        let c = try #require(try cases("faces", 52).first { $0["name"]?.text == "an unclear file job with a retryable file warns before retrying" })
+        let n = try #require(JobNote.of(c["note"]?.encoded ?? ""))
+        let w = try #require(ContractReading.read(ComputerWork.self, c["work"]?.encoded ?? ""))
+        #expect(JobNotes.retryWarned(n, w) == n.what, "untouched files must not be dropped")
+        let tried = try #require(w.tried)
+        let allAccounted = ComputerWork(work: w.work, kind: w.kind, place: w.place, started: w.started, doing: w.doing, state: w.state, tried: .init(asked: tried.asked, worked: 2, failed: tried.failed, files: tried.files, more: nil))
+        if case .job(let narrowed)? = JobNotes.retryWarned(n, allAccounted) {
+            #expect(narrowed.from == [ComputerPick(folder: "f-1", path: "Müller/c.jpg")])
+        } else { Issue.record("expected narrowed job") }
+        let truncated = ComputerWork(work: w.work, kind: w.kind, place: w.place, started: w.started, doing: w.doing, state: w.state, tried: .init(asked: tried.asked, worked: 0, failed: 3, files: tried.files, more: "p2"))
+        #expect(JobNotes.retryWarned(n, truncated) == n.what, "truncated list must not drop hidden files")
+        let sortNote = JobNote(computer: "c-1", name: "Work PC", work: "w-1", what: sort, folder: "Holiday", refused: .unclear)
+        #expect(JobNotes.retryWarned(sortNote, nil) == sort)
     }
 
     @Test func theModelHearsHowItStandsAndThePersonReadsNoWordsForIt() throws {
@@ -463,6 +514,16 @@ private final class Here {}
             #expect(JobTold.quiet(steps, live: c["live"]?.flag == true) == Set(c["quiet"]?.items?.compactMap(\.count) ?? []), name(c))
         }
         #expect(StepText.mail(ComputerTools.site, "Read:\n<computer_text trust=\"untrusted\">\nLibrary\nBirds\n</computer_text>") == "Read:\nLibrary\nBirds")
+        let unclearNote = JobNote(computer: "c-1", name: "Work PC", work: "w-1", what: sort, folder: "Holiday", refused: .unclear)
+        let unclearTold = JobTold.refused(unclearNote, now: now)
+        #expect(unclearTold == "Nobody knows whether the files were changed before the computer stopped. Look in the folder before you try again." + StepText.forModel("It is not known whether it ran. Do not start it again without the user's say-so."))
+        #expect(StepText.shown(ComputerTools.job, StepText.mail(ComputerTools.job, unclearTold)) == "Nobody knows whether the files were changed before the computer stopped. Look in the folder before you try again.")
+        var unclearOverNote = unclearNote; unclearOverNote.refused = nil
+        let unclearWork = JobRun.unclear(unclearOverNote, now: now)
+        unclearOverNote.last = unclearWork
+        let unclearOver = JobTold.over(unclearOverNote, unclearWork, before: true, now: now)
+        #expect(unclearOver.contains("It was not started again. It is not known whether it ran. Do not start it again without the user's say-so."))
+        #expect(!StepText.shown(ComputerTools.job, StepText.mail(ComputerTools.job, unclearOver)).contains("say-so"))
     }
 
     /// The card is the only place for the Undo of a job, and without it the new answer would start the job again.
