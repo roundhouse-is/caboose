@@ -115,8 +115,8 @@ class MigrationTest {
         assertTrue(Regex("""Migration\(47, 48\)\s*\{\s*override fun migrate\([^)]*\)\s*\{\s*MIGRATION_ABOUT_ME""").containsMatchIn(src))
         assertTrue(Regex("""Migration\(48, 49\)\s*\{\s*override fun migrate\([^)]*\)\s*\{\s*app\.caboose\.shop\.MIGRATION_PRICE_WATCHES""").containsMatchIn(src))
         assertTrue(Regex("""Migration\(49, 50\)\s*\{\s*override fun migrate\([^)]*\)\s*\{\s*MIGRATION_INSIGHTS""").containsMatchIn(src))
-        assertTrue(src.contains("app.caboose.folders.ENTRY_ABOUT_MOVE, app.caboose.folders.PRIVATE_NOTES_MOVE, WORK_STEPS_MOVE)"))
-        assertTrue(src.contains("version = 53,"))
+        assertTrue(src.contains("app.caboose.folders.ENTRY_ABOUT_MOVE, app.caboose.folders.PRIVATE_NOTES_MOVE, WORK_STEPS_MOVE, app.caboose.watch.WATCH_MOVE)"))
+        assertTrue(src.contains("version = 54,"))
     }
     @Test fun theTablesOfTheBillsLookAreTheOnesRoomExpects() {
         val want = created().filter { s -> listOf("`mail_spans`", "`mail_heads`", "`mail_senders`").any { it in s } }.toSet()
@@ -125,6 +125,7 @@ class MigrationTest {
     }
     @Test fun thePrivatePapersTableIsTheOneRoomExpects() = assertEquals(created().filter { "`private_papers`" in it }.toSet(), app.caboose.folders.MIGRATION_PRIVATE_PAPERS.toSet())
     @Test fun theStepsOfWorkAreTheOnesRoomExpects() = assertEquals(created().filter { "`work_steps`" in it }, MIGRATION_WORK_STEPS)
+    @Test fun theWatchTablesAreTheOnesRoomExpects() = assertEquals(created().filter { s -> listOf("`watches`", "`watch_sources`", "`watch_events`").any { it in s } }.toSet(), app.caboose.watch.MIGRATION_WATCHES.toSet())
     @Test fun thePrivateNotesTableIsTheOneRoomExpects() = assertEquals(created().filter { "`people_private`" in it }.toSet(), app.caboose.folders.MIGRATION_PRIVATE_NOTES.toSet())
     @Test fun theWaitingTableIsTheOneRoomExpects() {
         val want = created().filter { "`waiting`" in it }.toSet()

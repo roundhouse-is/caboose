@@ -1,0 +1,717 @@
+package app.caboose.watch
+
+import app.caboose.agent.Addresses
+import app.caboose.agent.FoundLinks
+import app.caboose.agent.PageReading
+import app.caboose.agent.ResearchGround
+import app.caboose.agent.WebText
+import app.caboose.folders.FolderDates
+import app.caboose.shop.Closed
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.util.Locale
+
+/** Canonical URL normalization, title normalization, 64-bit simhash fingerprinting, and dedup rules. */
+object WatchDedup {
+    private val trackingParams = setOf(
+        "gclid", "gclsrc", "dclid", "gbraid", "wbraid", "gad_source", "gad_campaignid",
+        "fbclid", "msclkid", "yclid", "ttclid", "twclid", "igshid", "li_fat_id", "srsltid",
+        "mc_cid", "mc_eid", "mkt_tok", "_ga", "_gl", "_hsenc", "_hsmi", "irclickid",
+        "cjevent", "s_kwcid", "_trkparms", "_trksid", "click_key", "click_sum",
+    )
+    private val nonWord = Regex("[^\\p{L}\\p{N}]+")
+    private val multiSpace = Regex("\\s+")
+
+    fun canonicalKey(url: String): String = FoundLinks.key(url)
+
+    fun cleanUrl(url: String): String {
+        val parsed = url.trim().toHttpUrlOrNull() ?: return url.trim()
+        val builder = parsed.newBuilder().fragment(null)
+        val kept = parsed.queryParameterNames.filterNot { isTrackingParam(it) }.sorted()
+        builder.query(null)
+        for (name in kept) {
+            for (value in parsed.queryParameterValues(name)) {
+                builder.addQueryParameter(name, value)
+            }
+        }
+        return builder.build().toString()
+    }
+
+    private fun isTrackingParam(name: String): Boolean {
+        val lower = name.lowercase()
+        return lower.startsWith("utm_") || lower in trackingParams
+    }
+
+    fun normalizeTitle(title: String): String =
+        multiSpace.replace(nonWord.replace(title.lowercase(Locale.ROOT), " "), " ").trim()
+
+    fun tokens(text: String): Set<String> =
+        normalizeTitle(text).split(' ').filter { it.length >= 2 }.toSet()
+
+    /** Deterministic 64-bit SimHash encoded as 16 lowercase hex chars. */
+    fun fingerprint64(text: String): String {
+        val words = normalizeTitle(text).split(' ').filter { it.isNotEmpty() }
+        if (words.isEmpty()) return "0000000000000000"
+        val weights = IntArray(64)
+        for (w in words.distinct()) {
+            val h = fnv1a64(w)
+            for (bit in 0 until 64) {
+                if (((h ushr bit) and 1L) == 1L) weights[bit] += 1 else weights[bit] -= 1
+            }
+        }
+        var out = 0L
+        for (bit in 0 until 64) {
+            if (weights[bit] > 0) out = out or (1L shl bit)
+        }
+        return out.toULong().toString(16).padStart(16, '0')
+    }
+
+    fun hammingDistance(hexA: String, hexB: String): Int {
+        val a = hexA.toULongOrNull(16) ?: return 64
+        val b = hexB.toULongOrNull(16) ?: return 64
+        return java.lang.Long.bitCount((a xor b).toLong())
+    }
+
+    fun jaccard(a: String, b: String): Double {
+        val ta = tokens(a)
+        val tb = tokens(b)
+        if (ta.isEmpty() || tb.isEmpty()) return 0.0
+        val overlap = ta.intersect(tb).size
+        val union = ta.union(tb).size
+        return if (union == 0) 0.0 else overlap.toDouble() / union.toDouble()
+    }
+
+    fun isDuplicate(
+        candidateUrl: String,
+        candidateTitle: String,
+        candidateSummary: String,
+        candidateFingerprint: String,
+        sameEventScore: Double?,
+        seenUrls: Set<String>,
+        seenFingerprints: Set<String>,
+        toldSummaries: List<String>,
+    ): Boolean {
+        if (sameEventScore != null && sameEventScore >= WatchLimits.SAME_EVENT_THRESHOLD) return true
+        if (candidateUrl.isNotBlank()) {
+            val key = canonicalKey(candidateUrl)
+            if (key in seenUrls) return true
+        }
+        val fp = candidateFingerprint.ifBlank { fingerprint64("$candidateTitle $candidateSummary") }
+        if (fp != "0000000000000000" && seenFingerprints.any { hammingDistance(it, fp) <= WatchLimits.FINGERPRINT_HAMMING_LIMIT }) {
+            return true
+        }
+        val normTitle = normalizeTitle(candidateTitle)
+        val normSummary = normalizeTitle(candidateSummary)
+        for (told in toldSummaries) {
+            val normTold = normalizeTitle(told)
+            if (normTold.isEmpty()) continue
+            if (normTitle.isNotEmpty() && normTitle == normTold) return true
+            if (normSummary.isNotEmpty() && normSummary == normTold) return true
+            if (normTitle.isNotEmpty() && jaccard(candidateTitle, told) >= WatchLimits.TITLE_JACCARD_LIMIT) return true
+            if (normSummary.isNotEmpty() && jaccard(candidateSummary, told) >= WatchLimits.TITLE_JACCARD_LIMIT) return true
+        }
+        return false
+    }
+
+    private fun fnv1a64(s: String): Long {
+        var h = -0x340d631b7bdddcdbL // 0xcbf29ce484222325
+        for (b in s.toByteArray(Charsets.UTF_8)) {
+            h = h xor (b.toLong() and 0xFFL)
+            h *= 0x100000001b3L
+        }
+        return h
+    }
+}
+
+/** ADR 0003 start planning, capability rules, overlap rules, and source slot policy. */
+object WatchStart {
+    enum class Origin { CHAT, SHARE_CHIP, HUB_ADD }
+    enum class Consent { DRAFT_ASK_FIRST, AUTO_START_WITH_UNDO, START_WITH_UNDO }
+
+    data class Request(
+        val title: String,
+        val goal: String,
+        val url: String = "",
+        val query: String = "",
+        val isEntity: Boolean = false,
+        val includeExternalNews: Boolean = false,
+        val origin: Origin = Origin.CHAT,
+        val autoMode: Boolean = false,
+        val toolAlways: Boolean = false,
+        val temporaryChat: Boolean = false,
+        val activeNonPriceCount: Int = 0,
+        val capsAllowsWeb: Boolean = true,
+        val modelsLoaded: Boolean = true,
+        val existingFolderTracker: String? = null,
+    )
+
+    data class SourceSpec(val slot: String, val url: String = "", val query: String = "")
+
+    sealed interface Plan {
+        data class Ready(
+            val kind: String,
+            val consent: Consent,
+            val autoModeBadge: Boolean,
+            val externalEnabled: Boolean,
+            val sources: List<SourceSpec>,
+            val startPollingImmediately: Boolean,
+        ) : Plan
+        data class TempChatProse(val message: String) : Plan
+        data class LinkExistingTracker(val trackerName: String, val message: String) : Plan
+        data class BlockedByCapability(val blocker: String) : Plan
+        data class CapReached(val limit: Int) : Plan
+    }
+
+    const val TEMP_CHAT_REFUSAL = "Watches need a saved chat, so this temporary chat cannot keep one. Copy the link into a saved chat to start watching."
+
+    fun plan(req: Request): Plan {
+        if (req.temporaryChat) return Plan.TempChatProse(TEMP_CHAT_REFUSAL)
+        if (!req.existingFolderTracker.isNullOrBlank()) {
+            val name = req.existingFolderTracker.trim()
+            return Plan.LinkExistingTracker(name, "Already tracked in $name.")
+        }
+        // Invariant 2: never hide or refuse when model list has not loaded.
+        if (req.modelsLoaded && !req.capsAllowsWeb) {
+            return Plan.BlockedByCapability("Web reading and search are unavailable right now. Turn on web search or check your server settings.")
+        }
+        if (req.activeNonPriceCount >= WatchLimits.MAX_ACTIVE_NON_PRICE) {
+            return Plan.CapReached(WatchLimits.MAX_ACTIVE_NON_PRICE)
+        }
+        val cleanUrl = req.url.trim().takeIf { it.isNotEmpty() }?.let(WatchDedup::cleanUrl).orEmpty()
+        val cleanQuery = req.query.trim().take(WatchLimits.MAX_QUERY_CHARS)
+        val wantExternal = when {
+            req.isEntity -> true
+            cleanUrl.isEmpty() -> true
+            else -> req.includeExternalNews || cleanQuery.isNotEmpty()
+        }
+        val kind = when {
+            req.isEntity -> WatchType.ENTITY
+            cleanUrl.isNotEmpty() && wantExternal -> WatchType.COMPOUND
+            cleanUrl.isNotEmpty() -> WatchType.PAGE
+            else -> WatchType.TOPIC
+        }
+        val sources = buildList {
+            if (cleanUrl.isNotEmpty()) add(SourceSpec(WatchSourceSlot.OFFICIAL, url = cleanUrl))
+            if (wantExternal) {
+                val q = cleanQuery.ifBlank { WatchEntity.buildSearchQuery(req.title, req.goal) }
+                if (q.isNotBlank()) add(SourceSpec(WatchSourceSlot.EXTERNAL, query = q))
+            }
+        }
+        val consent = when (req.origin) {
+            Origin.SHARE_CHIP, Origin.HUB_ADD -> Consent.START_WITH_UNDO
+            Origin.CHAT -> if (req.autoMode || req.toolAlways) Consent.AUTO_START_WITH_UNDO else Consent.DRAFT_ASK_FIRST
+        }
+        return Plan.Ready(
+            kind = kind,
+            consent = consent,
+            autoModeBadge = req.origin == Origin.CHAT && (req.autoMode || req.toolAlways),
+            externalEnabled = wantExternal && cleanUrl.isNotEmpty(),
+            sources = sources,
+            startPollingImmediately = consent != Consent.DRAFT_ASK_FIRST,
+        )
+    }
+
+    fun isCompoundAsk(url: String, includeExternalNews: Boolean, query: String): Boolean =
+        url.isNotBlank() && (includeExternalNews || query.isNotBlank())
+}
+
+/** Grounding gate for both ACTION and FYI updates, downgrade rules, dueDay parsing, and terminal state checks. */
+object WatchGate {
+    data class CandidateUpdate(
+        val summary: String,
+        val goalChance: Double? = null,
+        val actionChance: Double? = null,
+        val changeQuote: String = "",
+        val actionQuote: String = "",
+        val candidateUrl: String = "",
+        val pageDate: String = "",
+        val sameEventScore: Double? = null,
+        val terminalClaim: String = "",
+    )
+
+    sealed interface Decision {
+        data class Drop(val reason: String) : Decision
+        data class Publish(
+            val kind: String,
+            val quote: String,
+            val actionQuote: String,
+            val url: String,
+            val dueDay: String,
+            val terminalState: String,
+            val downgradedFromAction: Boolean,
+        ) : Decision
+    }
+
+    private val landedRx = Regex("(?i)\\b(?:landed|arrived)\\b")
+    private val finalRx = Regex("(?i)\\b(?:final|full[- ]?time|match ended|game over)\\b")
+    private val cancelledRx = Regex("(?i)\\b(?:cancelled|canceled)\\b")
+
+    fun evaluate(
+        candidate: CandidateUpdate,
+        fetchedText: String,
+        verifiedNewUrls: Set<String>,
+        knownUrlsBefore: Set<String>,
+        today: LocalDate,
+        watchType: String = WatchType.PAGE,
+    ): Decision {
+        if (candidate.goalChance != null && candidate.goalChance < WatchLimits.SEMANTIC_GOAL_THRESHOLD) {
+            return Decision.Drop("below_goal_threshold")
+        }
+        if (candidate.sameEventScore != null && candidate.sameEventScore >= WatchLimits.SAME_EVENT_THRESHOLD) {
+            return Decision.Drop("same_event")
+        }
+        val cleanChangeQuote = candidate.changeQuote.trim()
+        val cleanActionQuote = candidate.actionQuote.trim()
+        val hasChangeQuote = cleanChangeQuote.isNotEmpty() && ResearchGround.quoteFound(fetchedText, cleanChangeQuote)
+        val hasActionQuote = cleanActionQuote.isNotEmpty() && ResearchGround.quoteFound(fetchedText, cleanActionQuote)
+
+        val candidateKey = candidate.candidateUrl.trim().takeIf { it.isNotEmpty() }?.let(WatchDedup::canonicalKey).orEmpty()
+        val verifiedKeySet = verifiedNewUrls.mapTo(HashSet()) { WatchDedup.canonicalKey(it) }
+        val knownKeySet = knownUrlsBefore.mapTo(HashSet()) { WatchDedup.canonicalKey(it) }
+        val hasNewUrl = candidateKey.isNotEmpty() && candidateKey in verifiedKeySet && candidateKey !in knownKeySet
+
+        // Every update (FYI included) requires a verified quote or a verified new canonical URL.
+        if (!hasChangeQuote && !hasActionQuote && !hasNewUrl) {
+            return Decision.Drop("ungrounded")
+        }
+
+        val wantsAction = (candidate.actionChance != null && candidate.actionChance >= WatchLimits.SEMANTIC_GOAL_THRESHOLD) ||
+            cleanActionQuote.isNotEmpty()
+        val groundedQuote = when {
+            hasChangeQuote -> cleanChangeQuote.take(WatchLimits.MAX_QUOTE_CHARS)
+            hasActionQuote -> cleanActionQuote.take(WatchLimits.MAX_QUOTE_CHARS)
+            else -> ""
+        }
+        val outUrl = candidate.candidateUrl.trim().takeIf { it.isNotEmpty() }?.let(WatchDedup::cleanUrl).orEmpty()
+        val verifiedActionQuote = if (hasActionQuote) cleanActionQuote else ""
+        val terminal = verifyTerminalState(candidate.terminalClaim, "$groundedQuote $verifiedActionQuote", watchType)
+
+        return if (wantsAction && hasActionQuote) {
+            val dueDay = parseDueDay(cleanActionQuote, today)
+            Decision.Publish(
+                kind = WatchEventKind.ACTION,
+                quote = groundedQuote,
+                actionQuote = cleanActionQuote.take(WatchLimits.MAX_QUOTE_CHARS),
+                url = outUrl,
+                dueDay = dueDay,
+                terminalState = terminal,
+                downgradedFromAction = false,
+            )
+        } else {
+            Decision.Publish(
+                kind = WatchEventKind.FYI,
+                quote = groundedQuote,
+                actionQuote = "",
+                url = outUrl,
+                dueDay = "",
+                terminalState = terminal,
+                downgradedFromAction = wantsAction,
+            )
+        }
+    }
+
+    /** Parses a concrete ISO deadline (`yyyy-MM-dd`) strictly from a verified quote, reusing [FolderDates]. */
+    fun parseDueDay(verifiedQuote: String, today: LocalDate): String {
+        if (verifiedQuote.isBlank()) return ""
+        val found = FolderDates.find(verifiedQuote)
+        if (found.isEmpty()) return ""
+        val first = found.first()
+        if (first.unsure) return ""
+        return FolderDates.missingMonth(verifiedQuote, emptyList(), today).day?.toString().orEmpty()
+    }
+
+    fun verifyTerminalState(claim: String, verifiedQuote: String, watchType: String): String {
+        if (watchType != WatchType.ENTITY) return ""
+        val c = claim.trim().lowercase()
+        val q = verifiedQuote.trim()
+        if (q.isEmpty()) return ""
+        return when {
+            c == WatchTerminal.LANDED && landedRx.containsMatchIn(q) -> WatchTerminal.LANDED
+            c == WatchTerminal.FINAL && finalRx.containsMatchIn(q) -> WatchTerminal.FINAL
+            c == WatchTerminal.CANCELLED && cancelledRx.containsMatchIn(q) -> WatchTerminal.CANCELLED
+            else -> ""
+        }
+    }
+}
+
+/** Quiet hours, single daily FYI digest, MorningNotice dedup keys, and universal lock-screen redaction. */
+object WatchNoticePolicy {
+    const val LOCKED_TITLE = "Caboose"
+    const val LOCKED_TEXT = "An update from your watches. Unlock to view."
+
+    data class PendingEvent(
+        val id: Long,
+        val watchId: Long,
+        val kind: String,
+        val title: String,
+        val morningKey: String,
+        val policy: String,
+        val eventDayBypass: Boolean = false,
+        val notifiedAt: Long = 0,
+    )
+
+    data class PlanResult(
+        val immediate: List<PendingEvent>,
+        val digest: List<PendingEvent>,
+        val heldForMorning: List<PendingEvent>,
+        val markedSaidKeys: Set<String>,
+        val digestDayToSave: String?,
+    )
+
+    fun isQuietHours(hour: Int): Boolean =
+        hour >= WatchLimits.QUIET_START_HOUR || hour < WatchLimits.QUIET_END_HOUR
+
+    fun morningKey(watchId: Long, dedupKey: String): String =
+        "watch:$watchId:${WatchTextNorm.sha256Hex(dedupKey).take(12)}"
+
+    fun lockedNotice(): Pair<String, String> = LOCKED_TITLE to LOCKED_TEXT
+
+    fun plan(
+        events: List<PendingEvent>,
+        nowLocal: LocalDateTime,
+        alreadySaidKeys: Set<String>,
+        digestDay: String,
+        allowDigestWindow: Boolean = true,
+    ): PlanResult {
+        val today = nowLocal.toLocalDate().toString()
+        val quiet = isQuietHours(nowLocal.hour)
+        val immediate = ArrayList<PendingEvent>()
+        val held = ArrayList<PendingEvent>()
+        val fyiPool = ArrayList<PendingEvent>()
+        val saidKeys = LinkedHashSet<String>()
+
+        for (ev in events) {
+            if (ev.notifiedAt > 0L) continue
+            if (ev.morningKey.isNotEmpty() && ev.morningKey in alreadySaidKeys) continue
+            if (ev.policy == WatchNotifyPolicy.QUIET) continue
+            val isUrgent = ev.kind == WatchEventKind.ACTION ||
+                ev.kind == WatchEventKind.BLOCKED ||
+                ev.kind == WatchEventKind.FAILED ||
+                ev.kind == WatchEventKind.ENDED
+            if (isUrgent) {
+                if (!quiet || (ev.eventDayBypass && ev.kind == WatchEventKind.ACTION)) {
+                    immediate += ev
+                    if (ev.morningKey.isNotEmpty()) saidKeys += ev.morningKey
+                } else {
+                    held += ev
+                }
+            } else if (ev.kind == WatchEventKind.FYI && ev.policy == WatchNotifyPolicy.ESSENTIAL) {
+                fyiPool += ev
+            }
+        }
+
+        val effectiveSaid = alreadySaidKeys + saidKeys
+        val digest = if (!quiet && allowDigestWindow && digestDay != today) {
+            fyiPool.filter { it.morningKey.isEmpty() || it.morningKey !in effectiveSaid }
+        } else {
+            emptyList()
+        }
+        digest.forEach { if (it.morningKey.isNotEmpty()) saidKeys += it.morningKey }
+
+        return PlanResult(
+            immediate = immediate,
+            digest = digest,
+            heldForMorning = held,
+            markedSaidKeys = saidKeys,
+            digestDayToSave = if (digest.isNotEmpty()) today else null,
+        )
+    }
+
+    /** Caps how many watch-related scheduled notices may be queued within iPhone's 64-notice ceiling. */
+    fun availableNoticeSlots(alreadyScheduled: Int, requested: Int, ceiling: Int = WatchLimits.IOS_PLANNED_NOTICES_CEILING): Int =
+        minOf(requested.coerceAtLeast(0), (ceiling - alreadyScheduled).coerceAtLeast(0))
+}
+
+/** Failure classification, offline backoff, 404/410 end rule, compound partial failure, and auto-end. */
+object WatchLifecycle {
+    sealed interface HttpOutcome {
+        data object Ok : HttpOutcome
+        data object NotModified : HttpOutcome
+        data class OnOpen(val fault: String) : HttpOutcome
+        data class Blocked(val fault: String) : HttpOutcome
+        data object Gone : HttpOutcome
+        data object Transient : HttpOutcome
+    }
+
+    data class FailureStep(val state: String, val consecutiveFailures: Int, val firstFailureAt: Long, val flagUser: Boolean)
+    data class GoneStep(val state: String, val goneSinceDay: String, val ended: Boolean)
+    data class AggregatedState(val state: String, val partialSourceFailure: Boolean, val ended: Boolean)
+
+    fun classifyHttp(
+        status: Int,
+        isThin: Boolean,
+        hasFeed: Boolean,
+        robotsStatus: String,
+        isClosedHost: Boolean,
+    ): HttpOutcome = when {
+        isClosedHost -> HttpOutcome.OnOpen(WatchFault.CLOSED)
+        robotsStatus == "refused" -> HttpOutcome.OnOpen(WatchFault.ROBOTS)
+        robotsStatus == "notnow" -> HttpOutcome.Transient
+        status == 304 -> HttpOutcome.NotModified
+        status == 401 || status == 403 -> HttpOutcome.Blocked(WatchFault.LOGIN)
+        status == 402 -> HttpOutcome.Blocked(WatchFault.PAYWALL)
+        status == 404 || status == 410 -> HttpOutcome.Gone
+        status == 0 || status == 429 || status >= 500 -> HttpOutcome.Transient
+        status in 200..299 && isThin && !hasFeed -> HttpOutcome.OnOpen(WatchFault.THIN_SPA)
+        status in 200..299 -> HttpOutcome.Ok
+        else -> HttpOutcome.Transient
+    }
+
+    fun applyTransientFailure(consecutiveFailures: Int, firstFailureAt: Long, now: Long): FailureStep {
+        val nextCount = consecutiveFailures + 1
+        val firstAt = if (firstFailureAt > 0L) firstFailureAt else now
+        val expired = now - firstAt >= WatchLimits.FAILED_AFTER_MS
+        val failed = nextCount >= WatchLimits.MAX_TRANSIENT_FAILURES || expired
+        return FailureStep(
+            state = if (failed) WatchState.FAILED else WatchState.ON,
+            consecutiveFailures = nextCount,
+            firstFailureAt = firstAt,
+            flagUser = failed && (consecutiveFailures < WatchLimits.MAX_TRANSIENT_FAILURES),
+        )
+    }
+
+    fun applyGoneDay(goneSinceDay: String, today: String): GoneStep {
+        if (goneSinceDay.isBlank()) {
+            return GoneStep(state = WatchSourceState.ON, goneSinceDay = today, ended = false)
+        }
+        return if (goneSinceDay < today) {
+            GoneStep(state = WatchSourceState.ENDED, goneSinceDay = goneSinceDay, ended = true)
+        } else {
+            GoneStep(state = WatchSourceState.ON, goneSinceDay = goneSinceDay, ended = false)
+        }
+    }
+
+    fun aggregate(
+        watchType: String,
+        currentState: String,
+        snoozeUntil: Long,
+        sources: List<WatchSourceSummary>,
+        hasUnreadAction: Boolean,
+        hasUnreadFyi: Boolean,
+        terminalState: String,
+        eventEndAt: Long,
+        now: Long,
+    ): AggregatedState {
+        if (currentState == WatchState.DRAFT || currentState == WatchState.PAUSED ||
+            currentState == WatchState.ENDED || currentState == WatchState.ARCHIVED
+        ) {
+            return AggregatedState(currentState, false, currentState in WatchState.terminalStates)
+        }
+        if (currentState == WatchState.SNOOZED && now < snoozeUntil) {
+            return AggregatedState(WatchState.SNOOZED, false, false)
+        }
+        if (terminalState in WatchTerminal.entityEnded ||
+            (watchType == WatchType.ENTITY && eventEndAt > 0L && now >= eventEndAt + WatchLimits.EVENT_END_GRACE_MS)
+        ) {
+            return AggregatedState(WatchState.ENDED, false, true)
+        }
+        val officialSources = sources.filter { it.slot == WatchSourceSlot.OFFICIAL || it.slot == WatchSourceSlot.FEED }
+        val externalSources = sources.filter { it.slot == WatchSourceSlot.EXTERNAL }
+        val officialDown = officialSources.isNotEmpty() && officialSources.all {
+            it.state == WatchSourceState.BLOCKED || it.state == WatchSourceState.ON_OPEN || it.state == WatchSourceState.ENDED
+        }
+        val externalAlive = externalSources.any { it.state == WatchSourceState.ON }
+        val partialFailure = watchType == WatchType.COMPOUND && officialDown && externalAlive
+
+        if (sources.isNotEmpty() && sources.all { it.state == WatchSourceState.ENDED }) {
+            return AggregatedState(WatchState.ENDED, false, true)
+        }
+        val next = when {
+            hasUnreadAction -> WatchState.NEEDS_YOU
+            sources.any { it.state == WatchSourceState.BLOCKED } && !externalAlive -> WatchState.BLOCKED
+            sources.any { it.state == WatchSourceState.BLOCKED } && externalAlive -> WatchState.NEEDS_YOU
+            sources.any { it.state == WatchSourceState.FAILED } -> WatchState.FAILED
+            sources.isNotEmpty() && sources.all { it.state == WatchSourceState.ON_OPEN } -> WatchState.ON_OPEN
+            hasUnreadFyi -> WatchState.NEW
+            else -> WatchState.ON
+        }
+        return AggregatedState(next, partialFailure, false)
+    }
+
+    fun shouldArchive(state: String, endedAt: Long, now: Long): Boolean =
+        state == WatchState.ENDED && endedAt > 0L && now - endedAt >= WatchLimits.ARCHIVE_AFTER_MS
+}
+
+/** Round-robin fairness and opt-in Android event-day cadence rules. */
+object WatchSchedule {
+    fun isDue(
+        watch: WatchSummary,
+        now: Long,
+        globalPaused: Boolean,
+        eventDaySettingEnabled: Boolean,
+        minIntervalMs: Long = WatchLimits.DAILY_POLL_MS,
+    ): Boolean {
+        if (globalPaused) return false
+        if (watch.state in WatchState.nonPollingStates) return false
+        if (watch.state == WatchState.SNOOZED && now < watch.snoozeUntil) return false
+        if (watch.terminalState in WatchTerminal.entityEnded) return false
+        if (watch.kind == WatchType.ENTITY && watch.eventEndAt > 0L && now >= watch.eventEndAt + WatchLimits.EVENT_END_GRACE_MS) {
+            return false
+        }
+        if (watch.lastAttemptedAt == 0L) return true
+        val inEventWindow = watch.kind == WatchType.ENTITY &&
+            watch.eventStartAt > 0L &&
+            now >= watch.eventStartAt &&
+            (watch.eventEndAt == 0L || now <= watch.eventEndAt + WatchLimits.EVENT_END_GRACE_MS)
+        val interval = if (inEventWindow && eventDaySettingEnabled && watch.eventDayChecks) {
+            WatchLimits.EVENT_DAY_INTERVAL_MS
+        } else {
+            minIntervalMs
+        }
+        return now - watch.lastAttemptedAt >= interval
+    }
+
+    fun selectDue(
+        watches: List<WatchSummary>,
+        now: Long,
+        globalPaused: Boolean = false,
+        eventDaySettingEnabled: Boolean = false,
+        minIntervalMs: Long = WatchLimits.DAILY_POLL_MS,
+        batchLimit: Int = Int.MAX_VALUE,
+    ): List<WatchSummary> =
+        watches
+            .filter { isDue(it, now, globalPaused, eventDaySettingEnabled, minIntervalMs) }
+            .sortedWith(compareBy<WatchSummary>({ it.lastAttemptedAt }, { it.createdAt }, { it.id }))
+            .take(batchLimit.coerceAtLeast(0))
+
+    fun shouldBypassQuietForEvent(watch: WatchSummary, now: Long, eventDaySettingEnabled: Boolean): Boolean =
+        watch.kind == WatchType.ENTITY &&
+            eventDaySettingEnabled &&
+            watch.eventDayChecks &&
+            watch.eventStartAt > 0L &&
+            now >= watch.eventStartAt &&
+            (watch.eventEndAt == 0L || now <= watch.eventEndAt + WatchLimits.EVENT_END_GRACE_MS)
+}
+
+/** Honest entity-status helper: day/event-window checks only, never live gate/belt claims. */
+object WatchEntity {
+    fun promiseDisclaimer(isIos: Boolean): String =
+        if (isIos) "No live gate or belt alerts. On iPhone, checks run when the app refreshes or opens."
+        else "No live gate or belt alerts. Checks run daily, or every few hours on event day if turned on."
+
+    fun buildSearchQuery(title: String, goal: String): String {
+        val base = listOf(title.trim(), goal.trim())
+            .filter { it.isNotEmpty() }
+            .joinToString(" ")
+        return base.replace(Regex("\\s+"), " ").trim().take(WatchLimits.MAX_QUERY_CHARS)
+    }
+}
+
+/** Lock inheritance (Your health folder only; no standalone private watch lock) and public-search guard. */
+object WatchLock {
+    fun inheritsHealthLock(folderId: Long, isHealthFolder: Boolean): Boolean =
+        folderId > 0L && isHealthFolder
+
+    fun isPrivateOrLocalUrl(url: String): Boolean =
+        url.isNotBlank() && (!PageReading.isPublic(url) || PageReading.hasLongToken(url) || Closed.urlClosed(url))
+
+    fun maySearchPublicly(inheritsHealthLock: Boolean, url: String = ""): Boolean {
+        if (inheritsHealthLock) return false
+        if (url.isNotBlank() && (!PageReading.isPublic(url) || PageReading.hasLongToken(url))) return false
+        return true
+    }
+
+    /** Formats an assistant-visible follow-up summary for chat cards and non-chat "Ask about this" seeds. */
+    fun assistantSummary(
+        watchTitle: String,
+        goal: String,
+        event: WatchEventSummary,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): String = buildString {
+        append("Watch update: ").append(watchTitle)
+        if (goal.isNotBlank()) append(" (Goal: ").append(goal.trim()).append(")")
+        append('\n')
+        append("Status: ").append(if (event.kind == WatchEventKind.ACTION) "Action needed" else event.kind.uppercase())
+        if (event.dueDay.isNotBlank()) append(" · Due ").append(event.dueDay)
+        append('\n')
+        if (event.title.isNotBlank()) append(event.title.trim()).append('\n')
+        if (event.quote.isNotBlank()) append("Quote: \"").append(event.quote.trim()).append("\"\n")
+        if (event.actionQuote.isNotBlank() && event.actionQuote != event.quote) {
+            append("Action quote: \"").append(event.actionQuote.trim()).append("\"\n")
+        }
+        if (event.url.isNotBlank()) append("Source: ").append(event.url.trim()).append('\n')
+        val checked = Instant.ofEpochMilli(event.checkedAt).atZone(zone).toLocalDateTime()
+        append("Checked at: ").append(checked.toString().replace('T', ' ').take(16))
+    }.trim()
+
+    fun shouldCreateAnchoredChat(chatId: String?): Boolean = chatId.isNullOrBlank()
+}
+
+/** Untrusted web-text fencing for watch judge calls; watch checks never receive mutating tools. */
+object WatchPrompt {
+    val allowedToolNames: Set<String> = emptySet()
+
+    fun fenceUntrusted(text: String, maxBytes: Int = WatchLimits.MAX_DIFF_BYTES): String =
+        WebText.web(WatchTextNorm.capUtf8(text, maxBytes))
+
+    fun hostOf(url: String): String =
+        Addresses.parts(url)?.host?.removePrefix("www.").orEmpty()
+}
+
+/** Pure timing summary matching `run-times.json` semantics for the `watching` kind hook. */
+object WatchRunTimes {
+    const val KIND_WATCHING = WatchLimits.RUN_TIMES_KIND_WATCHING
+    const val WAY_BACKGROUND = "background"
+    const val WAY_APP = "app"
+    const val WAY_NOTICE = "notice"
+    const val WAY_SHORTCUT = "shortcut"
+    const val END_DONE = "done"
+    const val END_CUT = "cut"
+    const val END_FAILED = "failed"
+    const val END_WAITING = "waiting"
+
+    data class Entry(
+        val n: Int = 0,
+        val kind: String = KIND_WATCHING,
+        val plannedMs: Long,
+        val startedMs: Long? = null,
+        val way: String? = null,
+        val end: String? = null,
+    )
+
+    data class Line(
+        val kind: String,
+        val onTime: Int = 0,
+        val late: Int = 0,
+        val opened: Int = 0,
+        val missed: Int = 0,
+        val cut: Int = 0,
+        val failed: Int = 0,
+        val medianLate: Int? = null,
+        val worstLate: Int? = null,
+    )
+
+    fun pruned(entries: List<Entry>, nowMs: Long): List<Entry> {
+        val cutoff = nowMs - WatchLimits.RUN_TIMES_KEPT_DAYS * 86_400_000L
+        return entries.filter { it.plannedMs >= cutoff }.takeLast(WatchLimits.RUN_TIMES_MOST)
+    }
+
+    fun summarize(entries: List<Entry>, nowMs: Long, kind: String = KIND_WATCHING): Line? {
+        val kept = pruned(entries, nowMs).filter { it.kind == kind }
+        if (kept.isEmpty()) return null
+        var onTime = 0
+        var late = 0
+        var opened = 0
+        var missed = 0
+        var cut = 0
+        var failed = 0
+        val lates = ArrayList<Int>()
+        val onTimeMs = WatchLimits.ON_TIME_MINUTES * 60_000L
+        for (e in kept) {
+            if (e.end == END_CUT) cut++ else if (e.end == END_FAILED) failed++
+            val s = e.startedMs
+            if (s == null) { missed++; continue }
+            val wait = s - e.plannedMs
+            if (wait <= onTimeMs) { onTime++; continue }
+            lates += (wait / 60_000L).toInt()
+            if (e.way == WAY_APP || e.way == WAY_NOTICE) opened++ else late++
+        }
+        lates.sort()
+        val median = if (lates.isEmpty()) null else lates[(lates.size - 1) / 2]
+        val worst = lates.lastOrNull()
+        return Line(kind, onTime, late, opened, missed, cut, failed, median, worst)
+    }
+}

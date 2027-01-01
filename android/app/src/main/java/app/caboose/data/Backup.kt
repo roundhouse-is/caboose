@@ -144,6 +144,7 @@ object Backup {
                 chatFolders = app.caboose.folders.ChatFolder.carried(ctx, chats, locked = !pass.isNullOrEmpty()),
                 privatePapers = app.caboose.folders.PrivatePapers.all(ctx),
                 privateNotes = private,
+                watches = if (pass.isNullOrEmpty()) null else AppDb.get(ctx).watches().copy(),
             )
             // The papers that the person put into folders exist nowhere else.
             val papers = doc.folders?.takeIf { s.backupMedia }?.let { app.caboose.folders.FolderFiles.saved(ctx, it.files) }.orEmpty().map { (n, f) -> BackupCodec.Media(n, f.length()) { f.inputStream() } }
@@ -203,6 +204,7 @@ object Backup {
         secret?.let { AppDb.get(ctx).folders().insertPrivate(it.notes) }
         d.shop?.let { app.caboose.shop.ShopDesk.replace(ctx, it); runCatching { app.caboose.shop.GiftDesk.settle(ctx) } }
         d.parcels?.let { app.caboose.parcel.ParcelDesk.replace(ctx, it) }
+        d.watches?.let { app.caboose.watch.WatchDesk.replace(ctx, it) }
         d.notSuggested?.let { AppDb.get(ctx).notSuggested().replace(it) }
         if (d.skillsIncluded) app.caboose.skills.SkillRuntime.repo(ctx).replaceAll(d.skills, d.skillVersions, d.skillFiles)
         onStage(RestoreStage.Automations)

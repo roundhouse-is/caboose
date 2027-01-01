@@ -1,0 +1,727 @@
+{
+  "about": "Shared standing watch rules for Android and iPhone (Slice 1, #546). Invented data only. Covers accepted specs 1-8 from Standing Watch PRODUCT.md.",
+  "limits": {
+    "maxActiveNonPrice": 15,
+    "maxDiffBytes": 30720,
+    "maxSnapshotBytes": 65536,
+    "maxNewPagesPerSearch": 3,
+    "maxToldSummaries": 20,
+    "thinTextChars": 200,
+    "maxTransientFailures": 3,
+    "failedAfterHours": 48,
+    "goneConsecutiveDays": 2,
+    "quietStartHour": 22,
+    "quietEndHour": 7,
+    "semanticGoalThreshold": 0.6,
+    "sameEventThreshold": 0.7,
+    "fingerprintHammingLimit": 4,
+    "iosRoundRobinMin": 3,
+    "iosRoundRobinMax": 5,
+    "iosPlannedNoticesCeiling": 64,
+    "eventEndGraceHours": 24,
+    "lockedTitle": "Caboose",
+    "lockedText": "An update from your watches. Unlock to view.",
+    "runTimesKind": "watching"
+  },
+  "start": [
+    {
+      "name": "default chat ask drafts without polling",
+      "title": "Kestrel Winter Build Log",
+      "goal": "Shipping delays or actions",
+      "url": "https://kestrel.example/log/winter-build-log",
+      "query": "Kestrel Winter shipping delay",
+      "isEntity": false,
+      "includeExternalNews": true,
+      "origin": "chat",
+      "autoMode": false,
+      "toolAlways": false,
+      "temporaryChat": false,
+      "activeNonPriceCount": 2,
+      "capsAllowsWeb": true,
+      "modelsLoaded": true,
+      "existingFolderTracker": "",
+      "expectOutcome": "ready",
+      "expectKind": "compound",
+      "expectConsent": "draft_ask_first",
+      "expectAutoModeBadge": false,
+      "expectStartPolling": false,
+      "expectSlots": ["official", "external"],
+      "expectExternalEnabled": true
+    },
+    {
+      "name": "url-only chat ask does not auto-attach external search",
+      "title": "Bramwell Policy Notes",
+      "goal": "Fee changes",
+      "url": "https://bramwell.example/notes/policy",
+      "query": "",
+      "isEntity": false,
+      "includeExternalNews": false,
+      "origin": "chat",
+      "autoMode": false,
+      "toolAlways": false,
+      "temporaryChat": false,
+      "activeNonPriceCount": 0,
+      "capsAllowsWeb": true,
+      "modelsLoaded": true,
+      "existingFolderTracker": "",
+      "expectOutcome": "ready",
+      "expectKind": "page",
+      "expectConsent": "draft_ask_first",
+      "expectAutoModeBadge": false,
+      "expectStartPolling": false,
+      "expectSlots": ["official"],
+      "expectExternalEnabled": false
+    },
+    {
+      "name": "auto mode starts immediately with undo badge per ADR 0003",
+      "title": "EU battery rules",
+      "goal": "Vote dates or compliance changes",
+      "url": "",
+      "query": "EU right-to-repair battery rules",
+      "isEntity": false,
+      "includeExternalNews": true,
+      "origin": "chat",
+      "autoMode": true,
+      "toolAlways": false,
+      "temporaryChat": false,
+      "activeNonPriceCount": 1,
+      "capsAllowsWeb": true,
+      "modelsLoaded": true,
+      "existingFolderTracker": "",
+      "expectOutcome": "ready",
+      "expectKind": "topic",
+      "expectConsent": "auto_start_with_undo",
+      "expectAutoModeBadge": true,
+      "expectStartPolling": true,
+      "expectSlots": ["external"],
+      "expectExternalEnabled": false
+    },
+    {
+      "name": "tool always starts immediately with undo badge",
+      "title": "Harbour Wolves vs Cedar City",
+      "goal": "Schedule change or final score",
+      "url": "",
+      "query": "Harbour Wolves Cedar City score",
+      "isEntity": true,
+      "includeExternalNews": false,
+      "origin": "chat",
+      "autoMode": false,
+      "toolAlways": true,
+      "temporaryChat": false,
+      "activeNonPriceCount": 1,
+      "capsAllowsWeb": true,
+      "modelsLoaded": true,
+      "existingFolderTracker": "",
+      "expectOutcome": "ready",
+      "expectKind": "entity",
+      "expectConsent": "auto_start_with_undo",
+      "expectAutoModeBadge": true,
+      "expectStartPolling": true,
+      "expectSlots": ["external"],
+      "expectExternalEnabled": false
+    },
+    {
+      "name": "share chip starts in one tap with undo and no auto external leg",
+      "title": "Kestrel Winter Build Log",
+      "goal": "Updates",
+      "url": "https://kestrel.example/log/winter-build-log",
+      "query": "",
+      "isEntity": false,
+      "includeExternalNews": false,
+      "origin": "share_chip",
+      "autoMode": false,
+      "toolAlways": false,
+      "temporaryChat": false,
+      "activeNonPriceCount": 14,
+      "capsAllowsWeb": true,
+      "modelsLoaded": true,
+      "existingFolderTracker": "",
+      "expectOutcome": "ready",
+      "expectKind": "page",
+      "expectConsent": "start_with_undo",
+      "expectAutoModeBadge": false,
+      "expectStartPolling": true,
+      "expectSlots": ["official"],
+      "expectExternalEnabled": false
+    },
+    {
+      "name": "hub add starts with undo and allows unicode words",
+      "title": "Müller Café Straße 東京",
+      "goal": "Opening hours or closure notice",
+      "url": "",
+      "query": "Müller Café Straße 東京 hours",
+      "isEntity": false,
+      "includeExternalNews": false,
+      "origin": "hub_add",
+      "autoMode": false,
+      "toolAlways": false,
+      "temporaryChat": false,
+      "activeNonPriceCount": 0,
+      "capsAllowsWeb": true,
+      "modelsLoaded": false,
+      "existingFolderTracker": "",
+      "expectOutcome": "ready",
+      "expectKind": "topic",
+      "expectConsent": "start_with_undo",
+      "expectAutoModeBadge": false,
+      "expectStartPolling": true,
+      "expectSlots": ["external"],
+      "expectExternalEnabled": false
+    },
+    {
+      "name": "cap of 15 active non-price watches rejects 16th",
+      "title": "Sixteenth watch",
+      "goal": "Updates",
+      "url": "https://northline.example/post/sixteen",
+      "query": "",
+      "isEntity": false,
+      "includeExternalNews": false,
+      "origin": "chat",
+      "autoMode": false,
+      "toolAlways": false,
+      "temporaryChat": false,
+      "activeNonPriceCount": 15,
+      "capsAllowsWeb": true,
+      "modelsLoaded": true,
+      "existingFolderTracker": "",
+      "expectOutcome": "cap_reached"
+    },
+    {
+      "name": "temporary chat refuses in plain prose without phantom card",
+      "title": "Kestrel Winter Build Log",
+      "goal": "Delays",
+      "url": "https://kestrel.example/log/winter-build-log",
+      "query": "",
+      "isEntity": false,
+      "includeExternalNews": false,
+      "origin": "chat",
+      "autoMode": false,
+      "toolAlways": false,
+      "temporaryChat": true,
+      "activeNonPriceCount": 0,
+      "capsAllowsWeb": true,
+      "modelsLoaded": true,
+      "existingFolderTracker": "",
+      "expectOutcome": "temp_chat_prose"
+    },
+    {
+      "name": "mail-tracked order links existing tracker instead of duplicating",
+      "title": "Flight NV 412",
+      "goal": "Delays",
+      "url": "",
+      "query": "Flight NV 412 status",
+      "isEntity": true,
+      "includeExternalNews": false,
+      "origin": "chat",
+      "autoMode": false,
+      "toolAlways": false,
+      "temporaryChat": false,
+      "activeNonPriceCount": 0,
+      "capsAllowsWeb": true,
+      "modelsLoaded": true,
+      "existingFolderTracker": "On the ball",
+      "expectOutcome": "link_existing_tracker"
+    },
+    {
+      "name": "loaded caps without web blocks with explicit reason",
+      "title": "EU battery rules",
+      "goal": "Changes",
+      "url": "",
+      "query": "EU battery rules",
+      "isEntity": false,
+      "includeExternalNews": false,
+      "origin": "chat",
+      "autoMode": false,
+      "toolAlways": false,
+      "temporaryChat": false,
+      "activeNonPriceCount": 0,
+      "capsAllowsWeb": false,
+      "modelsLoaded": true,
+      "existingFolderTracker": "",
+      "expectOutcome": "blocked_by_capability"
+    }
+  ],
+  "feeds": {
+    "autodiscovery": [
+      {
+        "name": "discovers relative rss, atom, and json feed links",
+        "baseUrl": "https://kestrel.example/log/winter-build-log",
+        "html": "<html><head><link rel=\"alternate\" type=\"application/rss+xml\" title=\"Build Log RSS\" href=\"/log/rss.xml\"><link rel=\"alternate\" type=\"application/atom+xml\" href=\"/log/atom.xml\"><link rel=\"alternate\" type=\"application/feed+json\" href=\"/log/feed.json\"><link rel=\"stylesheet\" href=\"/site.css\"></head><body><p>Hello</p></body></html>",
+        "expectUrls": [
+          "https://kestrel.example/log/rss.xml",
+          "https://kestrel.example/log/atom.xml",
+          "https://kestrel.example/log/feed.json"
+        ]
+      },
+      {
+        "name": "ignores non-feed alternate links and deduplicates utm variants",
+        "baseUrl": "https://northline.example/blog/november-log",
+        "html": "<html><head><link rel=\"alternate\" hreflang=\"de\" href=\"/de/blog/november-log\"><link rel=\"alternate\" type=\"application/rss+xml\" href=\"https://northline.example/feed.xml?utm_source=head\"><link rel=\"alternate\" type=\"application/rss+xml\" href=\"https://northline.example/feed.xml\"></head></html>",
+        "expectUrls": ["https://northline.example/feed.xml"]
+      }
+    ],
+    "parentIndex": [
+      {
+        "name": "dated blog post slug resolves parent log index",
+        "url": "https://kestrel.example/log/winter-build-log",
+        "expect": "https://kestrel.example/log"
+      },
+      {
+        "name": "monthly blog post resolves parent blog index",
+        "url": "https://northline.example/blog/autumn-november-log",
+        "expect": "https://northline.example/blog"
+      },
+      {
+        "name": "year-month post resolves parent blog index",
+        "url": "https://bramwell.example/blog/2027/01/release-note",
+        "expect": "https://bramwell.example/blog"
+      },
+      {
+        "name": "index URL itself returns null",
+        "url": "https://northline.example/blog/",
+        "expect": null
+      },
+      {
+        "name": "root URL returns null",
+        "url": "https://northline.example/",
+        "expect": null
+      }
+    ],
+    "indexPosts": [
+      {
+        "name": "discovers new post URL while excluding original permalink, tags, and feeds",
+        "indexUrl": "https://kestrel.example/log",
+        "originalPostUrl": "https://kestrel.example/log/winter-build-log",
+        "html": "<html><body><a href=\"/log/winter-build-log\">Winter log</a><a href=\"/log/december-build-log\">December log</a><a href=\"/log/tag/shipping\">Shipping tag</a><a href=\"/log/feed.json\">JSON feed</a><a href=\"https://other.example/log/outside\">Outside</a></body></html>",
+        "expectUrls": ["https://kestrel.example/log/december-build-log"]
+      }
+    ],
+    "parsers": [
+      {
+        "name": "parses RSS with CDATA and resolves relative link",
+        "baseUrl": "https://kestrel.example/log/rss.xml",
+        "body": "<?xml version=\"1.0\"?><rss version=\"2.0\"><channel><title>Kestrel Log</title><link>https://kestrel.example/log</link><item><guid>post-2</guid><title><![CDATA[December update]]></title><link>/log/december-log</link><description>Batch 2 delayed 3 weeks.</description><pubDate>Thu, 01 Jan 2027 08:00:00 GMT</pubDate></item></channel></rss>",
+        "expectFormat": "rss",
+        "expectCount": 1,
+        "expectFirstId": "post-2",
+        "expectFirstUrl": "https://kestrel.example/log/december-log",
+        "expectFirstTitle": "December update"
+      },
+      {
+        "name": "parses Atom entry",
+        "baseUrl": "https://northline.example/atom.xml",
+        "body": "<feed xmlns=\"http://www.w3.org/2005/Atom\"><title>Northline</title><entry><id>tag:northline,2027:1</id><title>Müller Café note</title><link rel=\"alternate\" href=\"https://northline.example/blog/muller-cafe\"/><summary>Opened Straße branch in 東京.</summary><updated>2027-01-01T08:00:00Z</updated></entry></feed>",
+        "expectFormat": "atom",
+        "expectCount": 1,
+        "expectFirstId": "tag:northline,2027:1",
+        "expectFirstUrl": "https://northline.example/blog/muller-cafe",
+        "expectFirstTitle": "Müller Café note"
+      },
+      {
+        "name": "parses JSON Feed",
+        "baseUrl": "https://bramwell.example/feed.json",
+        "body": "{\"version\":\"https://jsonfeed.org/version/1.1\",\"title\":\"Bramwell\",\"home_page_url\":\"https://bramwell.example\",\"items\":[{\"id\":\"jf-9\",\"url\":\"https://bramwell.example/blog/jf-9\",\"title\":\"Battery vote\",\"summary\":\"Vote moved to March.\",\"date_published\":\"2027-01-01T07:30:00Z\"}]}",
+        "expectFormat": "json_feed",
+        "expectCount": 1,
+        "expectFirstId": "jf-9",
+        "expectFirstUrl": "https://bramwell.example/blog/jf-9",
+        "expectFirstTitle": "Battery vote"
+      }
+    ]
+  },
+  "normalize": [
+    {
+      "name": "relative timestamps and comment counters produce identical hash",
+      "before": "Kestrel Winter Log\nPosted 2 days ago\n14 comments · 231 views\nBatch 2 ships in February.",
+      "after": "Kestrel Winter Log\nPosted 3 days ago\n19 comments · 510 views\nBatch 2 ships in February.",
+      "expectSameHash": true
+    },
+    {
+      "name": "German relative timestamps and counters produce identical hash",
+      "before": "Notiz\nvor 2 Tagen\n4 Kommentare\n23 Aufrufe\nAdresse bleibt gleich.",
+      "after": "Notiz\nvor 5 Stunden\n12 Kommentare\n89 Aufrufe\nAdresse bleibt gleich.",
+      "expectSameHash": true
+    },
+    {
+      "name": "concrete shipping delay duration changes hash",
+      "before": "Kestrel Winter Log\nPosted 2 days ago\nBatch 2 ships on schedule.",
+      "after": "Kestrel Winter Log\nPosted 3 days ago\nBatch 2 delayed 3 weeks. Confirm your shipping address by 18 Jan.",
+      "expectSameHash": false
+    },
+    {
+      "name": "updated today and yesterday normalize without hiding status text",
+      "before": "Updated today\nFlight NV 412 lands today at 18:10.",
+      "after": "Updated yesterday\nFlight NV 412 lands today at 18:10.",
+      "expectSameHash": true
+    }
+  ],
+  "grounding": [
+    {
+      "name": "verified quote and action quote produce ACTION with parsed dueDay",
+      "today": "2027-01-01",
+      "watchType": "page",
+      "fetchedText": "Batch 2 is delayed by 3 weeks. Confirm your shipping address by 18 Jan to keep your Batch 2 slot.",
+      "verifiedNewUrls": [],
+      "knownUrlsBefore": [],
+      "candidate": {
+        "summary": "Batch 2 delayed 3 weeks",
+        "goalChance": 0.9,
+        "actionChance": 0.95,
+        "changeQuote": "Batch 2 is delayed by 3 weeks.",
+        "actionQuote": "Confirm your shipping address by 18 Jan to keep your Batch 2 slot.",
+        "candidateUrl": "https://kestrel.example/log/winter-build-log"
+      },
+      "expectDecision": "publish",
+      "expectKind": "action",
+      "expectDueDay": "2027-01-18",
+      "expectDowngraded": false
+    },
+    {
+      "name": "verified change quote without verified action quote downgrades ACTION to FYI",
+      "today": "2027-01-01",
+      "watchType": "page",
+      "fetchedText": "Batch 2 is delayed by 3 weeks while testing continues.",
+      "verifiedNewUrls": [],
+      "knownUrlsBefore": [],
+      "candidate": {
+        "summary": "Batch 2 delayed 3 weeks",
+        "goalChance": 0.85,
+        "actionChance": 0.9,
+        "changeQuote": "Batch 2 is delayed by 3 weeks while testing continues.",
+        "actionQuote": "Confirm your shipping address by 18 Jan.",
+        "candidateUrl": "https://kestrel.example/log/winter-build-log"
+      },
+      "expectDecision": "publish",
+      "expectKind": "fyi",
+      "expectDueDay": "",
+      "expectDowngraded": true
+    },
+    {
+      "name": "missing quote and missing verified new URL is dropped silently",
+      "today": "2027-01-01",
+      "watchType": "topic",
+      "fetchedText": "Committee met briefly on Tuesday.",
+      "verifiedNewUrls": [],
+      "knownUrlsBefore": [],
+      "candidate": {
+        "summary": "New battery mandate signed",
+        "goalChance": 0.9,
+        "actionChance": 0.2,
+        "changeQuote": "Parliament signed the battery mandate into law.",
+        "actionQuote": "",
+        "candidateUrl": "https://bramwell.example/news/unverified"
+      },
+      "expectDecision": "drop",
+      "expectReason": "ungrounded"
+    },
+    {
+      "name": "verified new canonical URL alone grounds FYI",
+      "today": "2027-01-01",
+      "watchType": "page",
+      "fetchedText": "",
+      "verifiedNewUrls": ["https://kestrel.example/log/december-log"],
+      "knownUrlsBefore": ["https://kestrel.example/log/winter-build-log"],
+      "candidate": {
+        "summary": "December log published",
+        "goalChance": 0.8,
+        "actionChance": 0.1,
+        "changeQuote": "",
+        "actionQuote": "",
+        "candidateUrl": "https://kestrel.example/log/december-log"
+      },
+      "expectDecision": "publish",
+      "expectKind": "fyi",
+      "expectDueDay": "",
+      "expectDowngraded": false
+    },
+    {
+      "name": "below semantic goal threshold is dropped",
+      "today": "2027-01-01",
+      "watchType": "page",
+      "fetchedText": "New office coffee beans arrived at headquarters.",
+      "verifiedNewUrls": [],
+      "knownUrlsBefore": [],
+      "candidate": {
+        "summary": "Office coffee note",
+        "goalChance": 0.35,
+        "actionChance": 0.0,
+        "changeQuote": "New office coffee beans arrived at headquarters.",
+        "actionQuote": "",
+        "candidateUrl": "https://kestrel.example/log/winter-build-log"
+      },
+      "expectDecision": "drop",
+      "expectReason": "below_goal_threshold"
+    },
+    {
+      "name": "ambiguous numeric slash date leaves dueDay empty",
+      "today": "2027-01-01",
+      "watchType": "page",
+      "fetchedText": "Please reply by 02/03/2027 to confirm.",
+      "verifiedNewUrls": [],
+      "knownUrlsBefore": [],
+      "candidate": {
+        "summary": "Reply requested",
+        "goalChance": 0.9,
+        "actionChance": 0.9,
+        "changeQuote": "Please reply by 02/03/2027 to confirm.",
+        "actionQuote": "Please reply by 02/03/2027 to confirm.",
+        "candidateUrl": "https://kestrel.example/log/winter-build-log"
+      },
+      "expectDecision": "publish",
+      "expectKind": "action",
+      "expectDueDay": "",
+      "expectDowngraded": false
+    },
+    {
+      "name": "entity terminal landed verified only when quote confirms it",
+      "today": "2027-01-01",
+      "watchType": "entity",
+      "fetchedText": "Flight NV 412 landed at 17:42 local time.",
+      "verifiedNewUrls": [],
+      "knownUrlsBefore": [],
+      "candidate": {
+        "summary": "Flight NV 412 landed",
+        "goalChance": 0.95,
+        "actionChance": 0.0,
+        "changeQuote": "Flight NV 412 landed at 17:42 local time.",
+        "actionQuote": "",
+        "candidateUrl": "https://northline.example/status/nv412",
+        "terminalClaim": "landed"
+      },
+      "expectDecision": "publish",
+      "expectKind": "fyi",
+      "expectDueDay": "",
+      "expectTerminal": "landed",
+      "expectDowngraded": false
+    }
+  ],
+  "dedupAndNotices": {
+    "canonicalUrls": [
+      {
+        "name": "strips utm and fbclid tracking parameters and www",
+        "a": "https://www.kestrel.example/log/winter-build-log/?utm_source=news&fbclid=abc123",
+        "b": "https://kestrel.example/log/winter-build-log",
+        "expectSame": true
+      },
+      {
+        "name": "keeps meaningful query parameters distinct",
+        "a": "https://kestrel.example/item?id=101",
+        "b": "https://kestrel.example/item?id=202",
+        "expectSame": false
+      }
+    ],
+    "duplicates": [
+      {
+        "name": "same story with utm variant URL is duplicate",
+        "candidateUrl": "https://bramwell.example/eu-battery?utm_medium=email",
+        "candidateTitle": "EU battery vote moved to March",
+        "candidateSummary": "Vote moved",
+        "sameEventScore": null,
+        "seenUrls": ["bramwell.example/eu-battery"],
+        "seenFingerprints": [],
+        "toldSummaries": [],
+        "expectDuplicate": true
+      },
+      {
+        "name": "syndicated identical title matches told summaries",
+        "candidateUrl": "https://echo.example/reprint/1",
+        "candidateTitle": "EU battery vote moved to March",
+        "candidateSummary": "Syndicated copy",
+        "sameEventScore": null,
+        "seenUrls": [],
+        "seenFingerprints": [],
+        "toldSummaries": ["EU battery vote moved to March"],
+        "expectDuplicate": true
+      },
+      {
+        "name": "same event decision score at 0.7 deduplicates",
+        "candidateUrl": "https://other.example/battery-news",
+        "candidateTitle": "Lawmakers delay battery ballot",
+        "candidateSummary": "Moved into spring session",
+        "sameEventScore": 0.72,
+        "seenUrls": [],
+        "seenFingerprints": [],
+        "toldSummaries": ["EU battery vote moved to March"],
+        "expectDuplicate": true
+      },
+      {
+        "name": "distinct new event is kept",
+        "candidateUrl": "https://bramwell.example/eu-charger",
+        "candidateTitle": "Separate cable rule approved",
+        "candidateSummary": "New cable standard passed",
+        "sameEventScore": 0.15,
+        "seenUrls": ["bramwell.example/eu-battery"],
+        "seenFingerprints": [],
+        "toldSummaries": ["EU battery vote moved to March"],
+        "expectDuplicate": false
+      }
+    ],
+    "notices": [
+      {
+        "name": "08:12 ACTION marks key said so 08:20 digest only carries unsaid FYI",
+        "nowLocal": "2027-01-02T08:20:00",
+        "alreadySaidKeys": ["watch:1:kestrel"],
+        "digestDay": "",
+        "events": [
+          {"id": 1, "watchId": 1, "kind": "action", "title": "Kestrel action", "morningKey": "watch:1:kestrel", "policy": "essential"},
+          {"id": 2, "watchId": 2, "kind": "fyi", "title": "EU battery vote moved", "morningKey": "watch:2:eu", "policy": "essential"}
+        ],
+        "expectImmediateIds": [],
+        "expectDigestIds": [2],
+        "expectHeldIds": [],
+        "expectDigestDay": "2027-01-02"
+      },
+      {
+        "name": "quiet hours hold normal ACTION and FYI until 07:00",
+        "nowLocal": "2027-01-02T23:15:00",
+        "alreadySaidKeys": [],
+        "digestDay": "",
+        "events": [
+          {"id": 1, "watchId": 1, "kind": "action", "title": "Kestrel action", "morningKey": "watch:1:k", "policy": "essential", "eventDayBypass": false},
+          {"id": 2, "watchId": 2, "kind": "fyi", "title": "Battery news", "morningKey": "watch:2:b", "policy": "essential", "eventDayBypass": false}
+        ],
+        "expectImmediateIds": [],
+        "expectDigestIds": [],
+        "expectHeldIds": [1],
+        "expectDigestDay": null
+      },
+      {
+        "name": "opted-in event day ACTION bypasses quiet hours",
+        "nowLocal": "2027-01-02T23:15:00",
+        "alreadySaidKeys": [],
+        "digestDay": "",
+        "events": [
+          {"id": 3, "watchId": 3, "kind": "action", "title": "NV 412 delayed", "morningKey": "watch:3:nv", "policy": "essential", "eventDayBypass": true}
+        ],
+        "expectImmediateIds": [3],
+        "expectDigestIds": [],
+        "expectHeldIds": [],
+        "expectDigestDay": null
+      },
+      {
+        "name": "second digest same day is suppressed",
+        "nowLocal": "2027-01-02T14:00:00",
+        "alreadySaidKeys": [],
+        "digestDay": "2027-01-02",
+        "events": [
+          {"id": 4, "watchId": 2, "kind": "fyi", "title": "Another FYI", "morningKey": "watch:2:other", "policy": "essential"}
+        ],
+        "expectImmediateIds": [],
+        "expectDigestIds": [],
+        "expectHeldIds": [],
+        "expectDigestDay": null
+      },
+      {
+        "name": "action_only policy keeps FYI silent in app",
+        "nowLocal": "2027-01-02T09:10:00",
+        "alreadySaidKeys": [],
+        "digestDay": "",
+        "events": [
+          {"id": 5, "watchId": 2, "kind": "fyi", "title": "Silent FYI", "morningKey": "watch:2:s", "policy": "action_only"}
+        ],
+        "expectImmediateIds": [],
+        "expectDigestIds": [],
+        "expectHeldIds": [],
+        "expectDigestDay": null
+      },
+      {
+        "name": "quiet policy silences both ACTION and FYI",
+        "nowLocal": "2027-01-02T09:10:00",
+        "alreadySaidKeys": [],
+        "digestDay": "",
+        "events": [
+          {"id": 6, "watchId": 1, "kind": "action", "title": "Quiet action", "morningKey": "watch:1:q", "policy": "quiet"},
+          {"id": 7, "watchId": 1, "kind": "fyi", "title": "Quiet FYI", "morningKey": "watch:1:qf", "policy": "quiet"}
+        ],
+        "expectImmediateIds": [],
+        "expectDigestIds": [],
+        "expectHeldIds": [],
+        "expectDigestDay": null
+      }
+    ],
+    "iosCeiling": [
+      {
+        "name": "leaves only remaining slots under 64-notice ceiling",
+        "alreadyScheduled": 61,
+        "requested": 10,
+        "expect": 3
+      }
+    ]
+  },
+  "failuresAndRestore": {
+    "http": [
+      {"name": "304 is not modified", "status": 304, "isThin": false, "hasFeed": false, "robotsStatus": "allowed", "isClosedHost": false, "expect": "not_modified"},
+      {"name": "401 blocks without fallback reader", "status": 401, "isThin": false, "hasFeed": false, "robotsStatus": "allowed", "isClosedHost": false, "expect": "blocked", "expectFault": "login"},
+      {"name": "403 blocks without fallback reader", "status": 403, "isThin": false, "hasFeed": false, "robotsStatus": "allowed", "isClosedHost": false, "expect": "blocked", "expectFault": "login"},
+      {"name": "402 blocks as paywall", "status": 402, "isThin": false, "hasFeed": false, "robotsStatus": "allowed", "isClosedHost": false, "expect": "blocked", "expectFault": "paywall"},
+      {"name": "robots disallow moves to on_open", "status": 200, "isThin": false, "hasFeed": false, "robotsStatus": "refused", "isClosedHost": false, "expect": "on_open", "expectFault": "robots"},
+      {"name": "robots unreachable retries transiently", "status": 0, "isThin": false, "hasFeed": false, "robotsStatus": "notnow", "isClosedHost": false, "expect": "transient"},
+      {"name": "closed host moves to on_open", "status": 200, "isThin": false, "hasFeed": false, "robotsStatus": "allowed", "isClosedHost": true, "expect": "on_open", "expectFault": "closed"},
+      {"name": "thin SPA without feed moves to on_open", "status": 200, "isThin": true, "hasFeed": false, "robotsStatus": "allowed", "isClosedHost": false, "expect": "on_open", "expectFault": "thin_spa"},
+      {"name": "thin SPA with feed stays ok", "status": 200, "isThin": true, "hasFeed": true, "robotsStatus": "allowed", "isClosedHost": false, "expect": "ok"},
+      {"name": "404 marks gone candidate", "status": 404, "isThin": false, "hasFeed": false, "robotsStatus": "allowed", "isClosedHost": false, "expect": "gone"},
+      {"name": "410 marks gone candidate", "status": 410, "isThin": false, "hasFeed": false, "robotsStatus": "allowed", "isClosedHost": false, "expect": "gone"}
+    ],
+    "transient": [
+      {"name": "first miss stays silent on", "consecutive": 0, "firstFailureAt": 0, "now": 1000, "expectState": "on", "expectFlag": false},
+      {"name": "second miss stays silent on", "consecutive": 1, "firstFailureAt": 1000, "now": 2000, "expectState": "on", "expectFlag": false},
+      {"name": "third miss flags failed", "consecutive": 2, "firstFailureAt": 1000, "now": 3000, "expectState": "failed", "expectFlag": true},
+      {"name": "48h unreachable flags failed even on second miss", "consecutive": 1, "firstFailureAt": 1000, "now": 172801001, "expectState": "failed", "expectFlag": true}
+    ],
+    "gone": [
+      {"name": "first 404 day records date without ending", "goneSinceDay": "", "today": "2027-01-01", "expectEnded": false, "expectSince": "2027-01-01"},
+      {"name": "same day retry does not end early", "goneSinceDay": "2027-01-01", "today": "2027-01-01", "expectEnded": false, "expectSince": "2027-01-01"},
+      {"name": "second consecutive day ends source", "goneSinceDay": "2027-01-01", "today": "2027-01-02", "expectEnded": true, "expectSince": "2027-01-01"}
+    ],
+    "compoundPartial": {
+      "name": "official blocked leaves external alive on compound watch",
+      "watchType": "compound",
+      "sources": [
+        {"slot": "official", "state": "blocked"},
+        {"slot": "external", "state": "on"}
+      ],
+      "expectState": "needs_you",
+      "expectPartialFailure": true,
+      "expectEnded": false
+    },
+    "postRestore": {
+      "name": "empty baseline snapshot with changed hash triggers silent re-baseline",
+      "oldHash": "abc123",
+      "oldSnapshot": "",
+      "newText": "Kestrel Winter Log\nBatch 2 delayed 3 weeks.",
+      "expectPostRestoreRebaseline": true,
+      "expectInitialBaseline": false
+    }
+  },
+  "privacyAndLifecycle": {
+    "healthLock": [
+      {"name": "folder 0 never inherits health lock", "folderId": 0, "isHealthFolder": false, "expectLocked": false, "expectMaySearch": true},
+      {"name": "non-health folder never inherits health lock", "folderId": 7, "isHealthFolder": false, "expectLocked": false, "expectMaySearch": true},
+      {"name": "health folder inherits lock and blocks public search", "folderId": 9, "isHealthFolder": true, "expectLocked": true, "expectMaySearch": false}
+    ],
+    "privateUrlSearch": [
+      {"name": "LAN URL blocks public search", "url": "http://192.168.1.20/status", "expectMaySearch": false},
+      {"name": "public clean URL allows search when not health locked", "url": "https://kestrel.example/log/winter", "expectMaySearch": true}
+    ],
+    "snoozeAndAutoEnd": [
+      {"name": "active snooze does not poll", "state": "snoozed", "snoozeUntil": 200000000, "now": 100000000, "terminalState": "", "eventEndAt": 0, "expectDue": false, "expectState": "snoozed"},
+      {"name": "expired snooze resumes polling", "state": "snoozed", "snoozeUntil": 100000000, "now": 100000001, "terminalState": "", "eventEndAt": 0, "expectDue": true, "expectState": "on"},
+      {"name": "entity final score auto-ends watch", "state": "on", "watchType": "entity", "snoozeUntil": 0, "now": 100000000, "terminalState": "final", "eventEndAt": 0, "expectDue": false, "expectState": "ended"},
+      {"name": "entity past event end plus 24h auto-ends watch", "state": "on", "watchType": "entity", "snoozeUntil": 0, "now": 186400000, "terminalState": "", "eventEndAt": 100000000, "expectDue": false, "expectState": "ended"}
+    ],
+    "roundRobin": {
+      "name": "selects oldest-due watches first capped to batch limit",
+      "now": 1700000000000,
+      "batchLimit": 3,
+      "watches": [
+        {"id": 1, "lastAttemptedAt": 1699900000000, "createdAt": 1, "state": "on"},
+        {"id": 2, "lastAttemptedAt": 1699800000000, "createdAt": 2, "state": "on"},
+        {"id": 3, "lastAttemptedAt": 1699999999000, "createdAt": 3, "state": "on"},
+        {"id": 4, "lastAttemptedAt": 0, "createdAt": 4, "state": "on"},
+        {"id": 5, "lastAttemptedAt": 1699850000000, "createdAt": 5, "state": "on"},
+        {"id": 6, "lastAttemptedAt": 0, "createdAt": 6, "state": "paused"}
+      ],
+      "expectIds": [4, 2, 5]
+    }
+  }
+}

@@ -250,6 +250,12 @@ data class Settings(
     val tempWebSearch: Boolean = true,
     /** Optional user-controlled HTTP/SOCKS5 proxy URL for temporary chats. Excluded from Caboose backups. */
     val tempProxyUrl: String = "",
+    /** Optional Android-only 2-4h event-day check cadence for entity/status watches. Off until opted in. Phone-local, not in backups. */
+    val watchEventDayChecks: Boolean = false,
+    /** Global pause switch for standing watches. Phone-local, not in backups. */
+    val watchAllPaused: Boolean = false,
+    /** The last day a standing-watch FYI digest went out, so there is at most one a day. */
+    val watchDigestDay: String = "",
 ) {
     val searchKind: app.caboose.agent.SearchKind get() = app.caboose.agent.SearchKind.of(searchBy)
     fun searchLogin(k: app.caboose.agent.SearchKind): SearchLogin = searchLogins[k.id] ?: SearchLogin()
@@ -470,6 +476,9 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         resolveMerchantsAuto = sp.getBoolean("resolveMerchantsAuto", true),
         tempWebSearch = sp.getBoolean("tempWebSearch", true),
         tempProxyUrl = sp.getString("tempProxyUrl", "") ?: "",
+        watchEventDayChecks = sp.getBoolean("watchEventDayChecks", false),
+        watchAllPaused = sp.getBoolean("watchAllPaused", false),
+        watchDigestDay = sp.getString("watchDigestDay", "") ?: "",
         newsSeen = if (fresh()) version else sp.getString("newsSeen", "").orEmpty(),
     )
 
@@ -500,6 +509,9 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
             .putBoolean("resolveMerchantsAuto", n.resolveMerchantsAuto)
             .putBoolean("tempWebSearch", n.tempWebSearch)
             .putString("tempProxyUrl", n.tempProxyUrl)
+            .putBoolean("watchEventDayChecks", n.watchEventDayChecks)
+            .putBoolean("watchAllPaused", n.watchAllPaused)
+            .putString("watchDigestDay", n.watchDigestDay)
             .putString("ttsVoice", n.ttsVoice).putFloat("ttsSpeed", n.ttsSpeed).putString("theme", n.theme)
             .putBoolean("phoneSpeaks", n.phoneSpeaks).putBoolean("phoneSpeaksTold", n.phoneSpeaksTold).putBoolean("phoneHears", n.phoneHears).putBoolean("phoneHearsTold", n.phoneHearsTold).putString("phoneVoices", Json.encodeToString(n.phoneVoices)).putString("liveWays", Json.encodeToString(n.liveWays))
             .putString("instructions", n.instructions).putString("language", n.language).putString("saidIn", n.saidIn).putBoolean("speakReplies", n.speakReplies).putBoolean("autoMode", n.autoMode)

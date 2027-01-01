@@ -1,0 +1,116 @@
+package app.caboose.watch
+
+import android.content.Context
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import app.caboose.agent.ContextEngine
+import app.caboose.data.Prefs
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.time.Duration
+import java.time.ZonedDateTime
+import java.util.concurrent.TimeUnit
+
+/** WorkManager scheduler and round-robin background runner for standing watches. */
+object WatchScheduler {
+    const val WORK = "standing-watch"
+    const val EVENT_WORK = "standing-watch-event"
+    private val runLock = Mutex()
+
+    /** Daily jittered morning slot (07:00-09:59), matching HealthPage and ShopCheckRunner. */
+    fun schedule(ctx: Context) {
+        val now = ZonedDateTime.now()
+        val minute = 7 * 60 + java.util.Random().nextInt(180)
+        var at = now.toLocalDate().atTime(minute / 60, minute % 60).atZone(now.zone)
+        if (!at.isAfter(now)) at = at.plusDays(1)
+        val delay = Duration.between(now, at).toMillis().coerceAtLeast(1000L)
+        val req = PeriodicWorkRequestBuilder<WatchWorker>(24, TimeUnit.HOURS)
+            .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.LINEAR, 30L, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, req)
+    }
+
+    /** Optional Android-only 3h event-day cadence (default off/opt-in). Cancels cleanly when off or no event is active. */
+    fun scheduleEventDay(ctx: Context, hasOptedInEventWatch: Boolean) {
+        val wm = WorkManager.getInstance(ctx)
+        val enabled = Prefs.get(ctx).value.watchEventDayChecks && hasOptedInEventWatch
+        if (!enabled) {
+            wm.cancelUniqueWork(EVENT_WORK)
+            return
+        }
+        val req = PeriodicWorkRequestBuilder<WatchWorker>(WatchLimits.EVENT_DAY_INTERVAL_HOURS.toLong(), TimeUnit.HOURS)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.LINEAR, 30L, TimeUnit.SECONDS)
+            .build()
+        wm.enqueueUniquePeriodicWork(EVENT_WORK, ExistingPeriodicWorkPolicy.KEEP, req)
+    }
+
+    fun dueOnOpen(ctx: Context) {
+        val app = ctx.applicationContext
+        ContextEngine.scope.launch(Dispatchers.IO) { runCatching { runDue(app, open = true) } }
+    }
+
+    suspend fun runDue(
+        ctx: Context,
+        open: Boolean = false,
+        now: Long = System.currentTimeMillis(),
+        batchLimit: Int = Int.MAX_VALUE,
+    ): List<WatchCheckOutcome> = runLock.withLock {
+        val prefs = Prefs.get(ctx).value
+        if (prefs.watchAllPaused) return emptyList()
+        val dao = WatchDesk.dao(ctx)
+        val all = dao.allWatches()
+        // Auto-archive ended watches older than 7 days.
+        for (w in all) {
+            if (WatchLifecycle.shouldArchive(w.state, w.endedAt, now)) {
+                dao.setState(w.id, WatchState.ARCHIVED, now)
+            }
+        }
+        val due = WatchSchedule.selectDue(
+            watches = all.map { it.toSummary() },
+            now = now,
+            globalPaused = prefs.watchAllPaused,
+            eventDaySettingEnabled = prefs.watchEventDayChecks,
+            minIntervalMs = if (open) WatchLimits.DEFAULT_OPEN_REFRESH_MS else WatchLimits.DAILY_POLL_MS,
+            batchLimit = batchLimit,
+        )
+        val hasEventWatch = all.any { w ->
+            WatchSchedule.shouldBypassQuietForEvent(w.toSummary(), now, prefs.watchEventDayChecks)
+        }
+        scheduleEventDay(ctx, hasEventWatch)
+        if (due.isEmpty()) return emptyList()
+        val engine = WatchDesk.engine(ctx)
+        val way = if (open) WatchRunTimes.WAY_APP else WatchRunTimes.WAY_BACKGROUND
+        due.map { w ->
+            try {
+                engine.checkWatch(w.id, now = now, isUserVisit = open, plannedMs = now, way = way)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                WatchCheckOutcome(w.id, WatchState.FAILED)
+            }
+        }
+    }
+}
+
+class WatchWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result = try {
+        WatchScheduler.runDue(applicationContext, open = false)
+        Result.success()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        if (runAttemptCount < 2) Result.retry() else Result.failure()
+    }
+}
