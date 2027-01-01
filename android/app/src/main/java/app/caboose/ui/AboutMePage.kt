@@ -93,6 +93,7 @@ fun AboutMePage(onBack: () -> Unit, onBackup: () -> Unit, onInstructions: () -> 
     var sub by rememberSaveable { mutableStateOf("") }
     var adding by rememberSaveable { mutableStateOf(false) }
     var menu by rememberSaveable { mutableStateOf(false) }
+    var memorySheet by rememberSaveable { mutableStateOf(false) }
     val list = rememberLazyListState()
     val held: AboutBack = androidx.lifecycle.viewmodel.compose.viewModel()
     suspend fun offer(said: String, undo: suspend () -> Unit) {
@@ -149,6 +150,8 @@ fun AboutMePage(onBack: () -> Unit, onBackup: () -> Unit, onInstructions: () -> 
                             item("also") {
                                 AboutPart("Also here") {
                                     WayInto("How Caboose talks to you", s.instructions.trim().lineSequence().firstOrNull().orEmpty().ifEmpty { "Nothing written yet" }, onClick = onInstructions)
+                                    Rule()
+                                    WayInto("Memory summary & reset", "See ordinary-chat memory and reset saved facts") { memorySheet = true }
                                     if (never.isNotEmpty() || places.isNotEmpty()) { Rule(); WayInto(NotForMe.NOT_FOR_ME, AboutMe.notForMe(never.size, places.size)) { go(NOT_FOR_ME) } }
                                     if (payees.isNotEmpty()) { Rule(); WayInto("Payees from your bills", "${payees.size} kept, for a warning when an account changes") { go(PAYEES) } }
                                     Rule()
@@ -185,6 +188,7 @@ fun AboutMePage(onBack: () -> Unit, onBackup: () -> Unit, onInstructions: () -> 
         menu = false
         scope.launch { val forgot = desk.delete(all); offer("Everything in About me is deleted.") { desk.back(all, forgot) } }
     }
+    if (memorySheet) MemorySummarySheet(prefs) { memorySheet = false }
 }
 
 private const val MEM = "Nowledge Mem is on, and chats read that instead of this page. A new fact is kept here or, when you allow it, in your Mem."

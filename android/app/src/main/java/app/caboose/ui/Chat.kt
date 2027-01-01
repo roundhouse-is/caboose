@@ -565,13 +565,22 @@ private fun AssistantRow(m: Message, snack: SnackbarHostState, last: Boolean, /*
                     SetUpCard(steps, onSkills) { vm.setUpFromLink(m, it) }
                     val names = rememberIdNames(m.content, steps)
                     if (hasAnswer) {
-                        val shown = remember(m.content, names) { IdWords.plain(m.content, names) }
+                        val shownBase = remember(m.content, names) { IdWords.plain(m.content, names) }
+                        val (shown, restored) = remember(shownBase, rowTemp) {
+                            if (rowTemp) vm.tempRestoreResult(shownBase) else shownBase to false
+                        }
                         val rowCtx = LocalContext.current
                         val listed by remember(rowCtx) { NotSuggestedStore.live(rowCtx) }.collectAsStateWithLifecycle()
                         val places = remember(shown, steps, listed) {
                             AnswerPlaces(shown, steps.flatMap { it.sources }.map { NotForMeChip.Source(it.title, it.url) }.distinctBy { it.url }, listed)
                         }
                         CompositionLocalProvider(LocalAnswerPlaces provides places) { AnswerText(shown, vm::sharing, search, vm::askAbout) }
+                        if (restored) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Lamp(C.green, size = 7.dp)
+                                Text(TempPrivacyUiLogic.RESTORED_REPLY_LINE, style = T.small.copy(fontSize = 12.sp), color = C.text2)
+                            }
+                        }
                     }
                     AnswerCards(steps, cards, say = { vm.notice.tryEmit(it) }, onAsk = vm::askAbout, said = m.content, onMail = onFound, onChange = { at, c -> vm.changeCard(m, at, c) })
                     SearchSourceLine(
@@ -730,6 +739,8 @@ internal fun UserBubble(text: String, modifier: Modifier = Modifier) =
 @Composable
 private fun UserRow(m: Message, vm: ChatVm, onImage: (Viewing) -> Unit) {
     val (typed, files) = remember(m.content) { splitDocs(m.content) }; val ctx = LocalContext.current
+    val rowTemp by vm.temporary.collectAsStateWithLifecycle()
+    val hiddenCount = remember(m.content, rowTemp) { if (rowTemp) vm.tempHiddenCount(m.content) else 0 }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (m.kind == "image" && m.mediaPath == ChatFiles.DELETED) DeletedLine("Photo deleted")
         else if (m.kind == "image" && m.mediaPath != null) FileImage(m.mediaPath, Modifier.fillMaxWidth(0.6f), 600, desc = "Attached photo") { onImage(Viewing(listOf(m.mediaPath), own = true)) }
@@ -749,6 +760,12 @@ private fun UserRow(m: Message, vm: ChatVm, onImage: (Viewing) -> Unit) {
             // Close to the bubble, so it reads as part of it. A screen reader comes to it after the words.
             Box(Modifier.offset(x = 10.dp).semantics { isTraversalGroup = true; traversalIndex = 1f }) { MessageActions(m, vm, last = false, canSpeak = false, speaking = false, skills = false) }
             UserBubble(app.caboose.vision.Look.shown(typed), Modifier.weight(1f, fill = false))
+        }
+        if (hiddenCount > 0) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Lamp(C.green, size = 7.dp)
+                Text(TempPrivacyUiLogic.hiddenCountLine(hiddenCount), style = T.small.copy(fontSize = 12.sp), color = C.text2)
+            }
         }
     }
 }
@@ -786,9 +803,10 @@ internal fun shareImage(ctx: Context, path: String, tempDir: File? = null) {
         require(src.isFile)
         ShareFiles.copyStripped(ctx, ShareFiles.folder(ctx, tempDir), src.name, "image/*", src)
     }.getOrNull() ?: return ShareFiles.tell(ctx, ShareFiles.Sent.NO_FILE.why)
-    if (tempDir != null) app.caboose.agent.TempResidue.recordExport(app.caboose.agent.TempResidue.ExportKind.SHARE, true)
     val chooser = Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/*").putExtra(Intent.EXTRA_STREAM, k.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share image")
-    ShareFiles.startOrSay(ctx, chooser, false)
+    app.caboose.agent.TempResidue.requestCopyShareWarning(app.caboose.agent.TempResidue.ExportKind.SHARE, tempDir != null) {
+        ShareFiles.startOrSay(ctx, chooser, false)
+    }
 }
 internal fun saveImage(ctx: Context, path: String) {
     val src = File(path)
@@ -843,6 +861,8 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     val transcribing by vm.transcribing.collectAsStateWithLifecycle()
     val convId by vm.convId.collectAsStateWithLifecycle()
     val temporary by vm.temporary.collectAsStateWithLifecycle()
+    val tempSwitches by vm.tempSwitches.collectAsStateWithLifecycle()
+    val tempPrivacy by vm.tempPrivacy.collectAsStateWithLifecycle()
     val lockRevision = AppLock.revision
     val chatFolderId = remember(convId) { HealthChats.folderId(ctx, convId) }
     val secret = remember(convId) { PrivateNotes.of(ctx, convId) > 0 }
@@ -1157,13 +1177,57 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     val formReading by vm.forms.reading.collectAsStateWithLifecycle()
     val shared by vm.paper
     val cannotSend = reading != null || bill != null || formReading != null || attachFault != null || (mode == "Image" && input.isBlank() && photos == attach.size) || (mode == "Audio" && input.length > AudioStore.MAX_CHARS) || (mode in SendQueue.needsGateway && away(SendQueue.job(mode)))
-    fun submit() {
-        // Research and Audio never call the chat model; every mode is one-shot.
-        val took = when (mode) { "Research" -> { vm.planResearch(input); true }; "Audio" -> { vm.makeAudio(input); true }; else -> vm.send(input, attach, mode, count = imageCount, about = if (vm.quotes(mode)) vm.quote.value else "") }
+    val activeTempSnap = if (temporary) tempPrivacy ?: app.caboose.agent.TempChatPrivacy.snapshot(tempSwitches, s) else null
+    LaunchedEffect(temporary, s.searchBy) { if (temporary) vm.refreshTempPrivacy() }
+    var showTempPrivacy by remember { mutableStateOf(false) }
+    var pendingTempSend by remember { mutableStateOf<PendingTempSend?>(null) }
+    var preparingTempSend by remember { mutableStateOf(false) }
+    LaunchedEffect(temporary) { if (!temporary) { showTempPrivacy = false; pendingTempSend = null } }
+    fun finishSend(curInput: String, curAttach: List<Attachment>, curMode: String, curCount: Int, curAbout: String, redaction: ChatVm.TempRedactionDraft? = null) {
+        val took = vm.send(curInput, curAttach, curMode, count = curCount, about = curAbout, redaction = redaction)
         if (took) { input = ""; attach = emptyList(); mode = "Text"; imageCount = 1; kb?.hide(); typing = false
             // A text box that keeps the focus opens the keyboard again when a window over the chat, such as the browser, closes. With real keys it stays, to type on.
             // A screen reader that loses its place, as when the words it stood on become the saved answer, goes to what has the focus.
             if (!keys) { if (listens(ctx)) runCatching { button.requestFocus() } else focus.clearFocus() } }
+    }
+    fun submit() {
+        // Research and Audio never call the chat model; every mode is one-shot.
+        when (mode) {
+            "Research" -> { vm.planResearch(input); input = ""; attach = emptyList(); mode = "Text"; imageCount = 1; kb?.hide(); typing = false; if (!keys) { if (listens(ctx)) runCatching { button.requestFocus() } else focus.clearFocus() } }
+            "Audio" -> { vm.makeAudio(input); input = ""; attach = emptyList(); mode = "Text"; imageCount = 1; kb?.hide(); typing = false; if (!keys) { if (listens(ctx)) runCatching { button.requestFocus() } else focus.clearFocus() } }
+            else -> {
+                val curInput = input
+                val curAttach = attach
+                val curMode = mode
+                val curCount = imageCount
+                val curAbout = if (vm.quotes(mode)) vm.quote.value else ""
+                if (!temporary) {
+                    finishSend(curInput, curAttach, curMode, curCount, curAbout)
+                    return
+                }
+                if (preparingTempSend) return
+                if (curInput.isBlank() && curAttach.isEmpty()) return
+                if (curMode == "Image" && (tempSwitches.localOnly || !tempSwitches.researchAndTools)) {
+                    finishSend(curInput, curAttach, curMode, curCount, curAbout)
+                    return
+                }
+                val rawQuoted = Quote.join(curAbout, curInput.trim())
+                val hasOptedInDoc = curAttach.any { it is Attachment.Doc && tempSwitches.shouldRedactAttachment(it.id) }
+                if (rawQuoted.isBlank() && !hasOptedInDoc) {
+                    finishSend(curInput, curAttach, curMode, curCount, curAbout)
+                    return
+                }
+                preparingTempSend = true
+                scope.launch {
+                    val draft = try { vm.prepareTempRedaction(rawQuoted, curAttach) } finally { preparingTempSend = false }
+                    if (TempPrivacyUiLogic.needsRedactionReview(draft)) {
+                        pendingTempSend = PendingTempSend(curInput, curAttach, curMode, curCount, curAbout, draft)
+                    } else {
+                        finishSend(curInput, curAttach, curMode, curCount, curAbout, draft)
+                    }
+                }
+            }
+        }
     }
     /** The card goes with the decision. A screen reader stands on Stop next, which is there for as long as the answer is. */
     fun decide(allow: Boolean, always: Boolean = false) { if (listens(ctx)) runCatching { button.requestFocus() }; vm.resolveGate(allow, always) }
@@ -1204,9 +1268,12 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     val room = !crowded || queue.isNotEmpty()
     LaunchedEffect(crowded && room && computer?.asks == true) { if (crowded && room && computer?.asks == true) kb?.hide() }
     Column(Modifier.fillMaxSize().then(if (squeezed) Modifier.statusBarsPadding() else Modifier).imePadding()) {
+        val canSwitchTemp = TempChat.canSwitch(convId, live != null)
+        val pillInBar = temporary && !big && !canSwitchTemp
         if (sheet != null) SheetBar(if (convId == null) "New question" else title, sheet.onClose, going = live != null && live?.gate == null)
         else if (!squeezed) ScreenBar(if (temporary) "Temporary" else title, fit = temporary, calm = true, leading = onLibrary?.let { go -> { IconBtn(Ic.Back, "Back to chats", onClick = go) } }) {
-            if (TempChat.canSwitch(convId, live != null)) IconToggle(Ic.ChatTemp, "Temporary chat", temporary, vm::setTemporary)
+            if (canSwitchTemp) IconToggle(Ic.ChatTemp, "Temporary chat", temporary, vm::setTemporary)
+            if (pillInBar) TempPrivacyPill { showTempPrivacy = true }
             PanelToggle()
             MoreMenu(listOfNotNull(
                 MsgAction("Auto mode", note = if (s.autoMode) "On. Nothing asks first" else "Off. Tools ask first") { app.prefs.update { it.copy(autoMode = !it.autoMode) } },
@@ -1219,7 +1286,9 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             }
         }
         Column(steady.lines()) {
-        if (temporary && !(squeezed && messages.isNotEmpty())) TemporaryNote(big)
+        if (activeTempSnap != null && !(squeezed && messages.isNotEmpty())) {
+            TempStatusLine(activeTempSnap, showPrivacyPill = !pillInBar) { showTempPrivacy = true }
+        }
         if (sheet == null && s.connectedLine && link == Link.Ok && !temporary && messages.none { it.role == "assistant" }) Notice(C.greenBg, C.green, { Text("Connected to ${ServerLogic.connectedLineName(s, lists)}.", style = T.small, color = C.text) }) { TextAction("What works", C.text) { readySheet = true } }
         if (sheet == null) { MemChatStrip(convId, temporary, s); MailCodeCard() }
         SignInAgain { vm.notice.tryEmit(it) }
@@ -1266,13 +1335,18 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             Column(Modifier.fillMaxSize().then(steady.thread()).verticalScroll(rememberScrollState()).padding(vertical = if (big) 4.dp else 12.dp).padding(bottom = under), verticalArrangement = if (big) Arrangement.Top else Arrangement.Center, horizontalAlignment = Alignment.Start) {
                 var glance by remember { mutableStateOf(false) }
                 val start by vm.skill.collectAsStateWithLifecycle()
-                Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
-                    // With the card on the page the suggestions need the room of the mark.
-                    if (!glance && !big) { ArchMark(54.dp); Spacer(Modifier.height(18.dp)) }
-                    start?.let { SkillStartNote(it) } ?: Display("What are we working on?", 40)
-                    Spacer(Modifier.height(if (big) 12.dp else 20.dp))
-                    // The card reads Nowledge Mem, which a temporary chat never does.
-                    if (!temporary && start == null) WorkingMemoryCard(app.prefs, s) { glance = it }
+                if (activeTempSnap != null && start == null) {
+                    TempEmptyState(s, activeTempSnap, compact = big)
+                    Spacer(Modifier.height(12.dp))
+                } else {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+                        // With the card on the page the suggestions need the room of the mark.
+                        if (!glance && !big) { ArchMark(54.dp); Spacer(Modifier.height(18.dp)) }
+                        start?.let { SkillStartNote(it) } ?: Display("What are we working on?", 40)
+                        Spacer(Modifier.height(if (big) 12.dp else 20.dp))
+                        // The card reads Nowledge Mem, which a temporary chat never does.
+                        if (!temporary && start == null) WorkingMemoryCard(app.prefs, s) { glance = it }
+                    }
                 }
                 // The offline line stacks above the chips instead of covering them.
                 computer?.let { ComputerInChat(it, room) }
@@ -1464,7 +1538,9 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                                 val liveTold = remember(results) { calls(results.filter { it.at == null }) }
                                 val liveQuiet = remember(lt.steps) { JobTold.quiet(lt.steps.map { it.name to it.status }, live = true) }
                                 lt.steps.filterIndexed { i, it -> i !in liveQuiet && it.decision.isNotBlank() && it.status != "running" && it.status != "waiting" && (it.card?.kind != FactCard.REMINDER || liveCards.none { c -> c.id == "$i" }) && it.id !in liveTold && it.corrected.isEmpty() }.forEach { step -> Receipt(step, onUndo = if (step.undo.isNotBlank()) ({ vm.undoChange(null, step) }) else null) }
-                                remember(lt.text) { CalendarText.shown(CardText.soFar(lt.text)) }.let {
+                                remember(lt.text, temporary) {
+                                    CalendarText.shown(CardText.soFar(lt.text)).let { raw -> if (temporary) vm.tempRestoreResult(raw) else raw to false }
+                                }.let { (it, liveRestored) ->
                                     if (it.isNotBlank()) {
                                         if (explainInfo != null && firstExplainAssistant == null) {
                                             ExplainReportCard(
@@ -1480,6 +1556,12 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                                             )
                                         } else {
                                             Markdown(it, written = true, ended = lt.ended)
+                                        }
+                                        if (liveRestored) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Lamp(C.green, size = 7.dp)
+                                                Text(TempPrivacyUiLogic.RESTORED_REPLY_LINE, style = T.small.copy(fontSize = 12.sp), color = C.text2)
+                                            }
                                         }
                                     }
                                 }
@@ -1576,18 +1658,34 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             OptionSlot(shared && attach.isNotEmpty() && !temporary) { KeepAttached(attach, { attach = attach - it.toSet() }) { vm.notice.tryEmit(it) } }
             val cards = remember(attach) { if (attach.none { it is Attachment.Doc && it.text.mail.isNotEmpty() }) emptyList() else attach.mailCards(vm.window()) }
             OptionSlot(cards.isNotEmpty()) { MailCards(cards.map { it.second }, Modifier.padding(vertical = 4.dp), onOpen = { c -> mailOpen = cards.first { it.second === c }.first }) { c -> cards.firstOrNull { it.second === c }?.let { (d, _) -> attach = attach - attach.together(d).toSet() } } }
-            OptionSlot(attach.own().any { !several || it !is Attachment.Image }) { BoxWithConstraints {
-                // Never wider than the place for it, so the way to take a file off again is always in view.
-                val card = minOf(maxWidth, 320.dp * LocalDensity.current.fontScale)
-                Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    val own = attach.own().toSet()
-                    attach.forEachIndexed { i, a -> if (a !in own || several && a is Attachment.Image) return@forEachIndexed
-                        when (a) {
-                            is Attachment.Image -> AttachThumb(a.uri)
-                            is Attachment.Doc -> { DocCard(a.name, if (crowded || tight) "" else a.text.status, Modifier.widthIn(max = card), if (a.text.pasted) ({ pasted = a to Paste.text(a.text) }) else null) { attach = attach - a }; return@forEachIndexed }
+            OptionSlot(attach.own().any { !several || it !is Attachment.Image }) { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                BoxWithConstraints {
+                    // Never wider than the place for it, so the way to take a file off again is always in view.
+                    val card = minOf(maxWidth, 320.dp * LocalDensity.current.fontScale)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val own = attach.own().toSet()
+                        attach.forEachIndexed { i, a -> if (a !in own || several && a is Attachment.Image) return@forEachIndexed
+                            when (a) {
+                                is Attachment.Image -> AttachThumb(a.uri)
+                                is Attachment.Doc -> {
+                                    val removeDoc = { vm.removeTempAttachment(a.id); attach = attach - a }
+                                    if (temporary) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            DocCard(a.name, if (crowded || tight) "" else a.text.status, Modifier.widthIn(max = card), if (a.text.pasted) ({ pasted = a to Paste.text(a.text) }) else null, onRemove = removeDoc)
+                                            AttachmentRedactChip(a.name, tempSwitches.shouldRedactAttachment(a.id)) { on -> vm.setTempAttachmentRedact(a.id, on) }
+                                        }
+                                    } else {
+                                        DocCard(a.name, if (crowded || tight) "" else a.text.status, Modifier.widthIn(max = card), if (a.text.pasted) ({ pasted = a to Paste.text(a.text) }) else null, onRemove = removeDoc)
+                                    }
+                                    return@forEachIndexed
+                                }
+                            }
+                            IconBtn(Ic.Close, "Remove ${a.name}", C.text2) { attach = attach.filterIndexed { j, _ -> j != i } }
                         }
-                        IconBtn(Ic.Close, "Remove ${a.name}", C.text2) { attach = attach.filterIndexed { j, _ -> j != i } }
                     }
+                }
+                if (temporary && attach.any { it is Attachment.Image }) {
+                    Text(app.caboose.agent.RedactionEngine.ATTACHMENT_IMAGE_NOTE, style = T.small.copy(fontSize = 12.sp), color = C.text2)
                 }
             } }
             OptionSlot(roomy && mode == "Image") { ImageCount(imageCount) { imageCount = it } }
@@ -1669,19 +1767,22 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     asking?.let { (o, why) -> AskAnotherSheet(app, o, why, reads(), { asking = null }) { vm.askAnother(o, it) } }
     viewImage?.let { CompositionLocalProvider(LocalPrivacy provides privacy) { ImageViewer(it, canSave = !temporary, onChange = if (caps.image && ImageChange.drew(messages, it.paths.first())) vm::change else null, tempShareDir = vm.sharing()) { viewImage = null } } }
     if (readySheet) ReadySheet(app) { readySheet = false }
+    if (showTempPrivacy && activeTempSnap != null) {
+        TempPrivacySheet(vm, app, activeTempSnap, onConnections = onConnections) { showTempPrivacy = false }
     }
-}
-
-private const val TEMPORARY = "Temporary chat. Nothing is saved or synced, and it is gone when you close the app or start another chat."
-private const val TEMPORARY_BRIEF = "Nothing is saved or synced. Gone when you leave."
-
-/** Shown for as long as a temporary chat is open. With large text it is [brief], so the note stays whole above the page. It says what is and is not kept, in one place the user cannot miss. */
-@Composable
-private fun TemporaryNote(brief: Boolean) {
-    Row(Modifier.fillMaxWidth().background(C.surface2).padding(horizontal = 16.dp, vertical = 8.dp).semantics(mergeDescendants = true) {},
-        verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.padding(top = 5.dp)) { Lamp(C.amber) }
-        Text(if (brief) TEMPORARY_BRIEF else TEMPORARY, style = T.small, color = C.text, modifier = Modifier.weight(1f))
+    pendingTempSend?.let { p ->
+        val names = remember(p.attach) { p.attach.filterIsInstance<Attachment.Doc>().associate { it.id to it.name } }
+        TempRedactionSheet(
+            pending = p,
+            attachmentNames = names,
+            onCancel = { pendingTempSend = null },
+            onConfirm = { reviewed, turnOff ->
+                if (turnOff) vm.setTempRedact(false)
+                pendingTempSend = null
+                finishSend(p.input, p.attach, p.mode, p.count, p.about, reviewed)
+            },
+        )
+    }
     }
 }
 

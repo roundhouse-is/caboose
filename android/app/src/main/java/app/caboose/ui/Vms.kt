@@ -454,6 +454,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     fun setTempRedact(on: Boolean) { temp?.privacy?.setRedact(on) }
     fun setTempReaderFallbacks(on: Boolean) { temp?.privacy?.setReaderFallbacks(on) }
     fun setTempAttachmentRedact(id: String, on: Boolean) { temp?.privacy?.setAttachmentRedact(id, on) }
+    fun removeTempAttachment(id: String) { temp?.privacy?.removeAttachment(id) }
+    fun refreshTempPrivacy() { temp?.privacy?.refresh() }
     fun setTempProxyUrl(url: String): ProxyState = temp?.privacy?.setProxyUrl(url) ?: NetworkProxyConfig.parse(url)
     fun applyPrivateMode() {
         prefs.update { TempChatPrivacy.applyPrivateMode(it) }
@@ -485,6 +487,18 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
 
     /** Restores placeholders locally in RAM for display without mutating stored messages. */
     fun restoreTempDisplayText(text: String): String = temp?.redaction?.restore(text) ?: text
+
+    /** Restores placeholders locally in RAM and reports whether any placeholder was replaced. */
+    fun tempRestoreResult(text: String): Pair<String, Boolean> {
+        val map = temp?.redaction?.snapshot() ?: return text to false
+        return TempPrivacyUiLogic.restoredDisplay(text, map)
+    }
+
+    /** Counts distinct active redaction placeholders present in [text]. */
+    fun tempHiddenCount(text: String): Int {
+        val map = temp?.redaction?.snapshot() ?: return 0
+        return TempPrivacyUiLogic.hiddenPlaceholderCount(text, map)
+    }
 
     fun refreshMemorySummary() {
         viewModelScope.launch(Dispatchers.IO) { _memorySummary.value = memoryDesk.summary() }

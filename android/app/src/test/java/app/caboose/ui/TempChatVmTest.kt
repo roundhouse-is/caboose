@@ -239,4 +239,40 @@ class TempChatVmTest {
             }
         }
     }
+
+    @Test fun uiPrivacyHelpersTrackAttachmentToggleHiddenCountAndDiscardMap() = runBlocking {
+        val chat = vm()
+        chat.newTemporaryChat()
+        val session = tempSession(chat)
+
+        val doc = Attachment.Doc("notes.pdf", DocText.ofPages(listOf("Mail nora.lind@example.test")))
+        chat.setTempAttachmentRedact(doc.id, true)
+        assertTrue(chat.tempSwitches.value.shouldRedactAttachment(doc.id))
+
+        chat.removeTempAttachment(doc.id)
+        assertFalse(chat.tempSwitches.value.shouldRedactAttachment(doc.id))
+
+        val draft = chat.prepareTempRedaction("Write to Nora Lind", emptyList())
+        assertEquals(0, session.redaction.size)
+        assertEquals(0, chat.tempHiddenCount("Write to [NAME_1]"))
+
+        val applied = chat.applyTempRedaction(draft)
+        assertEquals("Write to [NAME_1]", applied.first)
+        assertEquals(1, chat.tempHiddenCount(applied.first))
+        assertEquals("Hi Nora Lind" to true, chat.tempRestoreResult("Hi [NAME_1]"))
+
+        val prevSearch = Prefs.get(app).value.searchBy
+        try {
+            Prefs.get(app).update { it.copy(searchBy = app.caboose.agent.SearchKind.Searxng.id) }
+            chat.refreshTempPrivacy()
+            assertTrue(chat.tempPrivacy.value!!.statusLine.contains("SearXNG"))
+        } finally {
+            Prefs.get(app).update { it.copy(searchBy = prevSearch) }
+        }
+
+        chat.newChat()
+        assertEquals(0, session.redaction.size)
+        assertEquals(0, chat.tempHiddenCount("[NAME_1]"))
+        assertEquals("[NAME_1]" to false, chat.tempRestoreResult("[NAME_1]"))
+    }
 }

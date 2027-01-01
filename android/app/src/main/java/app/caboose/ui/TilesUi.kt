@@ -86,5 +86,6 @@ fun ImageViewer(v: Viewing, canSave: Boolean = true, onChange: ((String) -> Unit
                 Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) { FileImage(v.paths[i], Modifier.fillMaxWidth(), 2048) }
             }
         }
+        CopyShareWarningDialog()
     }
 }
