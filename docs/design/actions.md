@@ -50,6 +50,7 @@ An item is something the person, and only the person, can move forward. Each one
 |---|---|
 | **Their turn** | There is nothing for the person to do |
 | **Not sure about** in a folder | Mails that may not belong. A long, doubtful list would bury the real steps. The folder's own card shows them |
+| A safety-net warning, daily dose, self-care routine, short-course medicine (unless opted in), or finding/diagnosis of [Your health](health-folder.md#ux-redesign-approved-1-january-2027) | Only dated actionable items enter the list (ongoing repeat orders due or ready with **Order now** / **Picked up**, and dated follow-ups or bookings with **Mark booked**, never ambiguous **Done**) |
 | A trip whose days are only planned | Nothing is booked yet, so nothing has a time |
 | Drafts of the [message assistant](messages.md) | They come and go within minutes and have their own notice and undo window |
 | Runs that are on, and reminders days ahead | They are the Timetable's own board, below the list. A reminder joins the list on its day |

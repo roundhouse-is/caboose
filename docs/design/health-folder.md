@@ -14,7 +14,10 @@ Mock: `design/mocks/health-folder.html`, light and dark, at the normal and the l
 
 ## Recommendation
 
-**A health folder is a folder that the person starts with one tap, with four parts of its own: medicines with repeat orders, the practice, appointments, and results. It stays a record keeper and a reminder: it shows what the papers say and never says what they mean. Understanding happens in a chat: **Explain this report** opens one on a paper, where the person's assistant translates and explains it, as it would any letter.**
+**A health folder is a folder that the person starts with one tap, designed as a calm personal health log (overview hub with focused destinations: **Medicines**, **Conditions & findings**, **Appointments**, **Care team**, and **Documents**, plus visit-level care episodes and **Review from papers**). It stays a record keeper and a reminder: it shows what the papers say and never says what they mean. Understanding happens in a chat: **Explain this report** opens one on a paper, where the person's assistant gives a layman-first summary with expandable sections, as it would for any letter.**
+
+> [!NOTE]
+> The 1 January 2027 UX redesign (artifact `01MB8NRKTTHZDKKCNWD09GFDSR`, issues `#536` to `#543`) is recorded in [UX redesign (approved 1 January 2027)](#ux-redesign-approved-1-january-2027) and [Explain this report](#explain-this-report). Where an earlier Phase 1 or Remaining build table below still names **Check these**, **Your turn** / **Their turn** / **Done** inside health, or the old 7-part Explain template, the approved redesign supersedes it.
 
 | | What | Why first |
 |---|---|---|
@@ -231,33 +234,41 @@ At the end one line says what goes where: "This folder is kept on this phone. Th
 
 ### The page
 
-| Part, from the top | Holds | Hidden when |
-|---|---|---|
-| **Your turn** | The nearest step: an order, an appointment to book, a paper to check | Nothing waits |
-| **Medicines** | Each medicine with its dose and when the next order is due | None yet: one line "Add a medicine from a prescription, a photo or by hand" |
-| **The practice** | Its name, the newest notice, how fresh it is | No practice given |
-| **Appointments** | The next one, then check-ups due | None |
-| **Results** | One row per test, with the newest value and the count. Phase 3 | None, or before phase 3 |
-| **Diagnoses** | Chronic ones first, then the newest, each with its code and certainty as printed and the medicines linked. See [Diagnoses](#diagnoses-as-the-letters-state-them) | None: one line "Diagnoses from your letters show here" |
-| **People** | The GP, preferred doctors, specialists from letters, the pharmacy, and **Find a doctor** (phase 2) | None: only **Find a doctor** |
-| **Papers**, **Mails**, Not sure about | As in any folder | As before |
+Replaced on 1 January 2027 by the calm overview hub and focused destinations below (see [UX redesign (approved 1 January 2027)](#ux-redesign-approved-1-january-2027)). The two sentences on top of other folders stay left out: a summary of someone's health written by a model is the first step to an interpretation, so the page draws only from entries.
 
-The two sentences on top of other folders are left out. A summary of someone's health written by a model is the first step to an interpretation; the page draws only from entries.
+| Overview part, from the top | Holds | Hidden when |
+|---|---|---|
+| **Review banner** | Count of extracted items waiting from papers (`"6 items from 2 papers to review"`), opening **Review from papers** | Nothing waits |
+| **Today & next** | At most 2 to 3 dated, actionable items only: repeat orders due or ready to pick up, and dated follow-ups or bookings. Never safety-net warnings, daily doses, or findings | Nothing dated is due |
+| **Active care episode** | Recent visit summary (for example an ER visit or MRI workup) linking its short-term medicines, self-care, follow-up, diagnoses/findings, and a collapsed **When to get help** link | No active episode |
+| **Hub rows with counts** | Tappable rows opening focused views: **Medicines**, **Conditions & findings** (**Diagnoses** and **Findings from reports**), **Appointments** (phase 2 / backlog slot), **Care team** (practice, doctors, people, **Find a doctor**), and **Documents** (**Papers**, **Mails**, **Not sure about**) | Empty rows show muted count or quiet 1-line prompt |
+| **Composer** | `"Ask about Your health"` chat box | Locked |
+
+Reserved layout slots exist for unapproved backlog items (Allergies above **Medicines**, lab **Results** between **Conditions & findings** and **Appointments**); they are not built and stay hidden until approved.
 
 ### Medicines and the repeat order
 
-A medicine is an entry with its name, strength, dose a day, the size of the last pack, the day it began, and the days the practice needs. It comes from a prescription paper, a letter, the repeat slip, Apple Health or Health Connect, or by hand. Each field shows its source and can be put right; the person's value wins for good.
+A medicine is an entry with its name, strength, dose a day, course lifecycle, optional duration or end date, pack size, start date, and days the practice needs. It comes from a prescription paper, a letter, the repeat slip, Apple Health or Health Connect, or by hand. Each field shows its source and can be put right; the person's value wins for good.
 
-| Step | Rule |
+| Course (`course`) | Meaning | Repeat-order reminders |
+|---|---|---|
+| `ongoing` | Long-term repeat medicine, only when a letter states it (`Dauermedikation`, repeat slip) or the person picks it | **Yes**: **Order by** and **Picked up** lifecycle |
+| `short_term` | Finite course (ER/discharge pain relief, antibiotics), with optional `duration_days` or `end_date`. **Default for unstated, ER, or discharge medicines** | **No**: moves to **Past courses** via **Mark finished** |
+| `as_needed` | Taken only when needed (PRN) | **No**: quiet row only |
+| `unknown` | No duration confirmed yet | **No**: prompts the person to set duration or mark ongoing |
+
+Daily dose schedules (such as `1-1-1`) and supportive self-care stay quiet reference inside the episode card and medicine row: there are **no daily dose reminders or nagging**.
+
+| Step (`ongoing` repeat order) | Rule |
 |---|---|
 | Runs out | The day the pack began, plus the tablets divided by the dose, minus one day. **Pill count** puts in today's count instead |
 | Order by | Runs out, minus the days the practice needs, counted in working days, minus the days the practice is closed in between. Before a trip that the pack does not last for it is earlier, see [Packing list](packing-list.md#medicine) |
-| Reminders | One three working days before **Order by**, and one on the day at 09:00. On a locked screen: "Reminder from Caboose" |
-| In Your turn | A `folder_step` "Order Ramipril", by the order day, with **Done** and **Later**, as any step |
+| Reminders | One three working days before **Order by**, and one on the day at 09:00. On a locked screen: "Reminder from Caboose". On an unlocked phone while `AppLock` is on: "1 thing today" |
+| In **Today & next** / Timetable | A `folder_step` "Order Ramipril", by the order day, with **Order now** / **I ordered** and **Later** (never ambiguous **Done**) |
 | **Order now** | Shows the order, drafted, and opens the way the practice takes it: its app or web form, a phone call with the words ready, or a mail only where the practice takes mail. The person sends it. See [Ordering a repeat, by country](#ordering-a-repeat-by-country) |
-| **I ordered** | The step becomes "Collect Ramipril", due when the practice said it is ready. In Germany it is "Redeem Ramipril", see [E-Rezept in Germany](#e-rezept-in-germany). **Collected** starts the next pack from that day |
+| **I ordered** | The step becomes **Pick up** (consistent across regions; in Germany with **Open the E-Rezept app** when applicable, see [E-Rezept in Germany](#e-rezept-in-germany)), due when the practice said it is ready. **Picked up** starts the next pack from that day |
 | A dose that varies | "1 or 2 a day" counts with the larger dose, so the order comes early |
-| As needed | No order day; only a row |
+| Ending a medicine | **Mark finished** (short course) or **Stop medicine** (any medicine) moves it to **Past courses** with **Undo**; **Remove entry** deletes a mistaken entry with **Undo** while keeping its source paper |
 
 ### Ordering a repeat, by country
 
@@ -374,51 +385,63 @@ An appointment comes from a letter or mail, a calendar entry the person picks, o
 
 ### Explain this report
 
-**The folder keeps; a chat explains.** **Explain this report** opens a chat on one paper: a radiology report, a discharge letter, a lab report, a doctor's letter, in German or any language. The person's own assistant translates it into the person's language, explains the words, says what the report itself says about how urgent it is, says what such findings usually mean in general, and lists questions for the next appointment. It is careful and calm, and it never makes a diagnosis of its own.
+**The folder keeps; a chat explains.** **Explain this report** opens a chat on one paper: a radiology report, a discharge letter, a lab report, or a doctor's letter, in German or any language. The person's own assistant gives a **layman-first explanation** in the person's language: a plain bottom line first, what stands out versus what was not seen, practical non-prescriptive next steps to prepare for the doctor, an everyday walkthrough, a glossary scoped to the report, and questions for the next appointment. It is calm and steady, never makes a diagnosis of its own, and leaves emergency numbers strictly to fixed app code.
+
+The 1 January 2027 redesign (`#542` and `#543`) replaces the old report-shaped 7-part template and undifferentiated Markdown wall with a strict heading contract (`explain.guide_v2` and `explain.headings` in `health.json`) and a summary-first card with collapsible sections.
 
 #### Where it starts
 
 | From | How | Hidden when |
 |---|---|---|
-| A paper in the health folder | **Explain this report** on the paper, under **Ask about this** | No server |
+| A paper in the health folder | **Explain this report** on the paper, under **Ask about this**, or in a **Review from papers** group header | No server |
 | A file shared into Caboose | The share sheet offers **Explain this report** beside **Add to a folder** when the file is a PDF or a picture | No server |
-| A chat | "What does this say?" with a report attached. The same guide loads when the model sees a medical paper | |
-| A diagnosis in [Diagnoses](#diagnoses-as-the-letters-state-them) | **Explain the letter** opens the paper it came from | |
+| A chat | **Explain this report** chip on an attached PDF or picture in the composer (the person decides; neither app has built-in skills) | No server |
+| A diagnosis or finding in **Conditions & findings** | **Explain the letter** opens the paper it came from | |
 
 A chat opened from a shared file asks once, at its end: **Keep in Your health?** It is kept only on a tap.
 
 #### How the chat is made
 
-The guide for explaining is a built-in [skill](skills.md), loaded with the paper's text in the first message, so the system prompt stays the same as in every chat ([Invariant 1](../architecture/context-engine.md)). The answer is in the person's language by the rule that already holds; the person can ask for another. The model is the one the person uses for chats: nothing picks one by name or size.
+There is no built-in skill. On the person's tap, the explain guide (`explain.guide_v2` in `health.json`, pinned byte for byte on both phones) goes at the tail of the first message only, with a unified `\n\n` separator before the guide and before the person's language line (`ExplainTail.kt`, `ExplainTail.swift`), so the system prompt stays byte-stable across turns ([Invariant 1](../architecture/context-engine.md)). Later messages carry no guide. The model is the one the person uses for chats: nothing picks one by name or size.
 
-#### The shape of the answer
+For that first turn, the `Now:` / `Next days:` clock sentence is suppressed (or explicitly barred from date comparison), so the model never compares a letter's printed date to the phone's clock or speculates that a report is "dated in the future".
 
-One answer, in parts, always in this order. Each part can be skipped by the model when the report has nothing for it, except the last.
+#### The shape of the answer (`explain.guide_v2`)
 
-| Part | Holds | Rule |
+Canonical Markdown H2 headings in a fixed order, parsed identically by a pure `ExplainParse` helper on both phones (`explain.parse_cases` in `health.json`). Sections with zero report content are omitted, except **Questions for your doctor** and the app's fixed **Whom to call** card. Streaming answers and legacy 7-part chats fall back cleanly to plain rendered Markdown with zero dropped text and zero flashed `[n]` tags.
+
+| # | Canonical heading (EN) | Initial UI state | Holds and rules | Budget |
+|---|---|---|---|---|
+| 0 | *(Optional line 1: `Urgent: <why>`)* | **Expanded above #1** (only when triggered) | Only when the **report itself** asks for prompt care or the user describes something urgent. Promotes the fixed regional **Whom to call** strip to the top with a 1-line reason quoting the report. No word list decides it | 1 line + call buttons |
+| 1 | **`## Bottom line`** | **Visible at top** | Everyday layman takeaway: what body area or test the report covers, main finding(s) in plain speech, and the weight the report gives them. Zero unglossed Latin or technical abbreviations. No PII, clinic header, or date comparison | 2 to 3 short sentences, up to 60 words |
+| 2 | **`## At a glance`** | **Visible under #1** | Two micro-groups: **Stands out** (key report findings, attributed) and **Not seen in this report** (only findings the report explicitly states as absent; omit empty sub-group) | Up to 4 to 5 bullets total, up to 15 words each |
+| 3 | **`## Next steps to consider`** | **Collapsed** (1-line preview) | Practical, non-prescriptive ideas framed as things to discuss or prepare: bring prior scans, note symptom patterns, ask about follow-up timing or activity/physio limits, keep medicines unchanged until checked with a doctor, use any referral printed on the paper. Never prescribe drugs, doses, or specialties | 3 to 5 bullets, up to 18 words each |
+| 4 | **`## What the report says`** | **Collapsed** | Everyday walkthrough grouped by meaning/area (not a stiff header-to-footer translation). Preserves the report's exact weight (*suspected*, *mild*, *no sign of*). Once paragraph refs ship (Round 2g.2), ends each block with `[n]` so **Show original** / **Show the German** unfolds the source text below (locale-tagged for screen readers) | Concise short paragraphs |
+| 5 | **`## Words explained`** | **Collapsed** | Glossary **only** for medical terms that actually appeared in the report: `**Term**: plain meaning`. Ordered with **Stands out** terms first | 3 to 8 terms, 1 line each |
+| 6 | **`## Questions for your doctor`** | **Collapsed** (**Copy**, optional **Add to appointment**) | Specific questions drawn from what **this** report leaves open. Added to the next appointment's notes only on a tap | 3 to 5 questions, up to 18 words each |
+| 7 | **`## Reading notes`** *(conditional)* | **Collapsed** (1-line amber flag under #1 **only** for critical doubt) | Two doubt tiers: **critical doubt** (side `left/right`, level `L4/5`, negation `kein/ohne`, dose/number/unit, conflicting dates on the same paper, or `[unsure reading]`) prefixed `Check on the paper: `, raising an amber flag directly under **Bottom line**; **minor/routine doubt** (blurry letterhead, stamp, margin handwriting) stays quietly inside collapsed **Reading notes** only | 1 to 3 bullets |
+| App | **`Whom to call`** *(fixed app chrome)* | **Visible compact card** | Hardcoded regional rows, never model text: `DE` 112 / 116117 / Doctor, `GB` 999 / 111 / Doctor, EU 112 / Doctor [71], elsewhere Doctor. Includes `EXPLAIN_NOTE` (*"Explanation by your assistant, not by a doctor. Check numbers, sides and \"no\" on the paper."*) and **Open the report** linking to the **exact paper** (never just the folder list) | Compact card |
+
+Who decides that something is urgent: the model, by the guide, from the report and the person's words, saying why on line 1. There is no list of trigger words. Because people do worse at choosing whom to call than models alone [67], the card itself is never the model's: the numbers and their words are fixed and checked in tests.
+
+#### Copy, PII, date and uncertainty rules
+
+| Topic | Always | Never |
 |---|---|---|
-| The paper | Kind, date, who wrote it, the question it answers ("Fragestellung") | From the paper; a missing date is said |
-| In short | Two or three sentences: what the report found, with the weight the report gives it | No word stronger or softer than the report's |
-| The report in your words | The translation, paragraph by paragraph. Under each, **Show the German**, which opens the original lines | Below, not side by side: a phone is narrow and the largest text is twice as wide. The original is one tap away for every paragraph |
-| Words in it | Each medical term with plain words: "Protrusion: the disc bulges a little beyond its usual edge" | General meaning only |
-| What the report says about urgency | Only the report's own words, quoted and explained: a follow-up time ("Kontrolle in 12 Monaten"), "kein Nachweis einer Raumforderung", "Zufallsbefund", "zeitnahe Vorstellung" | When the report says nothing: "The report does not say how urgent this is. Your doctor can." Never a grade of the model's own |
-| In general | What such a finding usually means for people in general, and what usually happens next, labelled "In general, not about you" | No odds, no outcome for this person |
-| Questions for your doctor | Three to six, from the report's own open points: "Is the nerve contact the cause of my leg pain?" **Copy** and **Add to my appointment** | Added to the next appointment's notes only on a tap |
-| When to call whom | A fixed card, written by the app, not the model: "An emergency: 112. Out of hours, not an emergency: 116117. About this report: your doctor." By the phone's country: 112 and 116117 in Germany, 112 in the EU, 999 and 111 in the UK [71]. Elsewhere only the emergency number the phone's dialler knows | Always there, small, at the end. Moved to the top, with **Call 112** and **Call 116117**, when the report asks for prompt care or the person describes something urgent |
+| Plain-language register | Active voice, concrete everyday words (short sentences), raw terms moved to **Words explained** | Repeating clinical jargon from the letter as if translation alone explains it |
+| No PII echo | Show paper kind, body area, and printed date in the app header only (`MRI lower back · 30 Dec 2026`) | Repeating patient full name, DOB, street address, phone, email, insurance/case ID, IBAN, fax, or clinic doctor roster |
+| Neutral printed date | Show the document's stated date neutrally (*"Dated 30 Dec 2026"*, or *"No date shown on this copy"*). Flag only impossible or conflicting dates on the same paper | Comparing the paper date against `Now:` / today's clock or calling a report *"dated in the future"* |
+| Weight and attribution | Attribute every finding to the report; keep hedges (*suspected* stays suspected, *no sign of* stays no sign); label general context (*"In general..."*) | Stating a new diagnosis, grading severity beyond the report, *"you have"* for anything unstated, odds, life expectancy, or advising against a doctor's plan |
+| Tone and calm | Calm, steady sentences; answer a worry the person names using what the report says | *"Nothing to worry about"*, *"this is harmless"*, *"you will be fine"*, or alarm words not in the report |
+| Pronouns | *"You"* only when the report is stated to be about the user (default from **Your health** without a patient name); else *"the patient"* or short name (`Mum`) | Guessing `he` / `she` / `him` / `her` |
+| Emergency and support lines | Crisis support line when the person says they cannot cope: TelefonSeelsorge `0800 111 0 111` in Germany [72] | Model-written emergency numbers (`112`, `116117`, `999`, `911`) in prose |
 
-Who decides that something is urgent: the model, by the guide, from the report and the person's words, and it says why in one line. There is no list of trigger words. Because people do worse at choosing whom to call than models alone [67], the card itself is never the model's: the numbers and their words are fixed and checked in tests.
+#### Summary-first UI and progressive disclosure (`#543`)
 
-#### The guide's rules
-
-| Always | Never |
-|---|---|
-| Quote the report for every finding; mark what is the report and what is general | A diagnosis of its own, or "you have" for anything the report does not state |
-| Say what is unsure: a word that was hard to read, a term with two meanings | A grade of how serious the person's case is beyond what the report says |
-| Keep the report's weight: "suspected" stays suspected, "no sign of" stays no sign | "Nothing to worry about", "this is harmless", "this could be cancer", unless the report says it |
-| Calm, short sentences; name a worry the person says and answer it with what the report says | Odds, life expectancy, a treatment or a dose to take |
-| Point to the doctor who wrote it, or the GP, for what the report leaves open | Advise against a doctor's plan |
-| Offer the questions for the next appointment | A comparison with another person's report |
-| Give the support line when the person says they cannot cope: TelefonSeelsorge 0800 111 0 111 in Germany [72] | Leave a person in distress with only a list |
+- **Card anchoring**: `ExplainReportCard` anchors to the **first assistant message** of the Explain chat (not `lastAssistant`), so follow-up questions render as normal chat bubbles below without detaching or dragging the card or **Open the report**.
+- **Exact-paper link**: **Open the report** opens the exact `paperId` / `mailId` (falling back to the folder only if the paper was deleted), fixing the Android bug where it opened the whole folder.
+- **Card actions**: compact wrapping strip (`FlowRow` / `Wrap`, zero clipping) with **Copy summary**, **Open full answer** (a clean sheet with every section expanded for calm reading and text selection), and **Save to paper** (Round 2g.4). **Questions for your doctor** has its own **Copy** and optional **Add to appointment**.
+- **Visual restraint**: warm Coal & Paper tokens, 2 px neutral edge, zero shadows. Brand red is used **only** for the conditional `Urgent` top strip border/call CTA; critical reading doubts use amber with icon + `"Check on the paper:"` text (never colour alone).
 
 #### A follow-up: "How bad is this?"
 
@@ -430,7 +453,7 @@ The owner asked for help to calm down. The answer is built from three things onl
 |---|---|
 | The report's text, or its pages for a server that reads pictures | The person's server, as for any paper |
 | The chat | The phone, as any chat. A chat on a locked folder's paper is locked with it |
-| The explanation | Kept with the chat. **Save to the paper** puts it beside the paper in the folder, marked "Explanation by your assistant, not by a doctor" |
+| The explanation | Kept with the chat. **Save to paper** puts it beside the paper in the folder, marked "Explanation by your assistant, not by a doctor" |
 | A web search | Only when the model needs a term and the server has search: the term alone, never the name, the report or the person's details |
 | Anyone else | Nothing |
 
@@ -439,18 +462,20 @@ The owner asked for help to calm down. The answer is built from three things onl
 | Case | What shows |
 |---|---|
 | No server | **Explain this report** is hidden. The paper is kept |
-| A scan, a server that cannot read pictures | The phone's own reading of the text is sent; the answer says "Read on this phone; check numbers and sides on the paper" |
+| A scan, a server that cannot read pictures | The phone's own reading of the text is sent; the answer notes it was read on the phone and to check numbers and sides on the paper |
 | A page the phone cannot read either, such as handwriting | "Caboose could not read this page." No guess |
-| A report about someone else | The chat speaks of "the patient", not "you", when the name on the report is not the person's |
+| A report about someone else | The chat speaks of "the patient" (or the short name passed, like `Mum`), not "you" |
 | The report and the person's words disagree ("my doctor said it is gone") | Both said, with the report's date. The doctor is the one to ask |
+| Legacy 7-part chat or streaming turn | Plain rendered Markdown fallback with the fixed **Whom to call** card and zero dropped text |
 | Offline | The button waits for the network; an explanation saved before stays |
-| Screen reader | Each part has its heading; **Show the German** is read as "Show the original, German"; the German text has its language set so it is spoken in German |
-| Largest text | The parts stack; the urgent card's buttons stack, each 48 dp or 44 pt |
-| Light and dark | Theme colours only. The urgent card is an outlined box with the word "Urgent", never only a colour |
+| Locked chat | Chats list shows `Explain: locked report`; opening asks for `AppLock` |
+| Screen reader | Each section heading and disclosure row announces expanded/collapsed state; **Show original** / **Show the German** tags foreign-language lines with their locale so TTS pronounces them properly |
+| Largest text | Header wraps above **Paper**; call buttons and disclosure actions wrap/stack, each at least 48 dp or 44 pt |
+| Light and dark | Theme colours only. **Urgent** and **Check on the paper** always pair icon + words with border colour |
 
 ### Diagnoses, as the letters state them
 
-A part of the folder, phase 1, beside **Medicines**. It is a record: what letters and reports state, with who and when, and what the person adds. The folder infers nothing.
+Part of the **Conditions & findings** destination, which separates **Diagnoses** (*"As your letters state them"*) from **Findings from reports** (*"Dated observations from your reports, not diagnoses"*, grouped by report/scan date with plain translation and **Explain**). Descriptive radiology observations without a diagnosis code default to **Findings from reports**, never formal diagnoses. The person can manually **Change category** (reversible). The folder infers nothing.
 
 | Field | From | Rule |
 |---|---|---|
@@ -459,12 +484,12 @@ A part of the folder, phase 1, beside **Medicines**. It is a record: what letter
 | Certainty | The mark printed after a German code: G confirmed, V suspected, A ruled out, Z a past condition [68] | Shown in words: "Suspected (V)". Without a mark, nothing is shown |
 | Side | R, L, B, or "links", "rechts" | As printed |
 | When and who | The letter's date, the doctor and the practice | |
-| Chronic | Only when a letter says so: "chronisch", "Dauerdiagnose", a list headed "Dauerdiagnosen", "chronic", or when the person marks it | "Chronic, the letter of 3 Nov 2026 says" or "Chronic, marked by you". Never from how often a diagnosis comes back |
+| Chronic | Only when a letter says so: "chronisch", "Dauerdiagnose", a list headed "Dauerdiagnosen", "chronic", or when the person marks it | "Chronic, the letter of 3 Nov 2026 says" or "Chronic, marked by you". Never from how often a diagnosis comes back. Neither phone offers **Mark as chronic** or **Not chronic** when `chronic == "letter"` |
 | Medicines for it | Only when a letter or a prescription states it ("Ramipril bei arterieller Hypertonie") or the person links it | "Linked in the letter of 3 Nov 2026" or "Linked by you". Never from what a medicine is usually for |
 
 | Rule | Why |
 |---|---|
-| A diagnosis is kept after the person's yes, as a medicine is | A misread diagnosis is a wrong record |
+| A diagnosis or finding is kept after the person's yes in **Review from papers** | A misread entry is a wrong record |
 | The same diagnosis in two letters is one row only when the code is the same, or the person joins them | Two words for one thing are the person's to join, not a guess |
 | The timeline shows every letter that names it: "Suspected, 4 Feb. Ruled out, 20 Apr." | What the letters said, in order |
 | Ruled out stays, shown as "Ruled out (A)" | The person may want to know it was looked at |
@@ -472,7 +497,25 @@ A part of the folder, phase 1, beside **Medicines**. It is a record: what letter
 | **Explain the letter** on each row | The chat, not the folder, explains |
 | **Take these to my appointment** | A PDF of the list with its letters, as for results |
 
-The list opens with chronic ones first, then the rest newest first. A medicine without a stated condition shows "No condition linked" with **Link it**, which lists the diagnoses to pick from.
+The **Diagnoses** list opens with chronic ones first, then the rest newest first. On a medicine row, linking a condition uses a quiet inline **+ Link condition** link (or the medicine edit sheet) rather than a bulky full-width button.
+
+## UX redesign (approved 1 January 2027)
+
+Approved by the owner on 1 January 2027 (artifact `01MB8NRKTTHZDKKCNWD09GFDSR`, issues `#536` to `#543`). **Your health** is a calm personal health log, not an email-dispute ticket queue.
+
+| Issue | Area | Accepted decision |
+|---|---|---|
+| `#536` | One typed extractor and safety net | Health papers run through one typed health extractor, never both `FolderRead.entries` and `healthRead` blindly. Output separates `medicines[]` (with `course`, `duration_quote`, `duration_days`, `end_date`), `care_steps[]` (`self_care`, `device`, `follow_up`, `safety_net`, `appointment`), `diagnoses[]`, `findings[]`, `referrals[]`, and `repeat_checks[]`. A hard code post-filter blocks sentences already captured as a medicine or safety-net warning from becoming generic `step` entries. Conditional/urgent return phrasing (`if pain worsens`, `seek immediate help`, `bei Verschlechterung`, `sofort`, `Notaufnahme`) lands strictly in `safety_net`, renders as a calm outlined **When to get help** panel with **no `Done` button** (user can only **Hide**, reversible and still on the paper), and never enters `stepCards`, **Your turn**, or Timetable. Patient follow-ups are never classified as **Their turn**. Administrative mails stay admin tasks with **Reply** / **Done** |
+| `#537` | Medicine course lifecycle | `MedicineInfo` adds `course` (`ongoing`, `short_term`, `as_needed`, `unknown`) plus optional duration/end date in JSON (no Room migration). Unstated, ER, and discharge medicines default to `short_term` (no repeat-order reminder). `ongoing` applies only when stated by a paper (`Dauermedikation`, repeat slip) or picked by the person. Short courses move to **Past courses** via **Mark finished**; any medicine moves via **Stop medicine**. **No daily dose reminders or nagging**; daily doses and supportive self-care stay quiet reference inside the episode card |
+| `#538` | Calm grouped **Review from papers** | Replaces the old flat **Check these** UI (which stacked 3 full-width buttons with red **Keep** on top, omitted translation on Android, and lacked Undo on Android). Items are grouped by source paper with one header (human paper title, type/date, **Open PDF**, **Explain**). Each row is a compact 48 dp / 44 pt checkbox row (**unchecked by default**, with crisp **Select all**), plain **translation on both phones**, type badge, destination and course line (`-> Medicines · Short course`, `-> Conditions & findings · From reports`), and overflow `⋮` (**Edit**, **Skip**, source quote excerpt). One sticky footer holds **Skip rest** and **Add N selected** (single red CTA). Saving or skipping shows a snackbar naming the destination with **Undo** on both phones and reassures that **original papers stay in Papers**. No bare icon-only medical actions |
+| `#539` | Overview hub and **Conditions & findings** | Replaces the flat 5 to 8 screen scroll. Overview shows: pending review banner (when >0), **Today & next** (max 2 to 3 dated actionable rows, no safety-net warnings), active care episode summary, hub rows with counts (**Medicines**, **Conditions & findings**, **Care team**, **Documents**, composer; reserved future slots for **Appointments**, **Allergies**, **Results**), each opening a focused subpage. **Conditions & findings** separates **Diagnoses** (as letters state them, chronic guard parity `chronic != "letter"` on both phones) from **Findings from reports** (grouped by report date, translation + **Explain**). Manual **Change category** is reversible; no inferred chronicity, severity, or medicine links |
+| `#540` | Care episodes | Visit-level grouping by source paper/visit (no Room migration: grouped via `sourceId` and optional JSON metadata in `plan`). Calm active episode card shows linked short-term medicines (same entries, no duplication), self-care/devices, follow-up, diagnoses/findings pills, and collapsed **When to get help** link (expanded in episode and paper views). **Past episodes** archive. Gentle **"Archive this episode?"** prompt once follow-up passes and short courses finish |
+| `#536`-`#540` | Copy labels inside **Your health** | Removes **Your turn**, **Their turn**, and ambiguous **Done** inside **Your health** (general non-health folders keep **Your turn** / **Their turn**). Calm replacements: **Today & next**, **Follow-up**, **Waiting on practice** (only when truly waiting for a reply/result), **When to get help**, **Order now**, **Picked up** (consistent across DE and elsewhere, resolving `Pick up by` vs `Redeem` drift), **I ordered**, **Mark finished**, **Stop medicine**, **Mark booked**, **Hide**, **Review from papers**, **Skip** / **Skip rest**, **Add N selected**, **+ Link condition** |
+| `#542` / `#543` | **Explain this report** v2 | Layman-first prompt contract (`explain.guide_v2`, canonical H2 headings, no PII echo, neutral printed date with `Now:` clock comparison suppressed, tiered **Reading notes** with `Check on the paper:`) and summary-first card UI (anchored to first Explain assistant turn, collapsible sections, **Copy summary**, **Open full answer**, **Save to paper**, **Copy** questions, exact-paper **Open the report** link, legacy Markdown fallback). See [Explain this report](#explain-this-report) |
+
+**Visual restraint and controls.** Warm Coal & Paper tokens, 2 px rules, zero shadows. Brand red (`#D6341D`) is reserved strictly for the **single** commitment CTA per screen (plus overdue date text paired with words, and conditional `Urgent` strip borders). Bare icon-only buttons are disallowed for medical state changes (`Save`, `Skip`, `Finished`, `Order`); use icon+label or compact checkbox rows.
+
+**Privacy, lock, and regulatory guardrails preserved.** `AppLock` stays on by default (5 min grace, biometric/device code); Timetable, Chats, notices, widget, and app switcher reveal zero medicine, diagnosis, finding, episode, or report names while shut (`"1 thing today"` + **Unlock**). Chats may answer from locked health folders and change nothing (`AppLock.toolChanges`). No Drive or iCloud filing. Data Matrix codes on E-Rezept printouts are masked before upload. All UI strings continue passing the whole-word `never.words` test in `health.json`, and the pre-release regulatory/legal reading stays required before store release.
 
 ### Bringing in papers you already keep
 
@@ -1560,32 +1603,32 @@ On **Diagnoses** and on an appointment: **Take these to my appointment** makes o
 | Slice | What the person gets |
 |---|---|
 | 2g.1 From the share sheet and a chat | **Explain this report** for a PDF or picture shared from any app or attached in a chat, and **Keep in Your health?** at the end |
-| 2g.2 Show the original | Under each translated paragraph, the original lines one tap away |
-| 2g.3 The card on top | When the report asks for prompt care, the card with **Call 112** and **Call 116117** comes first, with why |
-| 2g.4 Keep what helps | **Save to the paper**, and the questions **Add to my appointment** |
-| 2g.5 The second reading | Numbers, sides and "no" read twice on scans; lines that differ say **Check on the paper** |
+| 2g.2 Show the original | Under each translated paragraph in **What the report says**, the original lines one tap away |
+| 2g.3 The card on top | When line 1 starts with `Urgent: <why>`, the regional **Whom to call** strip moves above **Bottom line** |
+| 2g.4 Keep what helps | **Save to paper**, and the questions **Add to appointment** |
+| 2g.5 The second reading | Numbers, sides and "no" read twice on scans; critical mismatches raise the `Check on the paper:` flag under **Bottom line** and quote in **Reading notes** |
 
 #### Slice 2g.1: From the share sheet and a chat
 
 Android `share/ShareFiles.kt` and iPhone `ios/Share/ShareController.swift` offer **Explain this report** beside **Add to a folder** for one PDF or picture. Hidden without a chat model. It opens an Explain chat as phase 1 does, with the file attached. Under the card of the first answer: "Keep this report in Your health?" with **Keep** and **Not now**, asked once. **Keep** adds the file to Your health (or, with several health folders, asks which), and the chat becomes the Explain chat of that paper, under the lock. With no health folder, **Keep** opens the Your health start card and keeps the paper after **Start**.
 
-**In a chat.** A PDF or picture attached in any chat shows **Explain this report** on its chip in the composer. The tap sends "Explain this report." with `explain.guide` in that message's tail, as the paper button does, and marks the chat as an Explain chat without a paper. The person decides, not a guess of the model or of code; the design's "the guide loads when the model sees a medical paper" needs a built-in skill, which neither app has. (decided)
+**In a chat.** A PDF or picture attached in any chat shows **Explain this report** on its chip in the composer. The tap sends "Explain this report." with `explain.guide_v2` in that message's tail, as the paper button does, and marks the chat as an Explain chat without a paper. The person decides, not a guess of the model or of code; the design's "the guide loads when the model sees a medical paper" needs a built-in skill, which neither app has. (decided)
 
 #### Slice 2g.2: Show the original
 
-The paper's words are sent numbered by paragraph ("[1] ...", "[2] ..."), split by code at blank lines. `explain.guide` gains one sentence: "In part 3, end each translated paragraph with the numbers of the paragraphs it comes from, like [2] or [2,3]." The app takes those marks out of the shown answer and puts **Show the original** under that paragraph, which unfolds the numbered paragraphs. A mark that names no paragraph is dropped. The original's language is found on the phone (`TextClassificationManager` language detection on Android, `NLLanguageRecognizer` on iPhone): **Show the German** when sure, else **Show the original**. The unfolded text has its language set for the screen reader. The guide's bytes change for new chats only; an older chat keeps its stored tail.
+The paper's words are sent numbered by paragraph ("[1] ...", "[2] ..."), split by code at blank lines. `explain.guide_v2` adds: "In `What the report says`, end each block with the numbers of the paragraphs it comes from, like [2] or [2,3]." The app strips those marks from shown prose (and suppresses unclosed `[` tags while streaming) and puts **Show original** under that block, which unfolds the numbered paragraphs. A mark that names no paragraph is dropped. The original's language is found on the phone (`TextClassificationManager` language detection on Android, `NLLanguageRecognizer` on iPhone): **Show the German** when sure, else **Show original**. The unfolded text has its language set for the screen reader. The guide's bytes change for new chats only; older chats keep their stored tail and render via the plain-Markdown fallback.
 
 #### Slice 2g.3: The card on top
 
-`explain.guide` gains: "If the report asks for prompt care, or the user describes something urgent, begin your answer with one line: Urgent: and why, in a few words." The app checks only that the answer begins with that line (in the person's language, from `explain.urgent` in `health.json`). Then the card moves above the answer, outlined, with the word "Urgent", the model's why under it, and **Call 112** and **Call 116117** stacked (by region, as phase 1's rows). No word list decides it.
+`explain.guide_v2` instructs: "If the report itself explicitly asks for prompt/urgent care, or the user describes something urgent, start line 1 with: `Urgent: <short reason using the report's words>`." `ExplainParse` checks only line 1 (in the person's language, from `explain.urgent` in `health.json`). Then the fixed regional card moves above **Bottom line** as `UrgentCallStrip`, outlined, with the word "Urgent", the model's 1-line reason under it, and **Call 112** and **Call 116117** stacked (by region, as phase 1's rows), without duplicating a second bottom card. No word list decides it.
 
 #### Slice 2g.4: Keep what helps
 
 | Button | Where | Does |
 |---|---|---|
-| **Save to the paper** | Under the answer, Explain chats only | Adds a text paper "Explanation of {paper}" to the folder, its first line "Explanation by your assistant, not by a doctor.", linked to the paper (`plan` `{"explains": id}`); the paper's row shows **Explanation** |
-| **Copy** | Under the questions part | Copies the questions |
-| **Add to my appointment** | Under the questions part, only when the folder has an upcoming appointment | Adds the questions to that appointment's notes, with the line "From the explanation of {paper}" |
+| **Save to paper** | Card action strip, Explain chats only | Adds a text paper "Explanation of {paper}" to the folder, its first line "Explanation by your assistant, not by a doctor.", linked to the paper (`plan` `{"explains": id}`); the paper's row shows **Explanation** |
+| **Copy** | On **Questions for your doctor** | Copies only the questions |
+| **Add to appointment** | Inside **Questions for your doctor**, only when the folder has an upcoming appointment | Adds the questions to that appointment's notes, with the line "From the explanation of {paper}" |
 
 #### Slice 2g.5: The second reading
 
@@ -1598,7 +1641,7 @@ For a paper whose words came from the server reading its picture, the phone read
 | No and not | The negation words of `second.negations` (kein, keine, keinen, keinem, keiner, keines, nicht, ohne, no, not, without) |
 | Codes | Diagnosis codes letter by letter, with the certainty mark |
 
-These lists are a closed set of grammar, not a guess of meaning. A line where the two readings differ is sent with the mark "[unsure reading]" at its end, and its **Show the original** shows "Check on the paper". When the phone could read nothing, the answer begins with the fixed line "Read by your server only. Check numbers and sides on the paper."
+These lists are a closed set of grammar, not a guess of meaning. A line where the two readings differ is sent with the mark `[unsure reading]` at its end, which `explain.guide_v2` routes into **Reading notes** with the `Check on the paper: ` prefix (raising the 1-line amber flag directly under **Bottom line**), and its **Show original** shows "Check on the paper". When the phone could read nothing, **Reading notes** records "Read by your server only. Check numbers and sides on the paper."
 
 #### Tests first
 
@@ -1878,6 +1921,18 @@ The owner, 20 December 2026: take the recommended answers.
 | Ship the ICD-10-GM titles in the app? | Only when the BfArM download terms allow it without an agreement; else the code alone |
 | Health Connect medical records in the `play` flavor? | Not until Google publishes its policy for medical records; `full` only until then |
 | A separate encrypted store once results are kept? | No. Results are entries under the lock, in the system's encrypted storage and locked backups |
+
+The owner, 1 January 2027: accepted the health UX redesign recommendations (artifact `01MB8NRKTTHZDKKCNWD09GFDSR`, issues `#536` to `#543`).
+
+| Question | Decision |
+|---|---|
+| Health paper extraction and safety-net warnings? | One typed health extractor with no duplicate generic steps; safety-net warnings stay separate as **When to get help** with no **Done**, never in `stepCards`, **Your turn**, or Timetable |
+| Unstated, ER, or discharge medicines and daily dose reminders? | `course` lifecycle (`ongoing`, `short_term`, `as_needed`, `unknown`); default to `short_term` (no repeat-order reminder); `ongoing` only when stated or chosen; no daily dose reminders or nagging |
+| **Check these** review layout? | Calm grouped **Review from papers** by source paper, translation on both phones, compact checkbox rows (unchecked by default, **Select all**), destination/course lines, overflow **Edit** / **Skip** / excerpt, one sticky **Add N selected** + **Skip rest**, **Undo** snackbar naming destination, original paper stays in **Papers** |
+| Overview navigation and findings separation? | Overview hub with pending review banner, **Today & next**, active episode card, hub rows with counts, focused subpages; **Conditions & findings** separates **Diagnoses** (chronic guard parity) from **Findings from reports**, with manual **Change category** |
+| Visit-level grouping? | Care episodes grouped by source paper/visit with collapsed **When to get help**, **Past episodes**, and a gentle **"Archive this episode?"** prompt |
+| Copy labels and brand red inside **Your health**? | Replace **Your turn** / **Their turn** / **Done** with calm health labels (**Today & next**, **Follow-up**, **Waiting on practice**, **When to get help**, **Order now**, **Picked up**, **I ordered**, **Mark finished**, **Stop medicine**, **Mark booked**, **Hide**); brand red only on the single commitment CTA per screen; no bare icon-only medical actions |
+| **Explain this report** prompt and UI (`#542` / `#543`)? | Layman-first `explain.guide_v2` with canonical H2 headings, no PII echo, neutral printed date (`Now:` clock comparison suppressed), tiered **Reading notes**, summary-first collapsible card anchored to the first Explain assistant message, **Copy summary**, **Open full answer**, **Save to paper**, exact-paper **Open the report** link, plain-Markdown fallback for legacy 7-part chats and streaming |
 
 ## Sources
 
