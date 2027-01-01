@@ -63,7 +63,7 @@ fun NeedsGateway(text: String = SendQueue.NEEDS) = Text(text, style = T.small, c
 
 /** The full-screen viewer. Swipes between takes of one request; Share and Save act on the one shown. */
 @Composable
-fun ImageViewer(v: Viewing, canSave: Boolean = true, onChange: ((String) -> Unit)? = null, onClose: () -> Unit) = AppLockUi.UnderLock(v.paths.any { asks(File(it)) }, onClose) {
+fun ImageViewer(v: Viewing, canSave: Boolean = true, onChange: ((String) -> Unit)? = null, tempShareDir: java.io.File? = null, onClose: () -> Unit) = AppLockUi.UnderLock(v.paths.any { asks(File(it)) }, onClose) {
     val ctx = LocalContext.current
     val pager = rememberPagerState(initialPage = v.at) { v.paths.size }
     FullScreenDialog(Coal950, onClose) {
@@ -77,9 +77,9 @@ fun ImageViewer(v: Viewing, canSave: Boolean = true, onChange: ((String) -> Unit
                     val mark = if (path != null && v.own) LocalPrivacy.current?.action(asks(File(path)), onClose) { listOf(PrivatePapers.key(File(path))) } else null
                     // At the largest text a third thing has no room beside the two.
                     val inside = mark != null && bigText()
-                    if (path != null && !inside) TextAction("Share", Color.White) { shareImage(ctx, path) }
+                    if (path != null && !inside) TextAction("Share", Color.White) { shareImage(ctx, path, tempShareDir) }
                     if (path != null && canSave && !inside) TextAction("Save", Color.White) { saveImage(ctx, path) }
-                    if (path != null && mark != null) MoreMenu(listOfNotNull(mark, MsgAction("Share") { shareImage(ctx, path) }.takeIf { inside }, MsgAction("Save") { saveImage(ctx, path) }.takeIf { inside && canSave }), Color.White, "More for this photo")
+                    if (path != null && mark != null) MoreMenu(listOfNotNull(mark, MsgAction("Share") { shareImage(ctx, path, tempShareDir) }.takeIf { inside }, MsgAction("Save") { saveImage(ctx, path) }.takeIf { inside && canSave }), Color.White, "More for this photo")
                 }
             }
             HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { i ->

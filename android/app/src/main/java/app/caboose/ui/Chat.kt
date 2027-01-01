@@ -780,18 +780,25 @@ internal fun MemoryOfferCard(m: Message, onAnswer: (Boolean) -> Unit) {
     }
 }
 
-internal fun shareImage(ctx: Context, path: String) {
-    val uri = uriOf(ctx, path) ?: return ShareFiles.tell(ctx, ShareFiles.Sent.NO_FILE.why)
-    val chooser = Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/*").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share image")
+internal fun shareImage(ctx: Context, path: String, tempDir: File? = null) {
+    val src = File(path)
+    val k = runCatching {
+        require(src.isFile)
+        ShareFiles.copyStripped(ctx, ShareFiles.folder(ctx, tempDir), src.name, "image/*", src)
+    }.getOrNull() ?: return ShareFiles.tell(ctx, ShareFiles.Sent.NO_FILE.why)
+    if (tempDir != null) app.caboose.agent.TempResidue.recordExport(app.caboose.agent.TempResidue.ExportKind.SHARE, true)
+    val chooser = Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/*").putExtra(Intent.EXTRA_STREAM, k.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share image")
     ShareFiles.startOrSay(ctx, chooser, false)
 }
 internal fun saveImage(ctx: Context, path: String) {
+    val src = File(path)
+    if (!src.isFile) return
     val cv = ContentValues().apply {
-        put(MediaStore.Images.Media.DISPLAY_NAME, File(path).name); put(MediaStore.Images.Media.MIME_TYPE, if (path.endsWith("png")) "image/png" else "image/jpeg")
+        put(MediaStore.Images.Media.DISPLAY_NAME, src.name); put(MediaStore.Images.Media.MIME_TYPE, if (path.endsWith("png")) "image/png" else "image/jpeg")
         put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Caboose")
     }
     val uri = ctx.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv) ?: return
-    ctx.contentResolver.openOutputStream(uri)?.use { o -> File(path).inputStream().use { it.copyTo(o) } }
+    ctx.contentResolver.openOutputStream(uri)?.use { o -> o.write(app.caboose.vision.ImageMeta.strip(src.readBytes())) }
     android.widget.Toast.makeText(ctx, "Saved to Pictures/Caboose", android.widget.Toast.LENGTH_SHORT).show()
 }
 
@@ -1647,7 +1654,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     found?.let { r -> FoundMailPage(r, vm) { found = null } }
     pasted?.let { (d, words) -> PasteEditor(words, { pasted = d to it }) { vm.repaste(d, words); pasted = null } }
     asking?.let { (o, why) -> AskAnotherSheet(app, o, why, reads(), { asking = null }) { vm.askAnother(o, it) } }
-    viewImage?.let { CompositionLocalProvider(LocalPrivacy provides privacy) { ImageViewer(it, canSave = !temporary, onChange = if (caps.image && ImageChange.drew(messages, it.paths.first())) vm::change else null) { viewImage = null } } }
+    viewImage?.let { CompositionLocalProvider(LocalPrivacy provides privacy) { ImageViewer(it, canSave = !temporary, onChange = if (caps.image && ImageChange.drew(messages, it.paths.first())) vm::change else null, tempShareDir = vm.sharing()) { viewImage = null } } }
     if (readySheet) ReadySheet(app) { readySheet = false }
     }
 }

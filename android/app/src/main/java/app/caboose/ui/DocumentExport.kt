@@ -70,6 +70,7 @@ internal fun DocumentExport(vm: ChatVm, p: DocPage, onClose: () -> Unit) {
         }
     } }
     fun share() = work(ShareFiles.Sent.NO_FILE.why) { f, alive ->
+        if (vm.temporary.value) app.caboose.agent.TempResidue.recordExport(app.caboose.agent.TempResidue.ExportKind.SHARE, true)
         ShareFiles.hand(ctx, make = { ShareFiles.pass(ctx, ShareFiles.folder(ctx, vm.sharing()), name, form.mime) { f.write(form, it, alive) } }).let { StepSaid(if (it == ShareFiles.Sent.DONE) "" else it.why, it != ShareFiles.Sent.DONE) }
     }
 

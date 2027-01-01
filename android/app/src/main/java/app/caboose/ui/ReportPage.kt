@@ -115,7 +115,16 @@ fun ReportPage(answer: Message? = null, to: String = BuildConfig.REPORT_TO, temp
     val button: @Composable () -> Unit = {
         PrimaryButton(Report.button(to), Modifier.fillMaxWidth(), enabled = draft.ready) {
             focus.clearFocus()
-            val sent = if (wish || onlyWords) emptyList() else pictures
+            val sent = if (wish || onlyWords) emptyList() else answer?.let { m ->
+                if (m.kind == "image") ChatFiles.of(m).mapNotNull { path ->
+                    val src = java.io.File(path)
+                    if (!src.isFile) null else runCatching {
+                        val outDir = if (temporary) app.caboose.agent.TempResidue.activeTempDir?.resolve(app.caboose.agent.TempResidue.OUT_DIR) else null
+                        app.caboose.share.ShareFiles.copyStripped(ctx, app.caboose.share.ShareFiles.folder(ctx, outDir), src.name, "image/*", src).uri
+                    }.getOrNull()
+                } else emptyList()
+            }.orEmpty()
+            if (temporary && sent.isNotEmpty()) app.caboose.agent.TempResidue.recordExport(app.caboose.agent.TempResidue.ExportKind.SHARE, true)
             went = Report.open(ctx, if (to.isEmpty()) null else Report.intent(draft, sent, to, mail = true), Report.intent(draft, sent, to, mail = false))
             if (went == Report.Went.MAIL || went == Report.Went.SHARE) store?.clear(target)
         }

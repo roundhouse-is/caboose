@@ -260,22 +260,31 @@ private fun FilesTab(chat: ChatVm, files: List<PanelLogic.ChatFile>, onDocument:
                 Row {
                     if (f.kind == "Image") TextAction("Open") { AppLockUi.unlocked(ctx, private, PrivateWords.UNLOCK) { view = f.path } }
                     if (f.kind == "Text") TextAction(if (open) "Close" else "Open") { if (open) open = false else AppLockUi.unlocked(ctx, private, PrivateWords.UNLOCK) { open = true } }
-                    if (f.path == null || uriOf(ctx, f.path) != null) TextAction("Share", C.text) { AppLockUi.unlocked(ctx, private, PrivateWords.UNLOCK) { shareFile(ctx, f) } }
+                    if (f.path == null || uriOf(ctx, f.path) != null) TextAction("Share", C.text) { AppLockUi.unlocked(ctx, private, PrivateWords.UNLOCK) { shareFile(ctx, f, chat.sharing()) } }
                 }
                 if (open && !AppLockUi.hides(private)) SelectionContainer { Text(f.text, style = T.mono.copy(fontSize = 12.sp), color = C.text) }
             }
             Rule()
         }
     }
-    view?.let { ImageViewer(Viewing(listOf(it)), canSave = !temporary) { view = null } }
+    view?.let { ImageViewer(Viewing(listOf(it)), canSave = !temporary, tempShareDir = chat.sharing()) { view = null } }
 }
 
 /** Null when the file is gone or lies outside the folders the app shares from. */
 internal fun uriOf(ctx: Context, path: String) = runCatching { File(path).takeIf { it.exists() }?.let { FileProvider.getUriForFile(ctx, ctx.packageName + ".files", it) } }.getOrNull()
 
-internal fun shareFile(ctx: Context, f: PanelLogic.ChatFile) {
+internal fun shareFile(ctx: Context, f: PanelLogic.ChatFile, tempDir: File? = null) {
     val send = Intent(Intent.ACTION_SEND)
     if (f.path == null) send.setType("text/plain").putExtra(Intent.EXTRA_TEXT, f.text).putExtra(Intent.EXTRA_SUBJECT, f.name)
-    else send.setType(if (f.kind == "Image") "image/*" else "audio/*").putExtra(Intent.EXTRA_STREAM, uriOf(ctx, f.path) ?: return ShareFiles.tell(ctx, ShareFiles.Sent.NO_FILE.why)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    else {
+        val src = File(f.path)
+        val uri = if (f.kind == "Image" && src.isFile) {
+            runCatching { ShareFiles.copyStripped(ctx, ShareFiles.folder(ctx, tempDir), src.name, "image/*", src).uri }.getOrNull()
+        } else {
+            uriOf(ctx, f.path)
+        } ?: return ShareFiles.tell(ctx, ShareFiles.Sent.NO_FILE.why)
+        send.setType(if (f.kind == "Image") "image/*" else "audio/*").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    if (tempDir != null) app.caboose.agent.TempResidue.recordExport(app.caboose.agent.TempResidue.ExportKind.SHARE, true)
     ShareFiles.startOrSay(ctx, Intent.createChooser(send, "Share ${f.kind.lowercase()}"), false)
 }

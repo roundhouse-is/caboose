@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -161,6 +162,13 @@ class CabooseApp : Application() {
         }
         app.caboose.agent.ContextEngine.scope.launch { runCatching { app.caboose.data.ChatFiles.sweep(this@CabooseApp) }; app.caboose.data.AppDb.get(this@CabooseApp).dao().let { d -> Drafts.sweep(Drafts.dir(noBackupFilesDir)) { d.conversation(it) != null } }; runCatching { app.caboose.shop.GiftDesk.settle(this@CabooseApp) }; runCatching { app.caboose.data.SavedSteps.tidyOnce(this@CabooseApp) }; runCatching { app.caboose.documents.Reports.adoptOnce(this@CabooseApp) }; runCatching { app.caboose.work.RunSteps.sweep(this@CabooseApp) } }
     }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+            app.caboose.agent.TempResidue.onBackground(cacheDir)
+        }
+    }
 }
 
 // Lint in the full flavor reports a missing type although the merged manifest has one (microphone).
@@ -187,15 +195,39 @@ class LiveService : Service() {
 class MainActivity : ComponentActivity() {
     /** Set while the app shows its screens. Returns whether the shortcut did something. */
     private var shortcuts: ((Shortcut) -> Boolean)? = null
+    /** Pause-only overlay cover for temporary chats. Never sets FLAG_SECURE, so screenshots keep working. */
+    private val tempOverlay by lazy { TempRecentsOverlay(this) }
 
     override fun onStart() { super.onStart(); app.caboose.computer.ComputerBuild.real?.front(); app.caboose.folders.PeopleDesk.open(applicationContext)
         app.caboose.folders.FolderWatch.wake(applicationContext)
     }
+    override fun onUserLeaveHint() {
+        if (!isChangingConfigurations) { app.caboose.agent.TempResidue.onPause(); tempOverlay.sync() }
+        super.onUserLeaveHint()
+    }
+    override fun onPause() {
+        if (!isChangingConfigurations) { app.caboose.agent.TempResidue.onPause(); tempOverlay.sync() }
+        super.onPause()
+    }
     /** A screen that is only turned leaves nothing. */
-    override fun onStop() { if (!isChangingConfigurations) app.caboose.computer.ComputerBuild.real?.away(); super.onStop() }
+    override fun onStop() {
+        if (!isChangingConfigurations) {
+            app.caboose.computer.ComputerBuild.real?.away()
+            app.caboose.agent.TempResidue.onBackground(cacheDir)
+            tempOverlay.sync()
+        }
+        super.onStop()
+    }
+    override fun onDestroy() {
+        if (isFinishing && !isChangingConfigurations) app.caboose.agent.TempResidue.onTerminate(cacheDir)
+        app.caboose.agent.RecentsGuard.clear(this)
+        super.onDestroy()
+    }
 
     override fun onResume() {
         super.onResume()
+        app.caboose.agent.TempResidue.onResume()
+        tempOverlay.sync()
         // A Keystore that did not answer at the start of the app may answer now.
         app.caboose.agent.ContextEngine.scope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { app.caboose.data.Prefs.get(this@MainActivity).reopen(); app.caboose.drive.DriveStore.get(this@MainActivity).reopen(); app.caboose.net.KagiSignIn.controller(this@MainActivity).reopen(); app.caboose.net.ChatGptAccounts.here.reopen()
             app.caboose.net.McpAuth.get(this@MainActivity).reopen(); app.caboose.mail.MailHub.accounts(this@MainActivity).all.forEach { it.auth.again() } } }
@@ -363,6 +395,14 @@ class MainActivity : ComponentActivity() {
             val caps by app.caps.collectAsStateWithLifecycle()
             val settings by app.settings.collectAsStateWithLifecycle()
             CabooseTheme(settings.theme) {
+                val tempBg = C.bg.toArgb()
+                val tempFg = C.text2.toArgb()
+                val tempResidue by app.caboose.agent.TempResidue.state.collectAsStateWithLifecycle()
+                SideEffect { tempOverlay.setColors(tempBg, tempFg) }
+                LaunchedEffect(tempResidue.overlayVisible) { tempOverlay.sync(tempResidue.overlayVisible) }
+                LaunchedEffect(tempResidue.recentsHidden) {
+                    app.caboose.agent.TempResidue.syncRecentsProtection(this@MainActivity, tempResidue.recentsHidden)
+                }
                 val chat: ChatVm = viewModel()
                 // The questions asked from a folder page, apart from the chat. See docs/design/folder-work.md.
                 val exchange: ChatVm = viewModel(key = "exchange")

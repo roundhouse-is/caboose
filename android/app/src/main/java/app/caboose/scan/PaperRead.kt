@@ -115,8 +115,8 @@ object PaperRead {
         return out
     }
 
-    /** A photo loses what its file says about the place and the device. [name] has no ending yet. */
-    fun keep(ctx: Context, f: File, dir: File, name: String): File = if (PaperPages.isPdf(f)) f.copyTo(dir.resolve("$name.pdf")) else dir.resolve("$name.jpg").also { to ->
+    /** A photo or PDF loses what its file says about the place, device or author. [name] has no ending yet. */
+    fun keep(ctx: Context, f: File, dir: File, name: String): File = if (PaperPages.isPdf(f)) dir.resolve("$name.pdf").also { to -> app.caboose.docs.DocReader.copyStrippedPdf(f, to) } else dir.resolve("$name.jpg").also { to ->
         val b = Photo.decode(ctx, Uri.fromFile(f), KEEP_EDGE); to.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 85, it) }; b.recycle()
     }
 

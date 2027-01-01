@@ -53,7 +53,16 @@ class Drafts(private val dir: File, private val read: (Uri) -> InputStream?) {
 
     /** [files] for a temporary chat. Copies kept here move to [to], the folder that goes with it. */
     fun moved(files: List<Attachment>, to: File): List<Attachment> = files.map { a ->
-        fun move(u: Uri): File? = mine(u)?.let(::File)?.let { from -> to.mkdirs(); File(to, from.name).takeIf(from::renameTo) }
+        fun move(u: Uri): File? = mine(u)?.let(::File)?.let { from ->
+            to.mkdirs()
+            val dst = File(to, from.name)
+            val ok = if (from.renameTo(dst)) true else runCatching {
+                from.copyTo(dst, overwrite = true)
+                from.delete()
+                true
+            }.getOrElse { dst.delete(); false }
+            if (ok) { from.parentFile?.delete(); dst } else null
+        }
         when (a) {
             is Attachment.Image -> move(a.uri)?.let { a.copy(uri = Uri.fromFile(it)) }
             is Attachment.Doc -> a.pdf?.let { move(Uri.fromFile(it)) }?.let { Attachment.Doc(a.name, a.text, a.id, it) }

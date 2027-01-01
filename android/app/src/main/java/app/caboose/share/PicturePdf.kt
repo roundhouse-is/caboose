@@ -18,7 +18,7 @@ internal object PicturePdf {
         start(1); put("<</Type /Catalog /Pages 2 0 R>>\nendobj\n")
         start(2); put("<</Type /Pages /Count ${pages.size} /Kids [${pages.indices.joinToString(" ") { "${3 + it * 3} 0 R" }}]>>\nendobj\n")
         pages.forEachIndexed { i, f ->
-            val b = f.readBytes(); val (w, h, colors) = requireNotNull(size(b)) { "no JPEG" }; val s = LONG / maxOf(w, h); val n = 3 + i * 3
+            val b = app.caboose.vision.ImageMeta.strip(f.readBytes()); val (w, h, colors) = requireNotNull(size(b)) { "no JPEG" }; val s = LONG / maxOf(w, h); val n = 3 + i * 3
             val x = String.format(Locale.ROOT, "%.1f", w * s); val y = String.format(Locale.ROOT, "%.1f", h * s)
             start(n); put("<</Type /Page /Parent 2 0 R /MediaBox [0 0 $x $y] /Resources <</XObject <</P ${n + 2} 0 R>>>> /Contents ${n + 1} 0 R>>\nendobj\n")
             val draw = "q $x 0 0 $y 0 0 cm /P Do Q"

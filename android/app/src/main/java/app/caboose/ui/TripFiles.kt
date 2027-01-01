@@ -53,10 +53,18 @@ internal fun there(l: List<FolderFile>): List<FolderFile> { val ctx = LocalConte
 
 /** Shows [file] in another app, or says why it does not. An app that got a file that is gone would show nothing. */
 internal fun openElsewhere(ctx: android.content.Context, file: File, f: FolderFile) {
-    val uri = try { require(file.isFile); FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file, f.name.ifBlank { file.name }) } catch (_: Exception) {
+    val k = try {
+        require(file.isFile)
+        if (f.mime == FolderFile.PDF || f.mime.startsWith("image/")) {
+            val diskName = app.caboose.share.ChatText.fileName(f.name.substringBeforeLast('.'), or = file.nameWithoutExtension) + file.extension.let { if (it.isEmpty()) "" else ".$it" }
+            ShareFiles.copyStripped(ctx, ShareFiles.folder(ctx, null), diskName, f.mime, file)
+        } else {
+            Kept(FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file, f.name.ifBlank { file.name }), f.name, f.mime)
+        }
+    } catch (_: Exception) {
         ShareFiles.tell(ctx, ShareFiles.GONE); return
     }
-    ShareFiles.startOrSay(ctx, ShareFiles.view(Kept(uri, f.name, f.mime)), false)
+    ShareFiles.startOrSay(ctx, ShareFiles.view(k), false)
 }
 
 /** A paper over the whole screen, from the phone alone. */

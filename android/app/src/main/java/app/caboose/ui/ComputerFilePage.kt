@@ -152,7 +152,7 @@ internal fun FileHere(name: String, here: ComputerFetch.Step.Here, computer: Str
                         withContext(Dispatchers.Main) { keep = if (done.isSuccess) Keep.Done else if (ctx.filesDir.usableSpace < here.bytes) Keep.NoSpace else Keep.Failed }
                     }
                 }
-                OutlineButton(ComputerPageWords.SHARE, enabled = !handing) { hand { ShareFiles.hand(ctx) { ShareFiles.folder(ctx, null).let { ComputerFileRules.place(name, it); ShareFiles.copy(ctx, it, name, mime, here.file) } }.why } }
+                OutlineButton(ComputerPageWords.SHARE, enabled = !handing) { hand { ShareFiles.hand(ctx) { ShareFiles.folder(ctx, null).let { ComputerFileRules.place(name, it); ShareFiles.copyStripped(ctx, it, name, mime, here.file) } }.why } }
                 if (asked != null) OutlineButton(ComputerPageWords.ASK_ABOUT, enabled = !handing) { hand { if (askAbout(ctx, here.file, asked, ComputerKept.mime(asked, here.kind))) "" else ComputerPageWords.FAILED } }
             }
         }

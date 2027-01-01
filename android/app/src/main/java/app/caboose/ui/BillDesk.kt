@@ -279,8 +279,9 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
         val from = m.mediaPath?.let(::File)?.takeIf { it.isFile }; val id = prefs.value.bank.id
         if (from == null) { say(GONE); return@change n }
         val mime = if (from.extension == "pdf") ShareFiles.PDF else "image/jpeg"
+        if (p.temp) app.caboose.agent.TempResidue.recordExport(app.caboose.agent.TempResidue.ExportKind.SHARE, true)
         val sent = ShareFiles.hand(ctx, choose = false, give = { k -> BankApps.send(ctx, id, k) }, make = {
-            ShareFiles.copy(ctx, ShareFiles.folder(ctx, p.out), "bill-${System.currentTimeMillis()}.${from.extension}", mime, from)
+            ShareFiles.copyStripped(ctx, ShareFiles.folder(ctx, p.out), "bill-${System.currentTimeMillis()}.${from.extension}", mime, from)
         })
         if (sent != ShareFiles.Sent.DONE) say(if (sent == ShareFiles.Sent.NO_APP) "${prefs.value.bank.name} takes no files from other apps." else sent.why)
         n

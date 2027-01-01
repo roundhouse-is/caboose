@@ -69,7 +69,7 @@ internal fun ShareSheet(m: Message, vm: ChatVm, onClose: () -> Unit) {
         } }
         work(if (mime == ShareFiles.PDF) "Making the PDF" else "Making the file", if (temporary) "Could not make the file." else "Could not save it. Is there room left on this phone?") { alive ->
             val name = ChatText.fileName(title, m.content.takeIf { !whole })
-            if (temporary) { val k = ShareFiles.pass(ctx, ShareFiles.folder(ctx, dir), name, mime, write(alive)); withContext(Dispatchers.Main) { go(ShareFiles.send(ctx, k), true, ShareFiles.NO_APP) } }
+            if (temporary) { val k = ShareFiles.pass(ctx, ShareFiles.folder(ctx, dir), name, mime, write(alive)); withContext(Dispatchers.Main) { app.caboose.agent.TempResidue.recordExport(app.caboose.agent.TempResidue.ExportKind.SHARE, true); go(ShareFiles.send(ctx, k), true, ShareFiles.NO_APP) } }
             else { val k = ShareFiles.download(ctx, name, mime, write(alive)); withContext(Dispatchers.Main) { kept = k } }
         }
     }
@@ -77,7 +77,7 @@ internal fun ShareSheet(m: Message, vm: ChatVm, onClose: () -> Unit) {
         val t = if (what == ALL) ChatText.plain(title, ChatText.of(messages, look)) else ChatText.words(m, look, md = false)
         val i = if (t.length <= ShareFiles.WORDS) ShareFiles.words(t, title)
             else ShareFiles.send(ctx, ShareFiles.pass(ctx, ShareFiles.folder(ctx, vm.sharing()), ChatText.fileName(title), "text/plain") { it.write(t.toByteArray()) })
-        withContext(Dispatchers.Main) { go(i, true, ShareFiles.NO_APP) }
+        withContext(Dispatchers.Main) { if (temporary) app.caboose.agent.TempResidue.recordExport(app.caboose.agent.TempResidue.ExportKind.SHARE, true); go(i, true, ShareFiles.NO_APP) }
     }
 
     ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {

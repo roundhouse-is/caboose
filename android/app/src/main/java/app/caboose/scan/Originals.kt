@@ -8,7 +8,7 @@ object Originals {
     const val FOLDER = "bills"
     private const val DAY = 86_400_000L
     private fun folder(ctx: Context, temp: File?) = (temp ?: ctx.cacheDir).resolve(FOLDER)
-    fun put(ctx: Context, temp: File?, name: String, f: File) { runCatching { f.copyTo(folder(ctx, temp).apply { mkdirs() }.resolve(name), overwrite = true) }; if (temp == null) sweep(ctx.cacheDir, System.currentTimeMillis()) }
+    fun put(ctx: Context, temp: File?, name: String, f: File) { runCatching { app.caboose.vision.ImageMeta.stripFileTo(f, folder(ctx, temp).apply { mkdirs() }.resolve(name)) }; if (temp == null) sweep(ctx.cacheDir, System.currentTimeMillis()) }
     fun of(ctx: Context, temp: File?, name: String): File? = folder(ctx, temp).resolve(name).takeIf { it.isFile }
     fun sweep(cache: File, now: Long) { cache.resolve(FOLDER).listFiles()?.forEach { if (now - it.lastModified() > DAY) it.delete() } }
 }

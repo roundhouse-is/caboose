@@ -197,7 +197,15 @@ private fun menu(g: FolderPapers.Group, acts: PaperActs, onClose: () -> Unit): L
 
 private fun sharePaper(ctx: android.content.Context, f: FolderFile, view: Boolean) {
     val file = FolderFiles.file(ctx, f)
-    val k = try { require(file.isFile); Kept(FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file, f.name.ifBlank { file.name }), f.name, f.mime) } catch (_: Exception) {
+    val k = try {
+        require(file.isFile)
+        if (f.mime == FolderFile.PDF || f.mime.startsWith("image/")) {
+            val diskName = app.caboose.share.ChatText.fileName(f.name.substringBeforeLast('.'), or = file.nameWithoutExtension) + file.extension.let { if (it.isEmpty()) "" else ".$it" }
+            ShareFiles.copyStripped(ctx, ShareFiles.folder(ctx, null), diskName, f.mime, file)
+        } else {
+            Kept(FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file, f.name.ifBlank { file.name }), f.name, f.mime)
+        }
+    } catch (_: Exception) {
         ShareFiles.tell(ctx, if (view) ShareFiles.GONE else ShareFiles.Sent.NO_FILE.why); return
     }
     ShareFiles.startOrSay(ctx, if (view) ShareFiles.view(k) else ShareFiles.send(ctx, k).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION), !view)

@@ -78,7 +78,7 @@ fun replayMessages(live: List<Message>, keepImages: Boolean, log: Map<Long, Turn
 }
 
 /** A saved photo for [replayMessages], or null when it is gone. */
-fun photo64(path: String): String? = runCatching { java.util.Base64.getEncoder().encodeToString(java.io.File(path).readBytes()) }.getOrNull()
+fun photo64(path: String): String? = runCatching { java.util.Base64.getEncoder().encodeToString(app.caboose.vision.ImageMeta.strip(java.io.File(path).readBytes())) }.getOrNull()
 
 private fun wire(live: List<Message>, i: Int, m: Message, keepImages: Boolean, imageBase64: (String) -> String?): List<JsonObject> {
     if (m.role == "assistant" && m.kind == "image") return if (ServicePicture.isService(m.made)) emptyList() else drawnMessages(i, m.content, live.getOrNull(i + 1)?.role != "assistant")

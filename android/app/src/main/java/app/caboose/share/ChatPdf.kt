@@ -138,7 +138,8 @@ internal class ChatPdf(private val alive: () -> Unit = {}, private val paper: Pa
             turn(); draw(); end()
             if (pages == 0) { turn(); canvas; end() }
             val b = ByteArrayOutputStream(); doc.writeTo(b)
-            out.write(PdfMore.add(b.toByteArray(), title, heads, links, more))
+            val withOutline = PdfMore.add(b.toByteArray(), title, heads, links, more)
+            out.write(app.caboose.docs.DocReader.stripPdfMetadata(withOutline, keepTitle = true))
         } finally { page?.let { doc.finishPage(it) }; page = null; doc.close() }
     }
 

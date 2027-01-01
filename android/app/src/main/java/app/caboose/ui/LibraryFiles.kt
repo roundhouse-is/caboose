@@ -327,8 +327,14 @@ internal suspend fun shareEntries(ctx: Context, all: List<LibraryEntry>): Pair<I
         } else if (e.media!!.isText) {
             val read = DocText.decode(File(e.media.path).readText())!!; val text = read.pages.joinToString("\n\n"); val pdf = File(DocScan.pdf(e.media.path))
             // Pages that are still pictures would be missing from the words.
-            if (read.unread.isNotEmpty() && pdf.isFile) ShareFiles.pass(ctx, dir, free(app.caboose.share.ChatText.fileName(e.name.substringBeforeLast('.'))), ShareFiles.PDF) { o -> pdf.inputStream().use { it.copyTo(o) } }.let { it.uri to it.mime }
+            if (read.unread.isNotEmpty() && pdf.isFile) ShareFiles.pass(ctx, dir, free(app.caboose.share.ChatText.fileName(e.name.substringBeforeLast('.'))), ShareFiles.PDF) { o -> o.write(app.caboose.docs.DocReader.stripPdfMetadata(pdf.readBytes(), keepTitle = false)) }.let { it.uri to it.mime }
             else ShareFiles.pass(ctx, dir, free(app.caboose.share.ChatText.fileName(e.name.substringBeforeLast('.'))), "text/plain") { it.write(text.toByteArray()) }.let { it.uri to it.mime }
+        } else if (e.picture || e.media.mime == ShareFiles.PDF) {
+            val src = File(e.media.path)
+            if (src.isFile) {
+                val ext = src.extension.ifBlank { if (e.picture) "jpg" else "pdf" }
+                ShareFiles.copyStripped(ctx, dir, free(app.caboose.share.ChatText.fileName(e.name.substringBeforeLast('.'))) + ".$ext", if (e.picture) "image/*" else ShareFiles.PDF, src).let { it.uri to it.mime }
+            } else null
         } else uriOf(ctx, e.media.path)?.let { it to if (e.picture) "image/*" else e.media.mime.ifBlank { "*/*" } }
     }.getOrNull() }
     val left = all.size - out.size

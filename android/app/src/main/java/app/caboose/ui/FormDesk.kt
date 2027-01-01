@@ -585,16 +585,15 @@ class FormDesk(
             say(ShareFiles.GONE)
             return
         }
+        val p = here()
         val kept = runCatching {
-            Kept(
-                uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file, note.savedPdfName.ifBlank { file.name }),
-                name = note.savedPdfName.ifBlank { file.name },
-                mime = ShareFiles.PDF,
-            )
+            val diskName = app.caboose.share.ChatText.fileName(note.savedPdfName.substringBeforeLast('.'), or = file.nameWithoutExtension) + ".pdf"
+            ShareFiles.copyStripped(ctx, ShareFiles.folder(ctx, p.out), diskName, ShareFiles.PDF, file)
         }.getOrNull() ?: run {
             say(ShareFiles.Sent.NO_FILE.why)
             return
         }
+        if (p.temp) app.caboose.agent.TempResidue.recordExport(app.caboose.agent.TempResidue.ExportKind.SHARE, true)
         ShareFiles.startOrSay(ctx, ShareFiles.send(ctx, kept), choose = true, say = say)
     }
 

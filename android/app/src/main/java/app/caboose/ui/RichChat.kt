@@ -571,6 +571,7 @@ internal fun AudioPlayer(path: String, title: String, chat: String?, files: () -
 /** Sends a copy named after its title, such as "The Old Bridge.m4a", so the other side does not get the name it is kept under. Gives what to say when it did not go, or null. */
 internal suspend fun shareAudio(ctx: android.content.Context, path: String, title: String, dir: File?): String? {
     val f = AudioStore.sound(path)
+    if (dir != null) app.caboose.agent.TempResidue.recordExport(app.caboose.agent.TempResidue.ExportKind.SHARE, true)
     val sent = ShareFiles.hand(ctx, make = { ShareFiles.copy(ctx, ShareFiles.folder(ctx, dir), AudioStore.shareName(title, f), AudioStore.mime(f.path), f) })
     return when (sent) {
         ShareFiles.Sent.DONE -> null

@@ -127,7 +127,7 @@ class ImageMaker(private val s: Settings, /** What the server with the Images jo
     suspend fun bytes(r: Redraw, seed: Long?): ByteArray {
         if (r.made.how == Made.EDITED && r.source == null) throw NoEdits(NoEdits.GONE)
         val src = r.source ?: return fromWords(r, seed)
-        val files = withContext(Dispatchers.IO) { (listOf(src) + r.with).map { s -> File(s.path).takeIf { it.exists() }?.readBytes() } }.map { it ?: throw if (r.with.isEmpty()) NoEdits(NoEdits.GONE) else RhException(ImageChange.GONE) }
+        val files = withContext(Dispatchers.IO) { (listOf(src) + r.with).map { s -> File(s.path).takeIf { it.exists() }?.readBytes()?.let(app.caboose.vision.ImageMeta::strip) } }.map { it ?: throw if (r.with.isEmpty()) NoEdits(NoEdits.GONE) else RhException(ImageChange.GONE) }
         return try { edits.edit(find(r.model) ?: RhModel(r.model, "image_generation", r.model, false), files, r.made.words, seed, others(r)) } catch (e: RhException) {
             // The key, the credit and a limit are the same for every model there.
             if (e.code in setOf(0, 401, 402, 429) || (next(r)?.let(edits::most) ?: 0) <= r.with.size) throw e
@@ -192,7 +192,7 @@ class ImageMaker(private val s: Settings, /** What the server with the Images jo
     /** The new prompt from a model that looks at the picture, or null when none can or it said nothing. */
     private suspend fun seen(src: Source, change: String, chatModel: String): String? {
         if (!sees(chatModel)) return null
-        val picture = withContext(Dispatchers.IO) { File(src.path).takeIf { it.exists() }?.readBytes() } ?: return null
+        val picture = withContext(Dispatchers.IO) { File(src.path).takeIf { it.exists() }?.readBytes()?.let(app.caboose.vision.ImageMeta::strip) } ?: return null
         val msgs = JsonArray(listOf(
             buildJsonObject { put("role", "system"); put("content", ImageChange.REWRITE_SEEN) },
             userImageMessage(ImageChange.rewriteInput(src.prompt, change), Base64.getEncoder().encodeToString(picture)),
@@ -204,7 +204,7 @@ class ImageMaker(private val s: Settings, /** What the server with the Images jo
     private fun looker(chatModel: String): String = Router.looker(s, chatModel)
 
     private suspend fun described(src: Source, words: String, n: Int, chatModel: String): Redraw {
-        val photo = withContext(Dispatchers.IO) { File(src.path).takeIf { it.exists() }?.readBytes() } ?: throw RhException("The photo is no longer on this phone.")
+        val photo = withContext(Dispatchers.IO) { File(src.path).takeIf { it.exists() }?.readBytes()?.let(app.caboose.vision.ImageMeta::strip) } ?: throw RhException("The photo is no longer on this phone.")
         val msgs = JsonArray(listOf(
             buildJsonObject { put("role", "system"); put("content", ImageChange.DESCRIBE) },
             userImageMessage(words, Base64.getEncoder().encodeToString(photo)),

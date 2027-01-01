@@ -497,7 +497,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     /** Where this chat keeps files it makes: its own cache folder when temporary. */
     fun filesDir(): File = TempChat.mediaDir(ctx.filesDir, temp?.files?.dir)
     /** Where a file goes that is handed to another app: null for the usual place, a folder that goes with the chat for a temporary one. */
-    fun sharing(): File? = temp?.files?.let { f -> if (!f.closed) f.dir.mkdirs(); f.dir.resolve("out") }
+    fun sharing(): File? = temp?.files?.takeUnless { it.closed }?.let { f -> f.dir.mkdirs(); f.dir.resolve(TempResidue.OUT_DIR) }
     /** Where the page images of a PDF go, and the PDF when it is needed later. Fixed when the reading starts, so pages read for a temporary chat never land outside it. */
     fun pageFiles(): (String) -> File { val files = temp?.files; return { ext -> files?.file("page", ext) ?: File(ctx.cacheDir, TempChat.PAGES).apply { mkdirs() }.resolve("p_${System.nanoTime()}.$ext") } }
     fun cameraFile(): File = temp?.files?.file("cam", "jpg") ?: File(ctx.cacheDir, TempChat.CAMERA).apply { mkdirs() }.resolve("cam_${System.nanoTime()}.jpg")
@@ -615,6 +615,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         moved = true; pickSkill(null); warmUp.stop()
         stash(); endTemporary()
         val t = TempChat.start(ctx, prefs)
+        TempResidue.onTemporaryStarted(t.files.dir)
         temp = t
         tempAgent = Agent(
             ctx,
@@ -662,11 +663,14 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         _tempPrivacy.value = null
         _tempSwitches.value = TempChatPrivacy.forChat(prefs.value)
         t.redaction.clear()
-        stopReading(); attached.value.copies.forEach(::dropCopy)
+        stopReading(); bills.stop(); forms.stop(); attached.value.copies.forEach(::dropCopy)
+        Listen.endUnder(ctx, t.files.dir)
         val jobs = turn.value.let { listOfNotNull(it.job, it.talk) }
         if (turn.value.talk?.isActive == true) LiveBus.commands.tryEmit(LiveCmd.End)
         jobs.forEach { it.cancel() }
         temp = null; tempAgent = null; temporary.value = false; store.value = saved
+        t.files.discard()
+        TempResidue.onTemporaryEnded(ctx.cacheDir, t.files.dir)
         // The screen has already moved to another chat, and its flows leave the old database before it closes.
         ContextEngine.scope.launch { jobs.joinAll(); t.discardUnread() }
     }
@@ -1031,7 +1035,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 return
             }
             if (t == Fault.GO_ON) c.broken = GoOn.broken(s.db, dao.messagesOnce(id))
-            val lastUser = paths.lastOrNull()?.let { userImageMessage(t, Base64.encodeToString(File(it).readBytes(), Base64.NO_WRAP)) }
+            val lastUser = paths.lastOrNull()?.let { userImageMessage(t, Base64.encodeToString(app.caboose.vision.ImageMeta.strip(File(it).readBytes()), Base64.NO_WRAP)) }
             withContext(c.cost) {
                 // One answer from somebody else leaves the chat as it was for the usual model.
                 if (on != null) s.agent.run(id, dao.messagesOnce(id), null, useTools = true, model = on.model, action = Action.Second, server = on.server) { c.on(it) }
@@ -2047,8 +2051,11 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             tempPrivacyJob?.cancel(); tempPrivacyJob = null
             _tempPrivacy.value = null
             t.redaction.clear()
+            stopReading(); bills.stop(); forms.stop(); attached.value.copies.forEach(::dropCopy)
+            Listen.endUnder(ctx, t.files.dir)
             val jobs = turn.value.let { listOfNotNull(it.job, it.talk) }
             temp = null; jobs.forEach { it.cancel() }; t.files.discard()
+            TempResidue.onTemporaryEnded(ctx.cacheDir, t.files.dir)
             ContextEngine.scope.launch { jobs.joinAll(); t.discard() }
         }
         super.onCleared()

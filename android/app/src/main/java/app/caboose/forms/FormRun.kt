@@ -1352,7 +1352,8 @@ object FormRun {
         BitmapFactory.decodeFile(file.path, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
         val sample = FormImageMath.sampleSize(bounds.outWidth, bounds.outHeight, maxEdge)
-        val decoded = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return@runCatching null
+        val rawDecoded = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return@runCatching null
+        val decoded = app.caboose.vision.ImageMeta.applyExifOrientation(file, rawDecoded)
         val (targetW, targetH) = FormImageMath.scaledSize(decoded.width, decoded.height, maxEdge)
         val scaled = if (targetW < decoded.width || targetH < decoded.height) {
             Bitmap.createScaledBitmap(decoded, targetW, targetH, true).also { decoded.recycle() }

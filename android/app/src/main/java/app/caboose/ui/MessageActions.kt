@@ -68,7 +68,7 @@ fun MessageActions(m: Message, vm: ChatVm, last: Boolean, canSpeak: Boolean, spe
     var wrote by remember { mutableStateOf<String?>(null) }
     if (text.isBlank()) return
     val all = buildList {
-        add(MsgAction("Copy", Ic.Copy) { clip.setText(AnnotatedString(listOf(app.caboose.agent.PastChats.plain(text), CardsAside.lines(m, CardsAside.look(ctx))).filter { it.isNotEmpty() }.joinToString("\n\n"))) })
+        add(MsgAction("Copy", Ic.Copy) { app.caboose.agent.TempResidue.recordExport(app.caboose.agent.TempResidue.ExportKind.COPY, temporary); clip.setText(AnnotatedString(listOf(app.caboose.agent.PastChats.plain(text), CardsAside.lines(m, CardsAside.look(ctx))).filter { it.isNotEmpty() }.joinToString("\n\n"))) })
         if (words && canSpeak) add(MsgAction(if (speaking) "Stop reading" else "Read aloud", if (speaking) Ic.Stop else Ic.Speaker, speaking) { vm.speak(m) })
         if (words && canSpeak) add(MsgAction("Keep as audio", note = "Read it aloud and keep the sound in the chat") { vm.keepAsAudio(m) })
         // Regenerating an added answer would drop the first one, which stays by promise. A failed turn has Try again.

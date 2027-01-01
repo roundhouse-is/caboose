@@ -51,7 +51,7 @@ internal class DocFiles(private val ctx: Context, private val p: DocPage, privat
         try {
             val size = PrintAttributes.MediaSize("page", "page", paper.w * 1000 / 72, paper.h * 1000 / 72)
             runBlocking { pagePdf(ctx, source(p, dir), f, size) }
-            out.write(f.readBytes())
+            out.write(app.caboose.docs.DocReader.stripPdfMetadata(f.readBytes(), keepTitle = false))
             return PdfRenderer(ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)).use { it.pageCount }
         } finally { f.delete() }
     }
@@ -72,13 +72,14 @@ internal class DocFiles(private val ctx: Context, private val p: DocPage, privat
         /** A web page with the pictures of the chat that it names. One that was deleted leaves a gap. */
         fun source(p: DocPage, dir: File) = PageSource(p.text, p.name, DocPictures.used(p.text).distinct().associateWith { n ->
             val f = File(dir, n)
-            if (f.isFile) PagePicture("image/*", f.readBytes()) else PagePicture("image/svg+xml", Base64.decode(PageSource.NOTHING.substringAfter(','), Base64.DEFAULT))
+            if (f.isFile) PagePicture("image/*", app.caboose.vision.ImageMeta.strip(f.readBytes())) else PagePicture("image/svg+xml", Base64.decode(PageSource.NOTHING.substringAfter(','), Base64.DEFAULT))
         })
 
         fun read(path: String, most: Int): Bitmap? {
             val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeFile(path, o)
             var s = 1; while (maxOf(o.outWidth, o.outHeight) / s > most) s *= 2
-            return BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = s })
+            val raw = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = s }) ?: return null
+            return app.caboose.vision.ImageMeta.applyExifOrientation(File(path), raw)
         }
 
         /** Hands the pages to the print service of Android, drawn for the paper that is picked there. [ctx] is the screen. */

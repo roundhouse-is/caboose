@@ -489,7 +489,8 @@ object PageReading {
         if (opts.outWidth <= 0 || opts.outHeight <= 0) return null
         var sample = 1
         while (maxOf(opts.outWidth, opts.outHeight) / (sample * 2) >= PagePictures.LONG_EDGE) sample *= 2
-        val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        val decoded = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        val bmp = app.caboose.vision.ImageMeta.applyExifOrientation(bytes, decoded)
         val long = maxOf(bmp.width, bmp.height)
         val scale = PagePictures.LONG_EDGE.toFloat() / long
         val outBmp = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt().coerceAtLeast(1), (bmp.height * scale).toInt().coerceAtLeast(1), true) else bmp

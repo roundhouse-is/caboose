@@ -268,7 +268,8 @@ object HealthCover {
                     }
                     if (!anyCovered) return@use false
                     out.parentFile?.mkdirs()
-                    out.outputStream().use { doc.writeTo(it) }
+                    val raw = ByteArrayOutputStream().also { doc.writeTo(it) }.toByteArray()
+                    out.writeBytes(app.caboose.docs.DocReader.stripPdfMetadata(raw, keepTitle = false))
                     true
                 } finally {
                     doc.close()

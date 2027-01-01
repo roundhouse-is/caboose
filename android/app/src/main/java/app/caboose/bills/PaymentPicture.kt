@@ -64,7 +64,9 @@ object PaymentPicture {
         try {
             val p = d.startPage(PdfDocument.PageInfo.Builder(595, 842, 1).create())
             val w = 380f; p.canvas.drawBitmap(b, null, android.graphics.RectF((595 - w) / 2, 40f, (595 + w) / 2, 40f + w * b.height / b.width), Paint(Paint.FILTER_BITMAP_FLAG))
-            d.finishPage(p); d.writeTo(out)
+            d.finishPage(p)
+            val raw = java.io.ByteArrayOutputStream().also { d.writeTo(it) }.toByteArray()
+            out.write(app.caboose.docs.DocReader.stripPdfMetadata(raw, keepTitle = false))
         } finally { d.close() }
     }
 }

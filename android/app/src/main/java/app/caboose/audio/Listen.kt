@@ -181,6 +181,17 @@ object Listen {
     /** Ends all work on [path]. The player goes first: one that waits for a sound whose making ends would say that it could not be played. */
     fun end(ctx: Context, path: String) { if (now.value?.path == path) stop(ctx); cancel(path) }
 
+    /** Ends playback and any in-flight generation for clips stored under [dir]. */
+    fun endUnder(ctx: Context, dir: File) {
+        val prefix = runCatching { dir.canonicalPath }.getOrElse { dir.absolutePath }.trimEnd(File.separatorChar) + File.separator
+        fun inside(path: String): Boolean {
+            val full = runCatching { File(path).canonicalPath }.getOrElse { File(path).absolutePath }
+            return full.startsWith(prefix)
+        }
+        now.value?.path?.takeIf(::inside)?.let { stop(ctx) }
+        jobs.keys.filter(::inside).forEach(::cancel)
+    }
+
     @Synchronized private fun stopPlayer() {
         turns++
         hush?.cancel()
