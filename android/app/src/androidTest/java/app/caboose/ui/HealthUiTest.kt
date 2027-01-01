@@ -122,10 +122,10 @@ class HealthUiTest {
         // Text that would have been on top in an ordinary folder.
         runBlocking { dao.setSaid(id, "These sentences must not be on top.") }
         show("dark", 2f) { FolderPage(id) {} }
-        page.waitUntil(5_000) { page.onAllNodesWithText("MEDICINES").fetchSemanticsNodes().isNotEmpty() }
+        page.waitUntil(5_000) { page.onAllNodesWithText(HealthWords.MEDICINES).fetchSemanticsNodes().isNotEmpty() || page.onAllNodesWithText(HealthWords.ADD_MEDICINE).fetchSemanticsNodes().isNotEmpty() }
         page.onAllNodesWithText("WHERE IT STANDS").assertCountEquals(0)
         page.onAllNodesWithText("These sentences must not be on top.").assertCountEquals(0)
-        page.onNodeWithText("DIAGNOSES").performScrollTo().assertExists()
+        page.onNodeWithText(HealthWords.EMPTY_HEALTH_INTRO).assertExists()
     }
 
     @Test fun addMedicineByHandThenOrderNowAndIOrderedMakesItCollect() {
@@ -160,17 +160,25 @@ class HealthUiTest {
         seedHealth()
         val now = System.currentTimeMillis()
         runBlocking {
-            val paper = dao.insertMail(FolderPapers.added(id, FolderMail.DOC, "Arztbrief", now, "Praxis Dr. Beispiel\nRamipril 5 mg 1-0-0").copy(readAt = now, filesAt = now))
-            dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "medicine", value = "Ramipril", words = "5 mg", quote = "Ramipril 5 mg 1-0-0", source = FolderEntry.MAIL, sourceId = paper, at = now,
-                doubt = FolderEntry.AWAITS, plan = HealthOrders.encodeInfo(MedicineInfo(per_day = "1", pack = "28", began = LocalDate.now().toString())))))
+            val paper = dao.insertMail(FolderPapers.added(id, FolderMail.DOC, "Arztbrief", now, "Praxis Dr. Beispiel\nRamipril 5 mg 1-0-0\nBefund: LWK 4/5 Bulging links").copy(readAt = now, filesAt = now))
+            dao.insertEntries(listOf(
+                FolderEntry(folderId = id, kind = "medicine", value = "Ramipril", words = "5 mg", quote = "Ramipril 5 mg 1-0-0", source = FolderEntry.MAIL, sourceId = paper, at = now,
+                    doubt = FolderEntry.AWAITS, plan = HealthOrders.encodeInfo(MedicineInfo(per_day = "1", pack = "28", began = LocalDate.now().toString(), course = HealthOrders.COURSE_ONGOING))),
+                FolderEntry(folderId = id, kind = "finding", value = "LWK 4/5 Bulging links", words = "Lower back disc bulge", quote = "Befund: LWK 4/5 Bulging links", source = FolderEntry.MAIL, sourceId = paper, at = now,
+                    doubt = FolderEntry.AWAITS, plan = HealthOrders.encodeFinding(FindingInfo(side = "links", area = "LWK 4/5", paper_kind = "imaging"))),
+            ))
         }
         show("light", 2f) { FolderPage(id) {} }
-        page.waitUntil(5_000) { page.onAllNodesWithText("CHECK THESE").fetchSemanticsNodes().isNotEmpty() }
-        page.onNodeWithText("Keep").performClick()
+        page.waitUntil(5_000) { page.onAllNodesWithText(HealthWords.reviewBanner(2, 1)).fetchSemanticsNodes().isNotEmpty() }
+        page.onNodeWithText(HealthWords.reviewBanner(2, 1)).performClick()
+        page.waitUntil(5_000) { page.onAllNodesWithText("Translation: Lower back disc bulge").fetchSemanticsNodes().isNotEmpty() }
+        page.onNodeWithText(HealthWords.SKIP_REST).assertExists()
+        page.onNodeWithText(HealthWords.addSelected(0)).assertExists()
+        page.onNodeWithText("Ramipril 5 mg 1 a day").performScrollTo().performClick()
+        page.waitUntil(5_000) { page.onAllNodesWithText(HealthWords.addSelected(1)).fetchSemanticsNodes().isNotEmpty() }
+        page.onNodeWithText(HealthWords.addSelected(1)).performClick()
         page.waitUntil(10_000) { runBlocking { dao.entriesOnce(id).single { it.kind == "medicine" }.confirmed } }
-        page.waitForIdle()
-        page.onAllNodesWithText("CHECK THESE").assertCountEquals(0)
-        page.onNodeWithText("Ramipril 5 mg").performScrollTo().assertExists()
+        page.onNodeWithText("Undo").assertExists()
     }
 
     @Test fun explainThisReportOpensAChatWithThePaper() {
@@ -181,7 +189,7 @@ class HealthUiTest {
         }
         lateinit var chat: ChatVm
         page.runOnIdle { chat = ChatVm(app, SavedStateHandle()).withPage() }
-        show("light", 1f) { FolderPage(id, onExplain = { paper, files -> chat.explainPaper(id, paper, files) }, onBack = {}) }
+        show("light", 1f) { FolderPage(id, at = "documents", onExplain = { paper, files -> chat.explainPaper(id, paper, files) }, onBack = {}) }
         page.waitUntil(5_000) { page.onAllNodesWithText("Arztbrief").fetchSemanticsNodes().isNotEmpty() }
         // The paper row carries its own Explain button, under the fold of the page.
         page.waitUntil(5_000) { page.onAllNodesWithText(HealthWords.EXPLAIN_REPORT).fetchSemanticsNodes().isNotEmpty() }
@@ -224,6 +232,59 @@ class HealthUiTest {
         page.onNodeWithText(HealthWords.OPEN_THE_REPORT).assertExists()
     }
 
+    @Test fun explainV2CardShowsSummaryFirstDisclosuresAndUrgentStrip() {
+        val sample = """
+            ## Bottom line
+            A lower back disc bulges slightly to the left.
+
+            ## At a glance
+            - **Stands out:** Small bulge near a nerve path.
+            - **Not seen in this report:** No fracture noted.
+
+            ## Questions for your doctor
+            - Does this match my symptoms?
+
+            ## Reading notes
+            - Check on the paper: the side on line 4 was partly cut off.
+        """.trimIndent()
+        val info = ExplainInfo(folderId = 7L, paperId = 42L, name = HealthWords.TITLE, paperName = "MRI lower back")
+        show("light", 1f) {
+            ExplainReportCard(
+                messageKey = "test-v2",
+                rawText = sample,
+                info = info,
+                paper = null,
+                region = "DE",
+                onCall = {},
+                onOpenReport = {},
+                onCopy = {},
+                onSaveToPaper = {},
+            )
+        }
+        page.waitUntil(5_000) { page.onAllNodesWithText("Bottom line").fetchSemanticsNodes().isNotEmpty() }
+        page.onNodeWithText("At a glance", ignoreCase = true).assertExists()
+        page.onNodeWithText(HealthWords.EXPLAIN_CHECK_PAPER).assertExists()
+        page.onNodeWithText("Does this match my symptoms?").assertDoesNotExist()
+        page.onNodeWithText("Questions for your doctor (1)").performScrollTo().performClick()
+        page.waitUntil(5_000) { page.onAllNodesWithText("Does this match my symptoms?").fetchSemanticsNodes().isNotEmpty() }
+
+        val urgent = "Urgent: report asks for same-day evaluation.\n\n## Bottom line\nPrompt review requested."
+        show("dark", 2f) {
+            ExplainReportCard(
+                messageKey = "test-urgent",
+                rawText = urgent,
+                info = info,
+                paper = null,
+                region = "DE",
+                onCall = {},
+                onOpenReport = {},
+                onCopy = {},
+            )
+        }
+        page.waitUntil(5_000) { page.onAllNodesWithText(HealthWords.EXPLAIN_URGENT_TITLE.uppercase()).fetchSemanticsNodes().isNotEmpty() }
+        page.onAllNodesWithText(HealthWords.WHOM_TO_CALL).assertCountEquals(0)
+    }
+
     @Test fun aLockedHealthFolderShowsNoContent() {
         seedHealth()
         val now = System.currentTimeMillis()
@@ -238,8 +299,8 @@ class HealthUiTest {
             page.onAllNodesWithText("Ramipril").assertCountEquals(0)
             page.onAllNodesWithText("MEDICINES").assertCountEquals(0)
         } else {
-            page.waitUntil(5_000) { page.onAllNodesWithText("MEDICINES").fetchSemanticsNodes().isNotEmpty() }
-            page.onNodeWithText("Ramipril 5 mg").assertExists()
+            page.waitUntil(5_000) { page.onAllNodesWithText("Medicines").fetchSemanticsNodes().isNotEmpty() }
+            page.onNodeWithText("Ramipril", substring = true).assertExists()
         }
     }
 }

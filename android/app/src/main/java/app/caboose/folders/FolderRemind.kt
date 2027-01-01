@@ -135,6 +135,12 @@ data class FolderTold(
     val categoryOverrides: Map<String, String> = emptyMap(),
     /** Cached merchant category lookup results per normalized merchant key. */
     val merchantCategories: Map<String, BillCategories.CachedCategory> = emptyMap(),
+    /** Source paper ids for care episodes the person archived. */
+    val archivedEpisodes: List<Long> = emptyList(),
+    /** Source paper ids for care episodes the person chose to keep active after completion. */
+    val keptActiveEpisodes: List<Long> = emptyList(),
+    /** Safety-net entry ids hidden from the Overview / Episode summary. Still shown on the episode and paper. */
+    val hiddenSafetyNets: List<Long> = emptyList(),
 ) {
     fun say(keys: Collection<String>, day: LocalDate) = copy(said = (said - keys.toSet() + keys.map { it to (said[it] ?: "$day") }).entries.toList().takeLast(MOST).associate { it.key to it.value })
     fun move(about: String, to: LocalDate) = copy(moved = (moved - about - "$about$EVENING" + (about to "$to")).entries.toList().takeLast(MOST).associate { it.key to it.value }, out = emptyList())

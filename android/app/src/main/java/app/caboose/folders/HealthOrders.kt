@@ -44,6 +44,10 @@ data class MedicineInfo(
     val end_date: String = "",
     /** Copied duration or course wording from the paper. */
     val duration_quote: String = "",
+    /** Lifecycle status: blank (active), finished, or stopped. */
+    val status: String = "",
+    /** YYYY-MM-DD when a course finished or was stopped. */
+    val ended: String = "",
 )
 
 /** Extra fields on a health care_step or safety_net entry, kept in [FolderEntry.plan]. */
@@ -122,6 +126,8 @@ object HealthOrders {
     const val COURSE_SHORT_TERM = "short_term"
     const val COURSE_AS_NEEDED = "as_needed"
     const val COURSE_UNKNOWN = "unknown"
+    const val STATUS_FINISHED = "finished"
+    const val STATUS_STOPPED = "stopped"
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
     private val shortDay = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
@@ -141,8 +147,22 @@ object HealthOrders {
         }
     }
 
-    /** True only when a medicine may produce repeat-order math, reminders, or pack-size order prompts. */
+    /** True when the user marked a medicine finished or stopped. */
+    fun isPast(info: MedicineInfo): Boolean =
+        info.status == STATUS_FINISHED || info.status == STATUS_STOPPED || info.ended.isNotBlank()
+
+    fun markFinished(info: MedicineInfo, on: LocalDate): MedicineInfo =
+        info.copy(status = STATUS_FINISHED, ended = on.toString())
+
+    fun markStopped(info: MedicineInfo, on: LocalDate): MedicineInfo =
+        info.copy(status = STATUS_STOPPED, ended = on.toString())
+
+    fun restart(info: MedicineInfo): MedicineInfo =
+        info.copy(status = "", ended = "")
+
+    /** True only when an active medicine may produce repeat-order math, reminders, or pack-size order prompts. */
     fun repeats(info: MedicineInfo): Boolean {
+        if (isPast(info)) return false
         val c = effectiveCourse(info)
         return c == COURSE_ONGOING || c.isEmpty()
     }
@@ -165,6 +185,7 @@ object HealthOrders {
             prescriber = s("prescriber"), written = s("written"),
             unsure = (o["unsure"] as? JsonObject).orEmpty().mapNotNull { (k, v) -> (v as? JsonPrimitive)?.contentOrNull?.let { k to it } }.toMap(),
             course = s("course"), duration_days = s("duration_days"), end_date = s("end_date"), duration_quote = s("duration_quote"),
+            status = s("status"), ended = s("ended"),
         )
     }
 
@@ -480,6 +501,11 @@ object HealthOrders {
     /** Words for the spoken row: "Ramipril 5 milligrams, one a day. Order by Monday 14 December." */
     fun spoken(e: FolderEntry, info: MedicineInfo, region: String, today: LocalDate, closed: List<Closed> = emptyList(), trips: List<Away> = emptyList()): String {
         val name = spokenName(e.value, e.words)
+        if (isPast(info)) {
+            val label = if (info.status == STATUS_STOPPED) HealthWords.STOPPED_LABEL else HealthWords.FINISHED_LABEL
+            val d = FolderCheck.date(info.ended)?.let(::spokenDay)
+            return listOfNotNull(name, label, d).filter { it.isNotEmpty() }.joinToString(". ").let { if (it.isEmpty()) "" else "$it." }
+        }
         val course = effectiveCourse(info)
         if (course == COURSE_AS_NEEDED) {
             return listOf(name, "as needed").filter { it.isNotEmpty() }.joinToString(". ").let { if (it.isEmpty()) "" else "$it." }
@@ -547,8 +573,42 @@ object HealthOrders {
 
     private fun BigDecimal.isOne() = compareTo(BigDecimal.ONE) == 0
 
+    /** Progress summary for a short course: "Day 4 of 7 · Ends Mon 4 Jan", or null when not a short course. */
+    fun shortCourseProgress(info: MedicineInfo, startDay: LocalDate?, today: LocalDate): String? {
+        if (effectiveCourse(info) != COURSE_SHORT_TERM) return null
+        val end = FolderCheck.date(info.end_date)
+        val days = info.duration_days.trim().toIntOrNull()?.takeIf { it > 0 }
+        val baseStart = FolderCheck.date(info.written) ?: FolderCheck.date(info.began) ?: startDay
+        val computedEnd = end ?: if (baseStart != null && days != null) baseStart.plusDays((days - 1).toLong()) else null
+        val parts = ArrayList<String>()
+        if (baseStart != null && days != null) {
+            val dayNum = (java.time.temporal.ChronoUnit.DAYS.between(baseStart, today).toInt() + 1).coerceIn(1, days)
+            parts += HealthWords.courseProgress(dayNum, days)
+        } else if (days != null) {
+            parts += "$days ${if (days == 1) "day" else "days"}"
+        }
+        if (computedEnd != null) {
+            parts += HealthWords.endsOn(computedEnd.format(shortDay))
+        }
+        return parts.takeIf { it.isNotEmpty() }?.joinToString(" \u00B7 ")
+    }
+
+    /** Normalized 0..1 progress for a short course rail, or null when duration is unknown. */
+    fun shortCourseFraction(info: MedicineInfo, startDay: LocalDate?, today: LocalDate): Float? {
+        if (effectiveCourse(info) != COURSE_SHORT_TERM) return null
+        val days = info.duration_days.trim().toIntOrNull()?.takeIf { it > 0 } ?: return null
+        val baseStart = FolderCheck.date(info.written) ?: FolderCheck.date(info.began) ?: startDay ?: return null
+        val dayNum = (java.time.temporal.ChronoUnit.DAYS.between(baseStart, today).toInt() + 1).coerceIn(0, days)
+        return dayNum.toFloat() / days.toFloat()
+    }
+
     /** Display of an order day in a row: "1 a day. Order by Mon 14 Dec". */
     fun rowLine(e: FolderEntry, info: MedicineInfo, region: String, today: LocalDate, closed: List<Closed> = emptyList(), trips: List<Away> = emptyList()): String {
+        if (isPast(info)) {
+            val label = if (info.status == STATUS_STOPPED) HealthWords.STOPPED_LABEL else HealthWords.FINISHED_LABEL
+            val d = FolderCheck.date(info.ended)?.let(::plainDate)
+            return listOfNotNull(label, d).joinToString(" \u00B7 ")
+        }
         val course = effectiveCourse(info)
         val dose = dosePerDay(info).takeIf { it.isNotEmpty() }
         if (course == COURSE_AS_NEEDED) return HealthWords.MED_AS_NEEDED_ROW

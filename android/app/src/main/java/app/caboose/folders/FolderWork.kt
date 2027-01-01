@@ -1032,43 +1032,159 @@ class FolderWork(
     }
 
     /** Keeps a waiting read entry: confirmed, or its fields go into a kept medicine with the same name. */
-    suspend fun keepEntry(id: Long, entryId: Long) = writing.withLock {
-        val all = dao.entriesOnce(id); val e = all.firstOrNull { it.id == entryId } ?: return@withLock
-        if (e.gone || e.confirmed) return@withLock
-        if (e.kind == "medicine") {
-            val name = e.value.trim().lowercase()
-            val existing = all.firstOrNull { it.kind == "medicine" && it.id != e.id && !it.gone && it.value.trim().lowercase() == name && it.sure }
-            if (existing != null) {
-                val ei = HealthOrders.parseInfo(existing); val ni = HealthOrders.parseInfo(e)
-                val eiCourse = ei.course.trim().lowercase()
-                val niCourse = ni.course.trim().lowercase()
-                // Never demote a legacy blank-course repeating medicine or attach short-term duration fields to it.
-                val legacyRepeating = eiCourse.isEmpty() && HealthOrders.repeats(ei)
-                val copyShortDuration = !legacyRepeating && eiCourse != HealthOrders.COURSE_ONGOING && niCourse != HealthOrders.COURSE_ONGOING
-                val copyOngoingQuote = (legacyRepeating || eiCourse == HealthOrders.COURSE_ONGOING) && niCourse == HealthOrders.COURSE_ONGOING
-                val mergedCourse = when {
-                    eiCourse.isNotEmpty() -> ei.course
-                    legacyRepeating -> if (niCourse == HealthOrders.COURSE_ONGOING) HealthOrders.COURSE_ONGOING else ""
-                    else -> ni.course
+    suspend fun keepEntry(id: Long, entryId: Long) {
+        keepEntries(id, listOf(entryId))
+    }
+
+    /** Keeps waiting read entries in one transaction, returning the prior rows for Undo. */
+    suspend fun keepEntries(id: Long, entryIds: List<Long>): List<FolderEntry> = writing.withLock {
+        if (entryIds.isEmpty()) return@withLock emptyList()
+        val all = dao.entriesOnce(id).toMutableList()
+        val targetSet = entryIds.toSet()
+        val changed = LinkedHashMap<Long, FolderEntry>()
+        val updates = LinkedHashMap<Long, FolderEntry>()
+        val now = clock()
+        for (i in all.indices) {
+            val e = all[i]
+            if (e.id !in targetSet || e.gone || e.confirmed) continue
+            if (e.kind == "medicine") {
+                val name = e.value.trim().lowercase()
+                val existingIdx = all.indexOfFirst { it.kind == "medicine" && it.id != e.id && !it.gone && it.value.trim().lowercase() == name && it.sure }
+                if (existingIdx >= 0) {
+                    val existing = all[existingIdx]
+                    val ei = HealthOrders.parseInfo(existing); val ni = HealthOrders.parseInfo(e)
+                    val eiCourse = ei.course.trim().lowercase()
+                    val niCourse = ni.course.trim().lowercase()
+                    // Never demote a legacy blank-course repeating medicine or attach short-term duration fields to it.
+                    val legacyRepeating = eiCourse.isEmpty() && HealthOrders.repeats(ei)
+                    val copyShortDuration = !legacyRepeating && eiCourse != HealthOrders.COURSE_ONGOING && niCourse != HealthOrders.COURSE_ONGOING
+                    val copyOngoingQuote = (legacyRepeating || eiCourse == HealthOrders.COURSE_ONGOING) && niCourse == HealthOrders.COURSE_ONGOING
+                    val mergedCourse = when {
+                        eiCourse.isNotEmpty() -> ei.course
+                        legacyRepeating -> if (niCourse == HealthOrders.COURSE_ONGOING) HealthOrders.COURSE_ONGOING else ""
+                        else -> ni.course
+                    }
+                    val merged = ei.copy(
+                        per_day = ei.per_day.ifBlank { ni.per_day },
+                        as_needed = if (existing.mine) ei.as_needed else ni.as_needed || ei.as_needed,
+                        pack = ei.pack.ifBlank { ni.pack },
+                        links = (ei.links + ni.links).distinctBy { it.diagnosis to it.by },
+                        course = mergedCourse,
+                        duration_days = if (copyShortDuration) ei.duration_days.ifBlank { ni.duration_days } else ei.duration_days,
+                        end_date = if (copyShortDuration) ei.end_date.ifBlank { ni.end_date } else ei.end_date,
+                        duration_quote = if (copyShortDuration || copyOngoingQuote) ei.duration_quote.ifBlank { ni.duration_quote } else ei.duration_quote,
+                    )
+                    val updated = existing.copy(words = existing.words.ifBlank { e.words }, plan = HealthOrders.encodeInfo(merged))
+                    // Marked and not deleted, so that a second reading of its paper knows it and does not bring it back.
+                    val consumed = e.copy(fix = FolderEntry.GONE, fixedAt = now, confirmed = false)
+                    changed.putIfAbsent(existing.id, existing)
+                    changed.putIfAbsent(e.id, e)
+                    all[existingIdx] = updated; all[i] = consumed
+                    updates[updated.id] = updated; updates[consumed.id] = consumed
+                    continue
                 }
-                val merged = ei.copy(
-                    per_day = ei.per_day.ifBlank { ni.per_day },
-                    as_needed = if (existing.mine) ei.as_needed else ni.as_needed || ei.as_needed,
-                    pack = ei.pack.ifBlank { ni.pack },
-                    links = (ei.links + ni.links).distinctBy { it.diagnosis to it.by },
-                    course = mergedCourse,
-                    duration_days = if (copyShortDuration) ei.duration_days.ifBlank { ni.duration_days } else ei.duration_days,
-                    end_date = if (copyShortDuration) ei.end_date.ifBlank { ni.end_date } else ei.end_date,
-                    duration_quote = if (copyShortDuration || copyOngoingQuote) ei.duration_quote.ifBlank { ni.duration_quote } else ei.duration_quote,
-                )
-                val updated = existing.copy(words = existing.words.ifBlank { e.words }, plan = HealthOrders.encodeInfo(merged))
-                // Marked and not deleted, so that a second reading of its paper knows it and does not bring it back.
-                dao.updateEntries(listOf(updated, e.copy(fix = FolderEntry.GONE, fixedAt = clock(), confirmed = false)))
-                settled(id); return@withLock
             }
+            val confirmed = e.copy(confirmed = true)
+            changed.putIfAbsent(e.id, e)
+            all[i] = confirmed
+            updates[confirmed.id] = confirmed
         }
-        dao.updateEntries(listOf(e.copy(confirmed = true)))
+        if (updates.isNotEmpty()) {
+            dao.updateEntries(updates.values.toList())
+            settled(id)
+        }
+        changed.values.toList()
+    }
+
+    /** Skips waiting read entries (marks gone, leaving source papers untouched) and returns prior rows for Undo. */
+    suspend fun skipEntries(id: Long, entryIds: List<Long>): List<FolderEntry> = writing.withLock {
+        if (entryIds.isEmpty()) return@withLock emptyList()
+        val targetSet = entryIds.toSet()
+        val old = dao.entriesOnce(id).filter { it.id in targetSet && !it.gone }
+        if (old.isEmpty()) return@withLock emptyList()
+        val now = clock()
+        dao.updateEntries(old.map { it.copy(fix = FolderEntry.GONE, fixedAt = now, confirmed = false) })
         settled(id)
+        old
+    }
+
+    /** Converts a health entry between diagnosis and finding, keeping the user's choice sticky across re-reads. */
+    suspend fun convertCategory(id: Long, entryId: Long, toKind: String): FolderEntry? = writing.withLock {
+        if (toKind != "diagnosis" && toKind != "finding") return@withLock null
+        val old = dao.entriesOnce(id).firstOrNull { it.id == entryId && !it.gone } ?: return@withLock null
+        if (old.kind == toKind) return@withLock null
+        val now = clock()
+        val nextPlan = if (toKind == "finding") {
+            val d = HealthOrders.parseDiagnosis(old)
+            HealthOrders.encodeFinding(FindingInfo(side = d.side, date = d.date))
+        } else {
+            val fn = HealthOrders.parseFinding(old)
+            HealthOrders.encodeDiagnosis(DiagnosisInfo(side = fn.side, date = fn.date))
+        }
+        val next = old.copy(kind = toKind, plan = nextPlan, fix = FolderEntry.MINE, fixedAt = now)
+        dao.updateEntries(listOf(next))
+        settled(id)
+        old
+    }
+
+    /** Marks a health follow_up or appointment care_step as booked, leaving it out of Today & next. */
+    suspend fun markBooked(id: Long, entryId: Long): FolderEntry? = writing.withLock {
+        val old = dao.entriesOnce(id).firstOrNull { it.id == entryId && !it.gone && it.kind == "care_step" } ?: return@withLock null
+        val info = HealthOrders.parseCareStep(old)
+        val next = old.copy(
+            label = "booked",
+            confirmed = true,
+            fix = FolderEntry.MINE,
+            fixedAt = clock(),
+            plan = HealthOrders.encodeCareStep(info.copy(kind = "booked")),
+        )
+        dao.updateEntries(listOf(next))
+        settled(id)
+        old
+    }
+
+    /** Archives or restores a care episode, or marks it kept active. Returns the previous FolderTold for Undo. */
+    suspend fun setEpisodeState(id: Long, sourceId: Long, archived: Boolean, keptActive: Boolean = false): FolderTold? = writing.withLock {
+        val f = dao.one(id) ?: return@withLock null
+        val old = FolderTold.of(f)
+        val nextArchived = if (archived) (old.archivedEpisodes + sourceId).distinct() else old.archivedEpisodes - sourceId
+        val nextKept = if (keptActive) (old.keptActiveEpisodes + sourceId).distinct() else old.keptActiveEpisodes - sourceId
+        dao.setTold(id, FolderTold.write(old.copy(archivedEpisodes = nextArchived, keptActiveEpisodes = nextKept)))
+        old
+    }
+
+    /** Hides or shows a safety_net entry on the Overview/Episode card. The report itself stays untouched. */
+    suspend fun setSafetyNetHidden(id: Long, entryId: Long, hidden: Boolean): FolderTold? = writing.withLock {
+        val f = dao.one(id) ?: return@withLock null
+        val old = FolderTold.of(f)
+        val next = if (hidden) (old.hiddenSafetyNets + entryId).distinct() else old.hiddenSafetyNets - entryId
+        dao.setTold(id, FolderTold.write(old.copy(hiddenSafetyNets = next)))
+        old
+    }
+
+    /** Restores a FolderTold snapshot after an undo. */
+    suspend fun restoreTold(id: Long, told: FolderTold) = writing.withLock {
+        dao.setTold(id, FolderTold.write(told))
+    }
+
+    /** Saves an Explain chat answer as a linked text paper in the health folder, excluded from healthRead extraction. */
+    suspend fun saveExplanationPaper(folderId: Long, sourcePaperId: Long, sourcePaperName: String, content: String): Long? = writing.withLock {
+        val f = dao.one(folderId)?.takeIf { it.state != Folder.REMOVED } ?: return@withLock null
+        val now = clock()
+        val cleanName = sourcePaperName.trim().ifBlank { "report" }
+        val title = "${HealthWords.EXPLAIN_EXPLANATION_PREFIX} $cleanName"
+        val body = if (content.trimStart().startsWith(HealthWords.EXPLAIN_FIRST_LINE)) content.trim() else "${HealthWords.EXPLAIN_FIRST_LINE}\n\n${content.trim()}"
+        val linkJson = if (sourcePaperId > 0L) "{\"explains\":$sourcePaperId}" else "{\"explains\":0}"
+        val row = FolderPapers.added(folderId, FolderMail.DOC, title, now, body).copy(
+            readAt = now,
+            filesAt = now,
+            title = title,
+            data = linkJson,
+        )
+        val newId = dao.insertMail(row)
+        val told = FolderTold.of(f)
+        dao.setTold(folderId, FolderTold.write(told.copy(health = (told.health + newId).distinct())))
+        newId
     }
 
     /** Marks a waiting entry as not right: gone, as any entry. */
@@ -2434,7 +2550,7 @@ class FolderWork(
     internal suspend fun healthRead(id: Long, onlyIds: Set<Long>? = null, phone: Map<Long, String> = emptyMap()) {
         val f = dao.one(id)?.takeIf { it.state == Folder.KEPT && it.kind == Folder.HEALTH } ?: return
         val told = FolderTold.of(f)
-        val todo = dao.mailsOnce(id).filter { it.place == FolderMail.IN && it.text.isNotBlank() && it.readAt > 0L && FolderPapers.terms(it) && it.id !in told.health && (onlyIds == null || it.id in onlyIds) }.sortedBy { it.at }
+        val todo = dao.mailsOnce(id).filter { it.place == FolderMail.IN && it.text.isNotBlank() && it.readAt > 0L && FolderPapers.terms(it) && !HealthHub.isSavedExplanation(it) && it.id !in told.health && (onlyIds == null || it.id in onlyIds) }.sortedBy { it.at }
         if (todo.isEmpty()) return
         val m = try { model() } catch (e: CancellationException) { throw e } catch (_: Exception) { return }
         for (p in todo) {

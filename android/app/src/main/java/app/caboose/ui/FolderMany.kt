@@ -275,6 +275,7 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
                     val lines: @Composable (Modifier) -> Unit = { m -> Column(m, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(bill ?: ManyWords.title(g), style = T.bold, color = C.text)
                         if (bill != null) { Text(PrivateWords.PRIVATE, style = T.small, color = C.text2); return@Column }
+                        if (HealthHub.isSavedExplanation(findTarget)) { HealthBadge(HealthWords.EXPLAIN_EXPLANATION_BADGE) }
                         ManyWords.detail(g, pages).let { if (medical(g)) PrivateWords.line(it) else it }.takeIf { it.isNotEmpty() }?.let { Text(it, style = T.small, color = C.text2) }
                         Text(ManyWords.from(g), style = T.small, color = C.text2)
                         if (noBill) Text(BillMail.NO_BILL, style = T.small, color = C.text2)

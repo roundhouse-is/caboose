@@ -17,12 +17,14 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
@@ -86,6 +88,7 @@ internal fun rememberAway(state: FolderState): List<HealthOrders.Away> {
     return produceState(emptyList(), state) { AppDb.get(ctx).invalidationTracker.createFlow("folders", "folder_entries").collect { value = PackDesk.away(ctx, app.caboose.agent.TripBuild.today()) } }.value
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MedicinesPart(
     state: FolderState,
@@ -99,12 +102,17 @@ internal fun MedicinesPart(
     onLink: (FolderEntry) -> Unit,
     onOpenPaper: (FolderEntry) -> Unit,
     previewRedeemInstalled: Set<String>? = null,
+    onMarkFinished: ((FolderEntry) -> Unit)? = null,
+    onStopMedicine: ((FolderEntry) -> Unit)? = null,
+    onRestart: ((FolderEntry) -> Unit)? = null,
+    onRemove: ((FolderEntry) -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val prefs = remember(ctx) { app.caboose.data.Prefs.get(ctx) }
     val settings by prefs.flow.collectAsState()
     val isDE = region.equals("DE", ignoreCase = true)
     var pickRedeemApp by rememberSaveable { mutableStateOf(false) }
+    var pastOpen by rememberSaveable { mutableStateOf(false) }
     val redeem = remember(isDE, settings.rxApp, settings.rxAppName, previewRedeemInstalled) {
         if (!isDE) null
         else HealthRedeem.android(
@@ -128,83 +136,170 @@ internal fun MedicinesPart(
             }
         }
     }
-    val meds = state.health.filter { it.kind == "medicine" && it.sure && !it.gone }
     val keptDiags = state.health.filter { it.kind == "diagnosis" && it.sure && !it.gone }
     val practice = state.health.firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }
     val closed = HealthOrders.closed(state.health); val trips = rememberAway(state)
-    val ordered = meds.sortedWith(compareBy<FolderEntry> {
-        val info = HealthOrders.parseInfo(it); val o = HealthOrders.order(it.value, info, region, closed, trips = trips)
-        when {
-            o.turn != null -> 0
-            info.as_needed -> 1
-            else -> 2
+    val groups = remember(state.health, region, today, closed, trips) { HealthHub.medicineGroups(state.health, region, today, closed, trips) }
+    val zone = ZoneId.systemDefault()
+
+    @Composable
+    fun medRow(e: FolderEntry, pastRow: Boolean = false) {
+        val info = HealthOrders.parseInfo(e)
+        val course = HealthOrders.effectiveCourse(info)
+        val isShortOrUnknown = course == HealthOrders.COURSE_SHORT_TERM || course == HealthOrders.COURSE_UNKNOWN
+        val repeats = HealthOrders.repeats(info)
+        val order = if (!pastRow && repeats) HealthOrders.order(e.value, info, region, closed, trips = trips) else null
+        val title = listOf(e.value, e.words).filter { it.isNotBlank() }.joinToString(" ")
+        val isLinked = info.links.any { l -> keptDiags.any { it.id == l.diagnosis } }
+        val actions = buildList {
+            add(MsgAction(HealthWords.EDIT_ITEM) { onEdit(e) })
+            if (!pastRow && keptDiags.isNotEmpty() && !isLinked) add(MsgAction(HealthWords.MED_LINK) { onLink(e) })
+            if (!pastRow && isDE && order?.turn != null && info.stage == "collect") {
+                add(MsgAction(HealthWords.USE_ANOTHER_APP) { pickRedeemApp = true })
+            }
+            if (e.sourceId > 0L) add(MsgAction(HealthWords.OPEN_PDF) { onOpenPaper(e) })
+            if (!pastRow && isShortOrUnknown && onMarkFinished != null) add(MsgAction(HealthWords.MARK_FINISHED) { onMarkFinished(e) })
+            if (!pastRow && onStopMedicine != null) add(MsgAction(HealthWords.STOP_MEDICINE) { onStopMedicine(e) })
+            if (pastRow && onRestart != null) add(MsgAction(HealthWords.RESTART_MEDICINE) { onRestart(e) })
+            if (onRemove != null) add(MsgAction(HealthWords.REMOVE_ENTRY, danger = true) { onRemove(e) })
         }
-    }.thenBy {
-        val info = HealthOrders.parseInfo(it); val o = HealthOrders.order(it.value, info, region, closed, trips = trips)
-        (o.orderBy ?: o.turn?.due)?.toEpochDay() ?: Long.MAX_VALUE
-    }.thenBy { it.id })
-    Part(HealthWords.MEDICINES) {
-        if (ordered.isEmpty()) {
-            Text(HealthWords.NO_MEDICINES, style = T.body, color = C.text2, modifier = Modifier.padding(14.dp))
-        }
-        ordered.forEachIndexed { i, e ->
-            if (i > 0) Rule()
-            val info = HealthOrders.parseInfo(e)
-            val order = HealthOrders.order(e.value, info, region, closed, trips = trips)
+        WithMenu(actions, "More for $title") { mod ->
             Column(
-                Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "edit medicine") { onEdit(e) }
+                mod.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "edit medicine") { onEdit(e) }
                     .semantics(mergeDescendants = true) { contentDescription = HealthOrders.spoken(e, info, region, today, closed, trips) }
                     .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                val title = listOf(e.value, e.words).filter { it.isNotBlank() }.joinToString(" ")
                 Text(title, style = T.bold, color = C.text)
-                val line = HealthOrders.rowLine(e, info, region, today, closed, trips)
-                if (line.isNotBlank()) {
-                    val past = order.turn?.due?.isBefore(today) == true
-                    if (past) {
-                        Text(buildAnnotatedString {
-                            val marks = listOf("Order by", "Pick up by", "Collect by").map { line.indexOf(it) }.filter { it >= 0 }.minOrNull() ?: 0
-                            append(line.substring(0, marks))
-                            withStyle(SpanStyle(color = C.accentText, fontWeight = FontWeight.Bold)) { append(line.substring(marks)) }
-                        }, style = T.body, color = C.text2)
-                    } else Text(line, style = T.body, color = C.text2)
+                if (pastRow) {
+                    val line = HealthOrders.rowLine(e, info, region, today, closed, trips)
+                    if (line.isNotBlank()) Text(line, style = T.small, color = C.text2)
+                } else if (isShortOrUnknown) {
+                    val start = HealthHub.sourceDate(e, state.mail(e), zone)
+                    val progress = HealthOrders.shortCourseProgress(info, start, today)
+                    val frac = HealthOrders.shortCourseFraction(info, start, today)
+                    val dose = HealthOrders.dosePerDay(info)
+                    val line = when {
+                        course == HealthOrders.COURSE_UNKNOWN -> listOfNotNull(dose.takeIf { it.isNotBlank() }, HealthWords.SET_DURATION_OR_ONGOING).joinToString(" \u00B7 ")
+                        else -> listOfNotNull(dose.takeIf { it.isNotBlank() }, progress ?: HealthWords.MED_SHORT_COURSE).joinToString(" \u00B7 ")
+                    }
+                    Text(line, style = T.small, color = C.text2)
+                    if (frac != null) {
+                        Box(Modifier.fillMaxWidth().height(4.dp).background(C.surface2)) {
+                            Box(Modifier.fillMaxWidth(frac).height(4.dp).background(C.text2))
+                        }
+                    }
+                    if (onMarkFinished != null) {
+                        OutlineButton(HealthWords.MARK_FINISHED, Modifier.heightIn(min = 48.dp)) { onMarkFinished(e) }
+                    }
+                } else {
+                    val line = HealthOrders.rowLine(e, info, region, today, closed, trips)
+                    if (line.isNotBlank()) {
+                        val past = order?.turn?.due?.isBefore(today) == true
+                        if (past) {
+                            Text(buildAnnotatedString {
+                                val marks = listOf("Order by", "Pick up by", "Collect by").map { line.indexOf(it) }.filter { it >= 0 }.minOrNull() ?: 0
+                                append(line.substring(0, marks))
+                                withStyle(SpanStyle(color = C.accentText, fontWeight = FontWeight.Bold)) { append(line.substring(marks)) }
+                            }, style = T.body, color = C.text2)
+                        } else Text(line, style = T.body, color = C.text2)
+                    }
+                    if (info.stage != "collect") order?.turn?.line?.let { Text(it, style = T.small, color = C.text2) }
                 }
-                if (info.stage != "collect") order.turn?.line?.let { Text(it, style = T.small, color = C.text2) }
-                val isLinked = info.links.any { l -> keptDiags.any { it.id == l.diagnosis } }
                 if (isLinked) {
                     Text(HealthRead.medicineLinks(e, keptDiags), style = T.small, color = C.text2)
-                } else if (keptDiags.isNotEmpty()) {
-                    OutlineButton(HealthWords.MED_LINK, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { onLink(e) }
+                } else if (!pastRow && keptDiags.isNotEmpty()) {
+                    Box(Modifier.offset(x = (-8).dp)) {
+                        TextAction(HealthWords.MED_LINK, C.text2, spoken = "${HealthWords.MED_LINK}: $title") { onLink(e) }
+                    }
                 }
-                if (order.turn != null) {
+                if (!pastRow && order?.turn != null) {
                     if (info.stage == "collect") {
                         if (isDE && redeem != null) {
                             if (redeem.line.isNotBlank()) Text(redeem.line, style = T.small, color = C.text2)
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ButtonPair {
-                                    if (redeem.button != null && redeem.pkg != null) {
-                                        OutlineButton(redeem.button, Modifier.heightIn(min = 48.dp)) { HealthRedeem.open(ctx, redeem.pkg) }
-                                    }
-                                    OutlineButton(HealthWords.COLLECTED, Modifier.heightIn(min = 48.dp)) { onCollected(e) }
+                            ButtonPair {
+                                if (redeem.button != null && redeem.pkg != null) {
+                                    OutlineButton(redeem.button, Modifier.heightIn(min = 48.dp)) { HealthRedeem.open(ctx, redeem.pkg) }
                                 }
-                                OutlineButton(HealthWords.USE_ANOTHER_APP, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { pickRedeemApp = true }
+                                OutlineButton(HealthWords.PICKED_UP, Modifier.heightIn(min = 48.dp)) { onCollected(e) }
                             }
                         } else {
-                            OutlineButton(HealthWords.COLLECTED, Modifier.heightIn(min = 48.dp)) { onCollected(e) }
+                            OutlineButton(HealthWords.PICKED_UP, Modifier.heightIn(min = 48.dp)) { onCollected(e) }
                         }
                     } else OutlineButton(HealthWords.ORDER_NOW, Modifier.heightIn(min = 48.dp)) { onOrderNow(e) }
                 }
             }
         }
-        Rule()
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (ordered.isNotEmpty()) {
-                ButtonPair {
-                    OutlineButton(HealthWords.ADD_MEDICINE) { onAdd() }
-                    if (practice == null) OutlineButton(HealthWords.ADD_PRACTICE) { onPractice() } else Spacer(Modifier)
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (groups.activeCount == 0 && groups.past.isEmpty()) {
+            Part(HealthWords.MEDICINES) {
+                Text(HealthWords.NO_MEDICINES, style = T.body, color = C.text2, modifier = Modifier.padding(14.dp))
+                Rule()
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ButtonPair {
+                        OutlineButton(HealthWords.ADD_MEDICINE) { onAdd() }
+                        if (practice == null) OutlineButton(HealthWords.ADD_PRACTICE) { onPractice() } else Spacer(Modifier)
+                    }
                 }
-            } else {
+            }
+            return@Column
+        }
+        if (groups.ongoing.isNotEmpty()) {
+            Part(HealthWords.ONGOING) {
+                groups.ongoing.forEachIndexed { i, e ->
+                    if (i > 0) Rule()
+                    medRow(e)
+                }
+            }
+        }
+        if (groups.shortCourses.isNotEmpty()) {
+            Part(HealthWords.SHORT_COURSES) {
+                groups.shortCourses.forEachIndexed { i, e ->
+                    if (i > 0) Rule()
+                    medRow(e)
+                }
+            }
+        }
+        if (groups.asNeeded.isNotEmpty()) {
+            Part(HealthWords.AS_NEEDED_SECTION) {
+                groups.asNeeded.forEachIndexed { i, e ->
+                    if (i > 0) Rule()
+                    medRow(e)
+                }
+            }
+        }
+        if (groups.past.isNotEmpty()) {
+            Panel {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clickable(role = Role.Button) { pastOpen = !pastOpen }
+                        .semantics { stateDescription = if (pastOpen) HealthWords.EXPLAIN_EXPANDED else HealthWords.EXPLAIN_COLLAPSED }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("${HealthWords.PAST_COURSES} (${groups.past.size})", style = T.bold, color = C.text)
+                    androidx.compose.foundation.Image(
+                        androidx.compose.ui.graphics.vector.rememberVectorPainter(Ic.Chevron),
+                        null,
+                        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(C.text2),
+                        modifier = Modifier.size(18.dp).let { m -> if (pastOpen) m.rotate(90f) else m },
+                    )
+                }
+                if (pastOpen) {
+                    groups.past.forEach { e ->
+                        Rule()
+                        medRow(e, pastRow = true)
+                    }
+                }
+            }
+        }
+        Panel {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ButtonPair {
                     OutlineButton(HealthWords.ADD_MEDICINE) { onAdd() }
                     if (practice == null) OutlineButton(HealthWords.ADD_PRACTICE) { onPractice() } else Spacer(Modifier)
@@ -303,6 +398,9 @@ internal fun MedicineSheet(
     onTakeOut: (FolderEntry) -> Unit,
     onOpenPaper: (FolderEntry) -> Unit,
     onPracticeUpdate: ((PracticeInfo) -> Unit)? = null,
+    onMarkFinished: ((FolderEntry) -> Unit)? = null,
+    onRestart: ((FolderEntry) -> Unit)? = null,
+    onRemove: ((FolderEntry) -> Unit)? = null,
 ) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     val prefs = remember(ctx) { app.caboose.data.Prefs.get(ctx) }
@@ -313,17 +411,30 @@ internal fun MedicineSheet(
     val practiceEntry = remember(state) { state.health.firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone } }
     val practiceInfo = remember(practiceEntry?.plan) { practiceEntry?.let { HealthOrders.parsePractice(it) } ?: PracticeInfo() }
     val key = initial?.id ?: 0L
+    val initialCourseLabel = remember(key, info) {
+        when (HealthOrders.effectiveCourse(info)) {
+            HealthOrders.COURSE_SHORT_TERM, HealthOrders.COURSE_UNKNOWN -> HealthWords.MED_SHORT_COURSE
+            HealthOrders.COURSE_AS_NEEDED -> HealthWords.MED_AS_NEEDED_ROW
+            else -> HealthWords.ONGOING
+        }
+    }
     var name by rememberSaveable(key) { mutableStateOf(initial?.value.orEmpty()) }
     var strength by rememberSaveable(key) { mutableStateOf(initial?.words.orEmpty()) }
+    var courseLabel by rememberSaveable(key) { mutableStateOf(initialCourseLabel) }
     var perDay by rememberSaveable(key) { mutableStateOf(info.per_day) }
-    var asNeeded by rememberSaveable(key) { mutableStateOf(info.as_needed) }
     var pack by rememberSaveable(key) { mutableStateOf(info.pack) }
+    var durationDays by rememberSaveable(key) { mutableStateOf(info.duration_days) }
+    var endDate by rememberSaveable(key) { mutableStateOf(info.end_date) }
     var began by rememberSaveable(key) { mutableStateOf(info.began.ifBlank { today.toString() }) }
     var needs by rememberSaveable(key) { mutableStateOf(info.needs) }
     var left by rememberSaveable(key) { mutableStateOf(info.left) }
     var way by rememberSaveable(key) { mutableStateOf(info.way) }
     var pickWay by rememberSaveable(key) { mutableStateOf(false) }
     var pickApp by rememberSaveable(key) { mutableStateOf(false) }
+    val isShort = courseLabel == HealthWords.MED_SHORT_COURSE
+    val asNeeded = courseLabel == HealthWords.MED_AS_NEEDED_ROW
+    val isOngoing = courseLabel == HealthWords.ONGOING
+    val isPast = HealthOrders.isPast(info)
     val sourcePaper = remember(initial?.id, state) { initial?.let { state.mail(it) } }
     val shownWay = HealthOrders.effectiveWay(way, practiceInfo)
     fun pickDate(now: String, set: (String) -> Unit) {
@@ -377,26 +488,49 @@ internal fun MedicineSheet(
                 Display(if (initial == null) HealthWords.ADD_MEDICINE else initial.value.ifBlank { HealthWords.MEDICINES }, 28)
                 Stencil(HealthWords.MED_NAME); Field(name, "Ramipril", label = HealthWords.MED_NAME) { name = it.replace("\n", " ") }
                 Stencil(HealthWords.MED_STRENGTH); Field(strength, HealthWords.MED_STRENGTH_HINT, label = HealthWords.MED_STRENGTH) { strength = it.replace("\n", " ") }
-                Stencil(HealthWords.MED_DOSE); Field(perDay, HealthWords.MED_DOSE_HINT, label = HealthWords.MED_DOSE) { perDay = it.replace("\n", " ") }
-                SwitchRow(HealthWords.MED_AS_NEEDED, asNeeded) { asNeeded = it }
-                Stencil(HealthWords.MED_PACK); Field(pack, HealthWords.MED_PACK_HINT, label = HealthWords.MED_PACK) { pack = it.replace("\n", " ") }
-                Stencil(HealthWords.MED_BEGAN)
-                OutlineButton(FolderCheck.date(began)?.let(FolderState::on) ?: today.toString(), spoken = "${HealthWords.MED_BEGAN}, ${FolderCheck.date(began)?.let(FolderState::on) ?: today}") { pickDate(began) { began = it } }
-                Stencil(HealthWords.MED_NEEDS); Field(needs, HealthWords.MED_NEEDS_HINT, label = HealthWords.MED_NEEDS) { needs = it.replace("\n", " ") }
-                OutlineButton(HealthWords.howYouOrder(HealthWords.wayLabel(shownWay)), Modifier.fillMaxWidth().heightIn(min = 48.dp)) { pickWay = true }
-                if (isDE) {
-                    val redeemLabel = remember(settings.rxApp, settings.rxAppName) {
-                        HealthRedeem.choiceLabel(settings.rxApp, settings.rxAppName) { HealthApps.installed(ctx, it) }
+                Stencil(HealthWords.COURSE_TYPE)
+                Segmented(listOf(HealthWords.MED_SHORT_COURSE, HealthWords.ONGOING, HealthWords.MED_AS_NEEDED_ROW), courseLabel) { courseLabel = it }
+                if (!asNeeded) {
+                    Stencil(HealthWords.MED_DOSE); Field(perDay, HealthWords.MED_DOSE_HINT, label = HealthWords.MED_DOSE) { perDay = it.replace("\n", " ") }
+                }
+                if (isShort) {
+                    Stencil(HealthWords.DURATION_DAYS); Field(durationDays, HealthWords.DURATION_DAYS_HINT, label = HealthWords.DURATION_DAYS) { durationDays = it.filter(Char::isDigit) }
+                    Stencil(HealthWords.END_DATE)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlineButton(FolderCheck.date(endDate)?.let(HealthOrders::plainDate) ?: HealthWords.PICK_DATE, Modifier.heightIn(min = 48.dp)) { pickDate(endDate) { endDate = it } }
+                        if (endDate.isNotBlank()) TextAction(HealthWords.CLEAR_DATE, C.text2) { endDate = "" }
                     }
-                    OutlineButton(HealthWords.howYouRedeem(redeemLabel), Modifier.fillMaxWidth().heightIn(min = 48.dp)) { pickRedeemApp = true }
+                }
+                if (isOngoing) {
+                    Stencil(HealthWords.MED_PACK); Field(pack, HealthWords.MED_PACK_HINT, label = HealthWords.MED_PACK) { pack = it.replace("\n", " ") }
+                    Stencil(HealthWords.MED_BEGAN)
+                    OutlineButton(FolderCheck.date(began)?.let(FolderState::on) ?: today.toString(), spoken = "${HealthWords.MED_BEGAN}, ${FolderCheck.date(began)?.let(FolderState::on) ?: today}") { pickDate(began) { began = it } }
+                    Stencil(HealthWords.MED_NEEDS); Field(needs, HealthWords.MED_NEEDS_HINT, label = HealthWords.MED_NEEDS) { needs = it.replace("\n", " ") }
+                    OutlineButton(HealthWords.howYouOrder(HealthWords.wayLabel(shownWay)), Modifier.fillMaxWidth().heightIn(min = 48.dp)) { pickWay = true }
+                    if (isDE) {
+                        val redeemLabel = remember(settings.rxApp, settings.rxAppName) {
+                            HealthRedeem.choiceLabel(settings.rxApp, settings.rxAppName) { HealthApps.installed(ctx, it) }
+                        }
+                        OutlineButton(HealthWords.howYouRedeem(redeemLabel), Modifier.fillMaxWidth().heightIn(min = 48.dp)) { pickRedeemApp = true }
+                    }
                 }
                 if (initial != null) {
-                    Stencil(HealthWords.MED_PILL_COUNT)
-                    Field(left, HealthWords.MED_LEFT, label = HealthWords.MED_LEFT) { left = it.replace("\n", " ") }
+                    if (isOngoing) {
+                        Stencil(HealthWords.MED_PILL_COUNT)
+                        Field(left, HealthWords.MED_LEFT, label = HealthWords.MED_LEFT) { left = it.replace("\n", " ") }
+                    }
                     SourceLine(state, initial) { if (initial.sourceId > 0) onOpenPaper(initial) }
+                    if (isPast && onRestart != null) {
+                        OutlineButton(HealthWords.RESTART_MEDICINE, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { onClose(); onRestart(initial) }
+                    } else if (!isPast && isShort && onMarkFinished != null) {
+                        OutlineButton(HealthWords.MARK_FINISHED, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { onClose(); onMarkFinished(initial) }
+                    }
                     ButtonPair {
                         OutlineButton(HealthWords.MED_LINK, Modifier.heightIn(min = 52.dp)) { onClose(); onLink(initial) }
-                        OutlineButton(HealthWords.MED_TAKE_OUT, Modifier.heightIn(min = 52.dp)) { onClose(); onTakeOut(initial) }
+                        OutlineButton(if (isPast && onRemove != null) HealthWords.REMOVE_ENTRY else HealthWords.MED_TAKE_OUT, Modifier.heightIn(min = 52.dp)) {
+                            onClose()
+                            if (isPast && onRemove != null) onRemove(initial) else onTakeOut(initial)
+                        }
                     }
                 }
                 Spacer(Modifier.height(4.dp))
@@ -405,12 +539,26 @@ internal fun MedicineSheet(
                 ButtonPair {
                     OutlineButton(HealthWords.CANCEL, Modifier.heightIn(min = 52.dp), onClick = onClose)
                     PrimaryButton(if (initial == null) HealthWords.SAVE else HealthWords.SAVE_CHANGES, Modifier.heightIn(min = 52.dp), enabled = name.isNotBlank()) {
-                        val counted = if (left.isNotBlank()) {
+                        val courseCode = when {
+                            asNeeded -> HealthOrders.COURSE_AS_NEEDED
+                            isShort -> HealthOrders.COURSE_SHORT_TERM
+                            else -> HealthOrders.COURSE_ONGOING
+                        }
+                        val counted = if (isOngoing && left.isNotBlank()) {
                             if (left != info.left || info.counted.isBlank()) today.toString() else info.counted
                         } else ""
                         val out = info.copy(
-                            per_day = perDay.trim(), as_needed = asNeeded, pack = pack.trim(), began = began.trim(),
-                            left = left.trim(), counted = counted, needs = needs.trim(), way = way,
+                            per_day = if (asNeeded) "" else perDay.trim(),
+                            as_needed = asNeeded,
+                            course = courseCode,
+                            duration_days = if (isShort) durationDays.trim() else "",
+                            end_date = if (isShort) endDate.trim() else "",
+                            pack = if (isOngoing) pack.trim() else "",
+                            began = if (isOngoing) began.trim() else info.began,
+                            left = if (isOngoing) left.trim() else "",
+                            counted = counted,
+                            needs = if (isOngoing) needs.trim() else "",
+                            way = if (isOngoing) way else info.way,
                         )
                         onSaved(name.trim(), strength.trim(), out)
                     }
@@ -881,6 +1029,7 @@ internal fun DiagnosisSheet(
     onChronic: (Boolean) -> Unit,
     onOpenPaper: () -> Unit,
     onExplain: (() -> Unit)?,
+    onConvertToFinding: (() -> Unit)? = null,
 ) {
     val row = remember(entries) { HealthRead.diagnoses(entries.filter { it.kind == "diagnosis" }).firstOrNull() }
         ?: HealthRead.diagnoses(entries).firstOrNull() ?: return
@@ -893,11 +1042,22 @@ internal fun DiagnosisSheet(
                 if (row.status.isNotBlank()) Text(row.status, style = T.bold, color = C.text)
                 row.timeline?.let { Text(it, style = T.body, color = C.text2) }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ButtonPair {
-                        if (chronicBy == "person") OutlineButton(HealthWords.NOT_CHRONIC) { onClose(); onChronic(false) }
-                        else OutlineButton(HealthWords.MARK_CHRONIC) { onClose(); onChronic(true) }
-                        if (row.entries.any { state.mail(it) != null }) OutlineButton(HealthWords.OPEN_ITS_PAPER) { onClose(); onOpenPaper() } else Spacer(Modifier)
+                    // Chronic guard parity with iOS: never offer Mark as chronic when the letter already stated it.
+                    val hasChronicToggle = chronicBy != "letter"
+                    val hasPaper = row.entries.any { state.mail(it) != null }
+                    when {
+                        hasChronicToggle && hasPaper -> ButtonPair {
+                            if (chronicBy == "person") OutlineButton(HealthWords.NOT_CHRONIC) { onClose(); onChronic(false) }
+                            else OutlineButton(HealthWords.MARK_CHRONIC) { onClose(); onChronic(true) }
+                            OutlineButton(HealthWords.OPEN_ITS_PAPER) { onClose(); onOpenPaper() }
+                        }
+                        hasChronicToggle -> OutlineButton(
+                            if (chronicBy == "person") HealthWords.NOT_CHRONIC else HealthWords.MARK_CHRONIC,
+                            Modifier.fillMaxWidth(),
+                        ) { onClose(); onChronic(chronicBy != "person") }
+                        hasPaper -> OutlineButton(HealthWords.OPEN_ITS_PAPER, Modifier.fillMaxWidth()) { onClose(); onOpenPaper() }
                     }
+                    if (onConvertToFinding != null) OutlineButton(HealthWords.MOVE_TO_FINDINGS, Modifier.fillMaxWidth()) { onClose(); onConvertToFinding() }
                     if (onExplain != null) OutlineButton(HealthWords.EXPLAIN_LETTER, Modifier.fillMaxWidth()) { onClose(); onExplain() }
                 }
             }
@@ -922,7 +1082,7 @@ internal fun LinkMedicineSheet(
 }
 
 @Composable
-private fun CallRow(label: String, number: String?, onCall: (String) -> Unit) {
+internal fun CallRow(label: String, number: String?, onCall: (String) -> Unit) {
     if (number == null) {
         Text(label, style = T.body, color = C.text, modifier = Modifier.fillMaxWidth())
         return

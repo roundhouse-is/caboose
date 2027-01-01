@@ -134,7 +134,7 @@ class Health2aShotsTest {
         }
         shots("medicine-editor") {
             page.waitUntil(8_000) { page.onAllNodesWithText("Save changes").fetchSemanticsNodes().isNotEmpty() }
-            runCatching { page.onNodeWithText("Take it out").performScrollTo() }
+            runCatching { page.onNodeWithText(HealthWords.STOP_MEDICINE).performScrollTo() }
         }
         shots("order-sheet") {
             page.waitUntil(8_000) { page.onAllNodesWithText("Copy").fetchSemanticsNodes().isNotEmpty() }

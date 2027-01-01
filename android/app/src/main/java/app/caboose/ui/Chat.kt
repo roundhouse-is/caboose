@@ -25,6 +25,7 @@ import app.caboose.folders.FolderTool
 import app.caboose.folders.DoctorTool
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
+import app.caboose.folders.FolderMail
 import app.caboose.folders.HealthChats
 import app.caboose.folders.HealthOrders
 import app.caboose.folders.HealthWords
@@ -1151,6 +1152,19 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     LaunchedEffect(convId, lastAssistant, temporary) { if (!temporary && lastAssistant != null) vm.see(convId, lastAssistant) }
     val explainInfo = remember(convId) { ExplainChats.of(ctx, convId) }
     val chatLocked = chatHealth && AppLock.applies(ctx) && AppLock.shut(ctx)
+    val explainPaper by produceState<FolderMail?>(null, explainInfo?.folderId, explainInfo?.paperId, chatLocked) {
+        value = if (chatLocked || explainInfo == null || explainInfo.paperId <= 0L) null
+        else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            FolderDesk.dao(ctx).mailsOf(listOf(explainInfo.paperId)).firstOrNull()
+        }
+    }
+    var savedExplainIds by remember(convId) { mutableStateOf<Set<Long>>(emptySet()) }
+    val openExplainReport: (() -> Unit)? = if (explainInfo != null && explainInfo.leads) {
+        {
+            val at = if (explainInfo.paperId > 0L) "paper:${explainInfo.paperId}" else ""
+            Links.wanted.value = Place.Folder(explainInfo.folderId, at)
+        }
+    } else null
     if (!chatFolderLoaded && chatFolderId > 0L) {
         Box(Modifier.fillMaxSize().background(C.bg))
         return
@@ -1263,6 +1277,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                 }
             }
         } else if (foot >= 0) {
+            val firstExplainAssistant = if (explainInfo != null) thread.firstOrNull { it.role == "assistant" && it.kind != "error" }?.id else null
             val activeFolder = if (temporary) null else activeChatFolder(ctx, convId, about, messages)
             val gone = remember(messages) { UndoChain.gone(messages) }
             CompositionLocalProvider(LocalGone provides gone) { LazyColumn(Modifier.fillMaxSize().then(steady.thread()).nestedScroll(rememberFollowScroll(follow, list)), state = list, contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + under), verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -1349,6 +1364,44 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                         }
                         m.kind == "audio" -> AudioRow(m, m.id in making, m.conversationId.takeIf { !temporary }, vm::sharing) { vm.remakeAudio(m) }
                         m.role == "user" -> CompositionLocalProvider(LocalPrivacy provides privacy) { UserRow(m, vm) { viewImage = it } }
+                        else if (m.id == firstExplainAssistant && explainInfo != null && m.kind != "error") {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                AnswerMark()
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    ExplainReportCard(
+                                        messageKey = "${convId.orEmpty()}:${m.id}",
+                                        rawText = m.content,
+                                        info = explainInfo,
+                                        paper = explainPaper,
+                                        region = HealthOrders.region(),
+                                        streaming = false,
+                                        savedToPaper = m.id in savedExplainIds,
+                                        onCall = { dial(ctx, it) },
+                                        onOpenReport = openExplainReport,
+                                        onCopy = { text -> copyText(ctx, text) },
+                                        onSaveToPaper = if (explainInfo.leads) ({
+                                            val infoSnap = explainInfo
+                                            val textSnap = m.content
+                                            val msgId = m.id
+                                            scope.launch {
+                                                val newId = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                    FolderDesk.work(ctx).saveExplanationPaper(infoSnap.folderId, infoSnap.paperId, infoSnap.paperName, textSnap)
+                                                }
+                                                if (newId != null) {
+                                                    savedExplainIds = savedExplainIds + msgId
+                                                    if (snack.offerUndo(ctx, HealthWords.EXPLAIN_SAVED_PAPER)) {
+                                                        savedExplainIds = savedExplainIds - msgId
+                                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                            FolderDesk.dao(ctx).dropMails(listOf(newId))
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }) else null,
+                                    )
+                                }
+                            }
+                        }
                         else -> {
                             val researchBusy = messages.any { msg ->
                                 msg.kind == ResearchJob.KIND && ResearchJob.decode(msg.content)?.let { r ->
@@ -1367,10 +1420,6 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                                 suggestionResearchRunning = researchBusy,
                                 suggestionComposerNotEmpty = input.isNotEmpty(),
                                 suggestionComposerFocused = typing || focused, results = results.filter { it.at == m.id && it.events.isNotEmpty() }, result = { g, steps -> result(g, steps, Modifier) }) { viewImage = it }
-                            if (m.id == lastAssistant && live == null && explainInfo != null && m.kind != "error") {
-                                ExplainCard(explainInfo, HealthOrders.region(), onCall = { dial(ctx, it) },
-                                    onOpenReport = if (explainInfo.leads) ({ Links.wanted.value = Place.Folder(explainInfo.folderId) }) else null)
-                            }
                         }
                     }
                     under.filterValues { it == m.id }.keys.forEach { id -> messages.firstOrNull { it.id == id }?.let { Box(Modifier.padding(start = gutter())) { DeletedLine(it.content) } } }
@@ -1395,7 +1444,25 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                                 val liveTold = remember(results) { calls(results.filter { it.at == null }) }
                                 val liveQuiet = remember(lt.steps) { JobTold.quiet(lt.steps.map { it.name to it.status }, live = true) }
                                 lt.steps.filterIndexed { i, it -> i !in liveQuiet && it.decision.isNotBlank() && it.status != "running" && it.status != "waiting" && (it.card?.kind != FactCard.REMINDER || liveCards.none { c -> c.id == "$i" }) && it.id !in liveTold && it.corrected.isEmpty() }.forEach { step -> Receipt(step, onUndo = if (step.undo.isNotBlank()) ({ vm.undoChange(null, step) }) else null) }
-                                remember(lt.text) { CalendarText.shown(CardText.soFar(lt.text)) }.let { if (it.isNotBlank()) Markdown(it, written = true, ended = lt.ended) }
+                                remember(lt.text) { CalendarText.shown(CardText.soFar(lt.text)) }.let {
+                                    if (it.isNotBlank()) {
+                                        if (explainInfo != null && firstExplainAssistant == null) {
+                                            ExplainReportCard(
+                                                messageKey = "${convId.orEmpty()}:live",
+                                                rawText = it,
+                                                info = explainInfo,
+                                                paper = explainPaper,
+                                                region = HealthOrders.region(),
+                                                streaming = true,
+                                                onCall = { num -> dial(ctx, num) },
+                                                onOpenReport = openExplainReport,
+                                                onCopy = { text -> copyText(ctx, text) },
+                                            )
+                                        } else {
+                                            Markdown(it, written = true, ended = lt.ended)
+                                        }
+                                    }
+                                }
                                 AnswerCards(lt.steps, liveCards, live = true, say = { vm.notice.tryEmit(it) }, onAsk = vm::askAbout)
                                 val liveHasAnswer = lt.text.isNotBlank()
                                 // A page being read shows in the steps; it joins the source line with the answer.

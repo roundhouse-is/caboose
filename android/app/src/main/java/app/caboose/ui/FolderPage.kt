@@ -251,6 +251,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
         LastPages.at(when { open != null -> ReportPlace.MAIL; isBills && billsNav.at.startsWith("bill:") -> ReportPlace.BILL; else -> ReportPlace.ofFolder(f0.kind, shopDao.page(id)?.role.orEmpty()) })
     }
     BackHandler(peopleNav.path.isNotEmpty()) { peopleNav.back() }
+    BackHandler(isHealth && healthView != HealthHub.VIEW_OVERVIEW && open == null && peopleNav.path.isEmpty()) { healthView = HealthHub.VIEW_OVERVIEW }
     BackHandler(open != null) { open = null }
     val settledCancels = remember(read?.told) { read?.let { FolderTold.of(it).cancels }.orEmpty() }
     val owed = remember(read?.told) { read?.let { FolderTold.of(it).owed } }
@@ -389,6 +390,14 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     fun compare(c: AgreementTerms.TermConflict) = AppLockUi.unlocked(ctx, under(c.first.entry) || under(c.second.entry), PrivateWords.UNLOCK) { termCompare = c }
     var medSheet by rememberSaveable { mutableStateOf<Long?>(null) }
     var medAdd by rememberSaveable { mutableStateOf(false) }
+    var healthView by rememberSaveable(id) { mutableStateOf(HealthHub.VIEW_OVERVIEW) }
+    var reviewSelectedRaw by rememberSaveable(id) { mutableStateOf("") }
+    val reviewSelected = remember(reviewSelectedRaw) {
+        reviewSelectedRaw.split(',').mapNotNull { it.trim().toLongOrNull() }.toSet()
+    }
+    fun setReviewSelected(ids: Set<Long>) { reviewSelectedRaw = ids.joinToString(",") }
+    var reviewEditing by remember { mutableStateOf<FolderEntry?>(null) }
+    var reviewExcerpt by remember { mutableStateOf<FolderEntry?>(null) }
     fun addMedicine() { if (readsMedicinePictures(ctx)) medAdd = true else medSheet = 0L }
     var linking by remember { mutableStateOf<FolderEntry?>(null) }
     var ordering by remember { mutableStateOf<FolderEntry?>(null) }
@@ -411,15 +420,33 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     val doctorStates by DoctorDesk.states.collectAsStateWithLifecycle()
     val findStatus = doctorStates[id]
     var atDone by rememberSaveable(id) { mutableStateOf("") }
+    var paperAtDone by rememberSaveable(id, at) { mutableStateOf(false) }
+    LaunchedEffect(mailsRead, at) {
+        val mr = mailsRead ?: return@LaunchedEffect
+        if (paperAtDone || !at.startsWith("paper:")) return@LaunchedEffect
+        val target = at.removePrefix("paper:").toLongOrNull() ?: return@LaunchedEffect
+        paperAtDone = true
+        if (mr.any { it.id == target }) see(target)
+    }
     LaunchedEffect(entriesRead, at) {
         val er = entriesRead ?: return@LaunchedEffect
         if (at.isBlank() || atDone == at) return@LaunchedEffect
         when {
+            at == "review" -> { healthView = HealthHub.VIEW_REVIEW; atDone = at }
+            at == "medicines" -> { healthView = HealthHub.VIEW_MEDICINES; atDone = at }
+            at == "conditions" || at == "diagnoses" -> { healthView = HealthHub.VIEW_CONDITIONS; atDone = at }
+            at == "care" -> { healthView = HealthHub.VIEW_CARE_TEAM; atDone = at }
+            at == "documents" || at == "papers" -> { healthView = HealthHub.VIEW_DOCUMENTS; atDone = at }
+            at.startsWith(HealthHub.VIEW_EPISODE_PREFIX) -> { healthView = at; atDone = at }
             at.startsWith("order:") -> {
                 val target = at.removePrefix("order:").toLongOrNull()
+                if (isHealth) healthView = HealthHub.VIEW_MEDICINES
                 er.firstOrNull { it.id == target }?.let { ordering = it; atDone = at }
             }
-            at.startsWith("medicine:") -> er.firstOrNull { "medicine:${it.id}" == at }?.let { medSheet = it.id; atDone = at }
+            at.startsWith("medicine:") -> {
+                if (isHealth) healthView = HealthHub.VIEW_MEDICINES
+                er.firstOrNull { "medicine:${it.id}" == at }?.let { medSheet = it.id; atDone = at }
+            }
             at == "add-person" -> { addingPerson = true; atDone = at }
             at == "add-doctor" -> { addingDoctor = true; atDone = at }
             at == "find" -> { findInitialKind = ""; findDoctorSheet = true; atDone = at }
@@ -481,7 +508,30 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
         val gone = f == null || f.state == Folder.REMOVED; val closed = f?.state == Folder.CLOSED
         fun reopen() { scope.launch { FolderDesk.reopen(ctx, id) } }
         val shopActs = FolderShopActs(ctx, id, scope, snack)
-        ScreenBar(if (people != null && !gone) people.title else folderTitle(shopPage, f, entries, mails), calm = true, fit = true, leading = { IconBtn(Ic.Back, if (peopleNav.path.isEmpty() || '/' in peopleNav.path) "Back" else "Back to ${f?.shown}") { if (peopleNav.path.isEmpty()) onBack() else peopleNav.back() } }) {
+        val healthSubTitle = if (isHealth && !gone && !healthLocked && healthView != HealthHub.VIEW_OVERVIEW) when {
+            healthView == HealthHub.VIEW_REVIEW -> HealthWords.CHECK_THESE
+            healthView == HealthHub.VIEW_MEDICINES -> HealthWords.MEDICINES
+            healthView == HealthHub.VIEW_CONDITIONS -> HealthWords.CONDITIONS_AND_FINDINGS
+            healthView == HealthHub.VIEW_CARE_TEAM -> HealthWords.CARE_TEAM
+            healthView == HealthHub.VIEW_DOCUMENTS -> HealthWords.DOCUMENTS
+            healthView.startsWith(HealthHub.VIEW_EPISODE_PREFIX) -> HealthWords.DEST_EPISODE
+            else -> ""
+        } else ""
+        val barTitle = when {
+            people != null && !gone -> people.title
+            healthSubTitle.isNotEmpty() -> healthSubTitle
+            else -> folderTitle(shopPage, f, entries, mails)
+        }
+        val barBackLabel = when {
+            healthSubTitle.isNotEmpty() -> "Back to ${f?.shown ?: HealthWords.TITLE}"
+            peopleNav.path.isEmpty() || '/' in peopleNav.path -> "Back"
+            else -> "Back to ${f?.shown}"
+        }
+        ScreenBar(barTitle, calm = true, fit = true, leading = { IconBtn(Ic.Back, barBackLabel) {
+            if (healthSubTitle.isNotEmpty()) healthView = HealthHub.VIEW_OVERVIEW
+            else if (peopleNav.path.isEmpty()) onBack()
+            else peopleNav.back()
+        } }) {
             if (adds.groups.isNotEmpty() && !picking && (people == null || people.adds)) BarAdd { if (people != null && people.book.people.isEmpty() && people.person == null) peopleNav.sheet = "new:0" else addingAt = AddChoice.Menu to null }
             if (!gone && spend) shopPage?.let { SpendMenu(f, it, mails, shopActs) }
             else if (!gone && people != null && peopleNav.path.isNotEmpty()) people.menu()?.takeIf { peopleNav.at.startsWith("person:") }?.let { l -> SheetMoreMenu(l, C.text, "More for ${people.title}", people.title) }
@@ -536,7 +586,13 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 MsgAction(if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "Delete" else "Delete folder", note = if (isPeople) PEOPLE_DELETE else "Your mailbox and chats stay as they are", danger = true) { if (copies.any { !it.gone && it.source != Filed.DIR }) deleting = true else delete(false) }), C.text, "More for this folder", "Folder options")
         }
         // The page scrolls under the gesture bar, and its end stops above it.
-        val boxed = asks && appVm != null && !picking
+        val onReviewBar = isHealth && !gone && !healthLocked && healthView == HealthHub.VIEW_REVIEW
+        val reviewGroupsNow = remember(isHealth, state.mails, state.health) {
+            if (isHealth) HealthHub.reviewGroups(state.mails, state.health, ZoneId.systemDefault()) else emptyList()
+        }
+        val waitingIdsNow = remember(reviewGroupsNow) { reviewGroupsNow.flatMap { g -> g.entries.map { it.id } }.toSet() }
+        val activeSelectedIds = remember(reviewSelected, waitingIdsNow) { reviewSelected.filter { it in waitingIdsNow }.toSet() }
+        val boxed = asks && appVm != null && !picking && !onReviewBar
         val solid = solidFoot(); var foot by remember { mutableIntStateOf(0) }; val high = if (boxed) with(LocalDensity.current) { foot.toDp() } else 0.dp; val under = if (solid) 0.dp else high
         Box(Modifier.weight(1f).fillMaxWidth()) {
         ClearOf(under) { UnderMessage(Modifier.fillMaxSize().padding(bottom = high - under), if (boxed) Modifier.padding(bottom = under) else if (picking) Modifier else Modifier.imePadding().navigationBarsPadding(), message = {
@@ -681,7 +737,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             if (trip != null && clock != null) TripTop(trip, clock, files, acts, showNext = false)
             if (plan != null && phase != null) TripNotBooked(id, f, plan, phase, today, !closed, tripData, termsResult, state, snack)
             if (packAt == Packing.At.ABOVE) PackRow(pack.view!!) { packing = true }
-            state.stepCards.forEachIndexed { i, e ->
+            if (!isHealth) state.stepCards.forEachIndexed { i, e ->
                 Column(if (i == 0) spot.mark(FolderSpot.NEXT) else Modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     StepCard(e, show)
                     if (!closed && e.who == "person") {
@@ -699,59 +755,219 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 }
             }
             // What was asked here comes after what is the person's to do.
-            workPart()
+            if (!isHealth || healthView == HealthHub.VIEW_OVERVIEW) workPart()
             if (isHealth) {
-                YourDoctorsPart(state, onPractice = { practiceSheet = true }, onDoctor = { doctorEntry = it }, onAdd = { addingDoctor = true })
-                CheckThesePart(state, region, onKeep = { e -> FolderDesk.word(ctx, id) { it.keepEntry(id, e.id) } },
-                    onNotRight = { e -> away(HealthWords.NOT_RIGHT) { w -> val old = w.notRightEntry(id, e.id); { it.undo(id, entries = old) } } },
-                    onOpenPaper = { e -> if (e.sourceId > 0) see(e.sourceId) })
-                MedicinesPart(state, region, today,
-                    onAdd = ::addMedicine,
-                    onEdit = { medSheet = it.id },
-                    onOrderNow = { ordering = it },
-                    onCollected = { e -> away(HealthWords.COLLECTED_SNACK) { w -> val old = w.medicineCollected(id, e.id)?.let { listOf(it) } ?: emptyList(); { it.undo(id, entries = old) } } },
-                    onPractice = { practiceSheet = true },
-                    onLink = { linking = it },
-                    onOpenPaper = { e -> if (e.sourceId > 0) see(e.sourceId) })
-                PracticePart(state, region, today,
-                    onChangePage = { practiceSheet = true },
-                    onNotRight = { e -> away(HealthWords.NOT_RIGHT) { w -> val old = w.notRightEntry(id, e.id); { it.undo(id, entries = old) } } },
-                    onRemind = { e -> FolderDesk.word(ctx, id) { it.remindOffer(id, e) } })
-                Box(spot.mark("diagnoses")) { DiagnosesPart(state, onOpen = { diagnosisSheet = it }) }
-                PeoplePart(
-                    state = state,
-                    region = region,
-                    today = today,
-                    canSearch = canSearchPractice,
-                    findStatus = findStatus,
-                    onAddPerson = { addingPerson = true },
-                    onRole = { rolePerson = it },
-                    onFind = { kind -> findInitialKind = kind; findDoctorSheet = true },
-                    notForMe = notForMe,
-                    onMyDoctor = { e ->
-                        val info = DoctorFind.decodeCandidate(e.plan)
-                        val kind = info.searched.ifBlank { HealthWords.kindKey(info.kind) }.ifBlank { "doctor" }
-                        scope.launch {
-                            val existing = FolderDesk.work(ctx).ownOfKind(id, kind)
-                            if (existing != null) insteadOf = e to existing
-                            else away(HealthWords.ADDED_TO_HEALTH) { w -> val was = w.myDoctor(id, e.id, false); { if (was != null) it.undoWas(id, was) } }
+                val healthTold = remember(f.told) { FolderTold.of(f) }
+                val healthClosed = remember(state.health) { HealthOrders.closed(state.health) }
+                val healthTrips = rememberAway(state)
+                val episodeViews = remember(state.mails, state.health, healthTold, today) {
+                    HealthHub.episodeViews(state.mails, state.health, healthTold, today, ZoneId.systemDefault())
+                }
+                when {
+                    healthView == HealthHub.VIEW_REVIEW -> ReviewFromPapersBody(
+                        groups = reviewGroupsNow,
+                        selected = activeSelectedIds,
+                        files = files,
+                        onToggle = { eid -> setReviewSelected(if (eid in activeSelectedIds) activeSelectedIds - eid else activeSelectedIds + eid) },
+                        onSelectAll = { setReviewSelected(waitingIdsNow) },
+                        onClearAll = { setReviewSelected(emptySet()) },
+                        onOpenPaper = { pid -> if (pid > 0L) see(pid) },
+                        onExplain = onExplain,
+                        onEdit = { e -> reviewEditing = e },
+                        onSkip = { e ->
+                            away(HealthWords.SKIPPED_SNACK) { w ->
+                                val old = w.skipEntries(id, listOf(e.id))
+                                if (old.isEmpty()) null else ({ it.undo(id, entries = old) })
+                            }
+                            setReviewSelected(activeSelectedIds - e.id)
+                        },
+                        onViewExcerpt = { e -> reviewExcerpt = e },
+                    )
+                    healthView == HealthHub.VIEW_MEDICINES -> MedicinesPart(
+                        state = state,
+                        region = region,
+                        today = today,
+                        onAdd = ::addMedicine,
+                        onEdit = { medSheet = it.id },
+                        onOrderNow = { ordering = it },
+                        onCollected = { e -> away(HealthWords.COLLECTED_SNACK) { w -> val old = w.medicineCollected(id, e.id)?.let { listOf(it) } ?: emptyList(); { it.undo(id, entries = old) } } },
+                        onPractice = { practiceSheet = true },
+                        onLink = { linking = it },
+                        onOpenPaper = { e -> if (e.sourceId > 0) see(e.sourceId) },
+                        onMarkFinished = { e ->
+                            away(HealthWords.MOVED_TO_PAST) { w ->
+                                val next = HealthOrders.markFinished(HealthOrders.parseInfo(e), today)
+                                val old = w.saveHealth(id, e, HealthOrders.encodeInfo(next), e.words, e.value)
+                                if (old == null) null else ({ it.restoreEntry(id, old) })
+                            }
+                        },
+                        onStopMedicine = { e ->
+                            away(HealthWords.MOVED_TO_PAST) { w ->
+                                val next = HealthOrders.markStopped(HealthOrders.parseInfo(e), today)
+                                val old = w.saveHealth(id, e, HealthOrders.encodeInfo(next), e.words, e.value)
+                                if (old == null) null else ({ it.restoreEntry(id, old) })
+                            }
+                        },
+                        onRestart = { e ->
+                            away(HealthWords.MED_SAVED) { w ->
+                                val next = HealthOrders.restart(HealthOrders.parseInfo(e))
+                                val old = w.saveHealth(id, e, HealthOrders.encodeInfo(next), e.words, e.value)
+                                if (old == null) null else ({ it.restoreEntry(id, old) })
+                            }
+                        },
+                        onRemove = { e ->
+                            away(HealthWords.REMOVED_PAPER_STAYS) { w ->
+                                val old = w.takeOut(id, e.id)
+                                if (old.isEmpty()) null else ({ it.undo(id, entries = old) })
+                            }
+                        },
+                    )
+                    healthView == HealthHub.VIEW_CONDITIONS -> Box(spot.mark("diagnoses")) {
+                        ConditionsAndFindingsView(
+                            state = state,
+                            files = files,
+                            onOpenDiagnosis = { diagnosisSheet = it },
+                            onConvertCategory = { e, target ->
+                                val msg = if (target == "finding") HealthWords.CATEGORY_CHANGED_FINDING else HealthWords.CATEGORY_CHANGED_DIAGNOSIS
+                                away(msg) { w ->
+                                    val old = w.convertCategory(id, e.id, target)
+                                    if (old == null) null else ({ it.restoreEntry(id, old) })
+                                }
+                            },
+                            onOpenPaper = { pid -> if (pid > 0L) see(pid) },
+                            onExplain = onExplain,
+                        )
+                    }
+                    healthView == HealthHub.VIEW_CARE_TEAM -> Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                        YourDoctorsPart(state, onPractice = { practiceSheet = true }, onDoctor = { doctorEntry = it }, onAdd = { addingDoctor = true })
+                        PracticePart(state, region, today,
+                            onChangePage = { practiceSheet = true },
+                            onNotRight = { e -> away(HealthWords.SKIPPED_SNACK) { w -> val old = w.notRightEntry(id, e.id); { it.undo(id, entries = old) } } },
+                            onRemind = { e -> FolderDesk.word(ctx, id) { it.remindOffer(id, e) } })
+                        PeoplePart(
+                            state = state,
+                            region = region,
+                            today = today,
+                            canSearch = canSearchPractice,
+                            findStatus = findStatus,
+                            onAddPerson = { addingPerson = true },
+                            onRole = { rolePerson = it },
+                            onFind = { kind -> findInitialKind = kind; findDoctorSheet = true },
+                            notForMe = notForMe,
+                            onMyDoctor = { e ->
+                                val info = DoctorFind.decodeCandidate(e.plan)
+                                val kind = info.searched.ifBlank { HealthWords.kindKey(info.kind) }.ifBlank { "doctor" }
+                                scope.launch {
+                                    val existing = FolderDesk.work(ctx).ownOfKind(id, kind)
+                                    if (existing != null) insteadOf = e to existing
+                                    else away(HealthWords.ADDED_TO_HEALTH) { w -> val was = w.myDoctor(id, e.id, false); { if (was != null) it.undoWas(id, was) } }
+                                }
+                            },
+                            onBook = { e -> bookingEntry = e },
+                            onNotForMe = { info ->
+                                val p = DoctorFind.place(info)
+                                scope.launch { val undo = app.caboose.notforme.NotSuggestedStore.add(ctx, p); if (snack.offerUndo(ctx, app.caboose.notforme.NotForMe.note(p.name))) undo() }
+                            },
+                            onSuggestAgain = { p ->
+                                scope.launch { val undo = app.caboose.notforme.NotSuggestedStore.remove(ctx, p); if (snack.offerUndo(ctx, app.caboose.notforme.NotForMe.againNote(p.name))) undo() }
+                            },
+                            onSearchFurther = { any ->
+                                val st = findStatus?.spec
+                                if (st != null) DoctorDesk.find(ctx, id, st.copy(insurance = if (any) "" else st.insurance, depth = (st.depth * 2).coerceAtMost(20)), null)
+                            },
+                            onStopSearch = { DoctorDesk.stop(id) },
+                            onSetPractice = {},
+                        )
+                    }
+                    healthView.startsWith(HealthHub.VIEW_EPISODE_PREFIX) -> {
+                        val sid = healthView.removePrefix(HealthHub.VIEW_EPISODE_PREFIX).toLongOrNull()
+                        val epView = episodeViews.firstOrNull { it.episode.sourceId == sid }
+                        if (epView != null) {
+                            HealthEpisodeView(
+                                view = epView,
+                                region = region,
+                                today = today,
+                                files = files,
+                                onOpenPaper = { pid -> if (pid > 0L) see(pid) },
+                                onExplain = onExplain,
+                                onEditMedicine = { medSheet = it.id },
+                                onMarkBooked = { e ->
+                                    away(HealthWords.MARKED_BOOKED) { w ->
+                                        val old = w.markBooked(id, e.id)
+                                        if (old == null) null else ({ it.restoreEntry(id, old) })
+                                    }
+                                },
+                                onOpenConditions = { healthView = HealthHub.VIEW_CONDITIONS },
+                                onHideSafetyNet = { eid, hidden ->
+                                    away(if (hidden) HealthWords.STILL_ON_REPORT else HealthWords.SHOW_AGAIN) { w ->
+                                        val old = w.setSafetyNetHidden(id, eid, hidden)
+                                        if (old == null) null else ({ it.restoreTold(id, old) })
+                                    }
+                                },
+                                onArchive = {
+                                    away(HealthWords.EPISODE_ARCHIVED) { w ->
+                                        val old = w.setEpisodeState(id, epView.episode.sourceId, archived = true, keptActive = false)
+                                        if (old == null) null else ({ it.restoreTold(id, old) })
+                                    }
+                                },
+                                onKeepActive = {
+                                    FolderDesk.word(ctx, id) { w -> w.setEpisodeState(id, epView.episode.sourceId, archived = false, keptActive = true); Unit }
+                                },
+                                onRestoreActive = {
+                                    FolderDesk.word(ctx, id) { w -> w.setEpisodeState(id, epView.episode.sourceId, archived = false, keptActive = true); Unit }
+                                },
+                            )
+                        } else {
+                            healthView = HealthHub.VIEW_OVERVIEW
                         }
-                    },
-                    onBook = { e -> bookingEntry = e },
-                    onNotForMe = { info ->
-                        val p = DoctorFind.place(info)
-                        scope.launch { val undo = app.caboose.notforme.NotSuggestedStore.add(ctx, p); if (snack.offerUndo(ctx, app.caboose.notforme.NotForMe.note(p.name))) undo() }
-                    },
-                    onSuggestAgain = { p ->
-                        scope.launch { val undo = app.caboose.notforme.NotSuggestedStore.remove(ctx, p); if (snack.offerUndo(ctx, app.caboose.notforme.NotForMe.againNote(p.name))) undo() }
-                    },
-                    onSearchFurther = { any ->
-                        val st = findStatus?.spec
-                        if (st != null) DoctorDesk.find(ctx, id, st.copy(insurance = if (any) "" else st.insurance, depth = (st.depth * 2).coerceAtMost(20)), null)
-                    },
-                    onStopSearch = { DoctorDesk.stop(id) },
-                    onSetPractice = {},
-                )
+                    }
+                    healthView == HealthHub.VIEW_DOCUMENTS -> Unit
+                    else -> Box(spot.mark(FolderSpot.NEXT)) {
+                        HealthOverviewHub(
+                            state = state,
+                            told = healthTold,
+                            region = region,
+                            today = today,
+                            files = files,
+                            trips = healthTrips,
+                            closed = healthClosed,
+                            onOpenView = { target -> healthView = target },
+                            onAddMedicine = ::addMedicine,
+                            onAddPapers = ::startBring,
+                            onAddPractice = { practiceSheet = true },
+                            onOrderNow = { ordering = it },
+                            onCollected = { e -> away(HealthWords.COLLECTED_SNACK) { w -> val old = w.medicineCollected(id, e.id)?.let { listOf(it) } ?: emptyList(); { it.undo(id, entries = old) } } },
+                            onMarkBooked = { e ->
+                                away(HealthWords.MARKED_BOOKED) { w ->
+                                    val old = w.markBooked(id, e.id)
+                                    if (old == null) null else ({ it.restoreEntry(id, old) })
+                                }
+                            },
+                            onAdminDone = { e ->
+                                away(HealthWords.MARK_FINISHED) { w ->
+                                    FolderCare(w).done(id, e.id)?.let { d -> { it.untell(id, listOf(d)) } }
+                                }
+                            },
+                            onAdminReply = { e -> replying = e.id },
+                            onArchiveEpisode = { sid ->
+                                away(HealthWords.EPISODE_ARCHIVED) { w ->
+                                    val old = w.setEpisodeState(id, sid, archived = true, keptActive = false)
+                                    if (old == null) null else ({ it.restoreTold(id, old) })
+                                }
+                            },
+                            onKeepEpisodeActive = { sid ->
+                                FolderDesk.word(ctx, id) { w -> w.setEpisodeState(id, sid, archived = false, keptActive = true); Unit }
+                            },
+                            onOpenPaper = { pid -> if (pid > 0L) see(pid) },
+                            onHideSafetyNet = { eid, hidden ->
+                                away(if (hidden) HealthWords.STILL_ON_REPORT else HealthWords.SHOW_AGAIN) { w ->
+                                    val old = w.setSafetyNetHidden(id, eid, hidden)
+                                    if (old == null) null else ({ it.restoreTold(id, old) })
+                                }
+                            },
+                        )
+                    }
+                }
             }
             if (!closed && state.asks.isNotEmpty()) Part("You decide") { state.asks.forEachIndexed { i, e -> if (i > 0) Rule(); AskRow(state, FolderTold.of(f).movedSame, e, { show(e) }, { away("Left as it was") { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } }) { sure(e) } } }
             val news = remember(state, vm.since) { state.news(vm.since ?: 0) }
@@ -807,6 +1023,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 FolderMailBar.LOOK_ONLY -> if (!closed && now?.running != true) TextAction("Look now", C.text, "Look for new mails now") { FolderDesk.look(ctx, id, now = true); scope.launch { scroll.scrollTo(0) } }
                 FolderMailBar.NONE -> {}
             }
+            if (!isHealth || healthView == HealthHub.VIEW_DOCUMENTS) {
             // The numbers of the summary are not repeated; a trip has no summary, so it keeps them all.
             val more = if (trip == null && shopRole == null) (if (isHealth) state.numbers.filter { it.kind != "person" } else state.numbers) - ManyWords.key(state.numbers).toSet() else if (trip != null) state.numbers else emptyList()
             // Said once for each paper whose reading went across its columns, in place of Compare on each of its rows.
@@ -866,9 +1083,39 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             }
             if (!closed && shopRole == null) NoticeParts(f, remind)
             if (shopRole == null && !isHealth) FilingPart(f, state, copies, ready = now?.running != true)
+            }
         }
         } }
         if (boxed) MessageBox(solid, Modifier.align(Alignment.BottomCenter).onSizeChanged { foot = it.height }, appVm.caps.collectAsStateWithLifecycle().value.stt, onDictate = { ask(null, mic = true) }) { ask(null) }
+        }
+        if (onReviewBar && waitingIdsNow.isNotEmpty()) {
+            ReviewStickyBar(
+                selectedCount = activeSelectedIds.size,
+                onSkipRest = {
+                    val toSkip = waitingIdsNow.filterNot { it in activeSelectedIds }
+                    val targets = if (toSkip.isNotEmpty()) toSkip else waitingIdsNow.toList()
+                    away(HealthWords.SKIPPED_SNACK) { w ->
+                        val old = w.skipEntries(id, targets)
+                        if (old.isEmpty()) null else ({ it.undo(id, entries = old) })
+                    }
+                    setReviewSelected(emptySet())
+                    if (targets.size >= waitingIdsNow.size) healthView = HealthHub.VIEW_OVERVIEW
+                },
+                onAddSelected = {
+                    val chosen = reviewGroupsNow.flatMap { it.entries }.filter { it.id in activeSelectedIds }
+                    if (chosen.isNotEmpty()) {
+                        val dest = HealthHub.destinationFor(chosen)
+                        val msg = HealthWords.addedTo(chosen.size, dest)
+                        val chosenIds = chosen.map { it.id }
+                        away(msg) { w ->
+                            val old = w.keepEntries(id, chosenIds)
+                            if (old.isEmpty()) null else ({ it.undo(id, entries = old) })
+                        }
+                        setReviewSelected(emptySet())
+                        if (chosenIds.size >= waitingIdsNow.size) healthView = HealthHub.VIEW_OVERVIEW
+                    }
+                },
+            )
         }
         if (picking) PickBar(picked.size, onMove = { if (picked.isNotEmpty()) moving = moveTargetFor(pickedMails()) }, onOut = { val l = pickedMails(); picking = false; picked = emptySet(); if (l.isNotEmpty()) notThese(l) }, onCancel = { picking = false; picked = emptySet() })
     }
@@ -950,11 +1197,41 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 }
             },
             onLink = { linking = it },
-            onTakeOut = { e -> medSheet = null; away(HealthWords.MED_TAKEN_OUT) { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } },
+            onTakeOut = { e ->
+                medSheet = null
+                away(HealthWords.MOVED_TO_PAST) { w ->
+                    val next = HealthOrders.markStopped(HealthOrders.parseInfo(e), today)
+                    val old = w.saveHealth(id, e, HealthOrders.encodeInfo(next), e.words, e.value)
+                    if (old == null) null else ({ it.restoreEntry(id, old) })
+                }
+            },
             onOpenPaper = { e -> medSheet = null; if (e.sourceId > 0) see(e.sourceId) },
             onPracticeUpdate = { next ->
                 val cur = entries.firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }
                 FolderDesk.word(ctx, id) { it.savePracticeInfo(id, cur?.value ?: HealthWords.PRACTICE, next); Unit }
+            },
+            onMarkFinished = { e ->
+                medSheet = null
+                away(HealthWords.MOVED_TO_PAST) { w ->
+                    val next = HealthOrders.markFinished(HealthOrders.parseInfo(e), today)
+                    val old = w.saveHealth(id, e, HealthOrders.encodeInfo(next), e.words, e.value)
+                    if (old == null) null else ({ it.restoreEntry(id, old) })
+                }
+            },
+            onRestart = { e ->
+                medSheet = null
+                away(HealthWords.MED_SAVED) { w ->
+                    val next = HealthOrders.restart(HealthOrders.parseInfo(e))
+                    val old = w.saveHealth(id, e, HealthOrders.encodeInfo(next), e.words, e.value)
+                    if (old == null) null else ({ it.restoreEntry(id, old) })
+                }
+            },
+            onRemove = { e ->
+                medSheet = null
+                away(HealthWords.REMOVED_PAPER_STAYS) { w ->
+                    val old = w.takeOut(id, e.id)
+                    if (old.isEmpty()) null else ({ it.undo(id, entries = old) })
+                }
             })
     }
     if (practiceSheet) {
@@ -1051,7 +1328,45 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
         DiagnosisSheet(fresh, state, onClose = { diagnosisSheet = null },
             onChronic = { on -> diagnosisSheet = null; FolderDesk.word(ctx, id) { it.chronicDiagnosis(id, fresh.map { e -> e.id }, on); Unit } },
             onOpenPaper = { diagnosisSheet = null; paperEntry?.let { see(it.sourceId) } },
-            onExplain = paper?.let { p -> { onExplain(p, files) } })
+            onExplain = paper?.let { p -> { onExplain(p, files) } },
+            onConvertToFinding = fresh.firstOrNull()?.let { firstDiag ->
+                {
+                    diagnosisSheet = null
+                    away(HealthWords.CATEGORY_CHANGED_FINDING) { w ->
+                        val old = w.convertCategory(id, firstDiag.id, "finding")
+                        if (old == null) null else ({ it.restoreEntry(id, old) })
+                    }
+                }
+            })
+    }
+    reviewEditing?.let { e ->
+        ReviewEditSheet(
+            entry = e,
+            today = today,
+            onClose = { reviewEditing = null },
+            onSaveMedicine = { entry, nextInfo ->
+                reviewEditing = null
+                away(HealthWords.MED_SAVED) { w ->
+                    val old = w.saveHealth(id, entry, HealthOrders.encodeInfo(nextInfo), entry.words, entry.value)
+                    if (old == null) null else ({ it.restoreEntry(id, old) })
+                }
+            },
+            onConvertCategory = { entry, target ->
+                reviewEditing = null
+                val msg = if (target == "finding") HealthWords.CATEGORY_CHANGED_FINDING else HealthWords.CATEGORY_CHANGED_DIAGNOSIS
+                away(msg) { w ->
+                    val old = w.convertCategory(id, entry.id, target)
+                    if (old == null) null else ({ it.restoreEntry(id, old) })
+                }
+            },
+        )
+    }
+    reviewExcerpt?.let { e ->
+        ReviewExcerptSheet(
+            entry = e,
+            onClose = { reviewExcerpt = null },
+            onOpenPaper = if (e.sourceId > 0L) ({ see(e.sourceId, e.quote) }) else null,
+        )
     }
     val addChoice = addingAt
     if (addChoice != null && f != null) {

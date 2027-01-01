@@ -347,7 +347,7 @@ object ActionsStore {
                         folderId = "$fid",
                         folderName = f.shown,
                         note = turn.line.orEmpty(),
-                        primaryButton = "Done",
+                        primaryButton = if (stage == "collect") HealthWords.PICKED_UP else HealthWords.I_ORDERED,
                         snoozedUntil = snoozed,
                         target = ActionTarget.Medicine(fid, e.id, stage),
                     )

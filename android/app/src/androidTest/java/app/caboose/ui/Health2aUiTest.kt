@@ -71,7 +71,7 @@ class Health2aUiTest {
             dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "medicine", value = "Ramipril", words = "5 mg", quote = "", source = FolderEntry.ADDED, sourceId = 0, at = now, fix = FolderEntry.MINE,
                 plan = HealthOrders.encodeInfo(MedicineInfo(per_day = "1", pack = "28", began = LocalDate.now().toString())))))
         }
-        show(scale = 1f) { FolderPage(id) {} }
+        show(scale = 1f) { FolderPage(id, at = "medicines") {} }
         page.waitUntil(5_000) { page.onAllNodesWithText("Ramipril 5 mg").fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithContentDescription("Ramipril 5 milligrams", substring = true).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
         page.waitUntil(8_000) { page.onAllNodesWithText("Save changes").fetchSemanticsNodes().isNotEmpty() }
@@ -116,7 +116,7 @@ class Health2aUiTest {
             )
             dao.insertEntries(entries)
         }
-        show(scale = 2f) { FolderPage(id) {} }
+        show(scale = 2f) { FolderPage(id, at = "care") {} }
         page.waitUntil(8_000) { page.onAllNodesWithText("THE PRACTICE").fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithText("THE PRACTICE").performScrollTo().assertExists()
         page.onNodeWithText("Closed 24 Dec to 2 Jan").performScrollTo().assertExists()
@@ -140,7 +140,7 @@ class Health2aUiTest {
         }
         val parsed = runBlocking { HealthOrders.parsePractice(dao.entriesOnce(id).first { it.kind == "person" }) }
         assertEquals("robots", parsed.fault)
-        show(scale = 1f) { FolderPage(id) {} }
+        show(scale = 1f) { FolderPage(id, at = "medicines") {} }
         page.waitUntil(8_000) { page.onAllNodesWithText(HealthWords.ROBOTS_REFUSED).fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithText(HealthWords.ROBOTS_REFUSED).assertExists()
         page.onAllNodesWithText("Flu jabs: ask at the desk").assertCountEquals(0)

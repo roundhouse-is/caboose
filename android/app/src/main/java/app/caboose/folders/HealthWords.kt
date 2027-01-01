@@ -13,14 +13,120 @@ object HealthWords {
     const val START_BACK = "Back"
     const val START_BUTTON = "Start"
 
-    const val CHECK_THESE = "Check these"
-    const val CHECK_LINE = "Read from your papers. Keep what is right."
-    const val KEEP = "Keep"
-    const val NOT_RIGHT = "Not right"
+    const val CHECK_THESE = "Review from papers"
+    const val CHECK_LINE = "Choose what to add. Original papers stay in Papers."
+    const val KEEP = "Add"
+    const val NOT_RIGHT = "Skip"
+    const val SKIP = "Skip"
+    const val SKIP_REST = "Skip rest"
+    const val SELECT_ALL = "Select all"
+    const val CLEAR_SELECTION = "Clear"
+    const val EDIT_ITEM = "Edit"
+    const val VIEW_EXCERPT = "View excerpt"
+    const val OPEN_PDF = "Open PDF"
+    const val EXPLAIN = "Explain"
+    const val NOTHING_TO_REVIEW = "Nothing waiting to review."
+    const val SKIPPED_SNACK = "Skipped. Original paper stays in Papers."
+    fun addSelected(n: Int) = "Add $n selected"
+    fun addedTo(n: Int, dest: String): String =
+        if (n == 1) "Added 1 item to $dest" else "Added $n items to $dest"
+    fun reviewBanner(items: Int, papers: Int): String {
+        val iWord = if (items == 1) "item" else "items"
+        val pWord = if (papers == 1) "paper" else "papers"
+        return "$items $iWord from $papers $pWord to review"
+    }
     const val OPEN_ITS_PAPER = "Open its paper"
     const val OPEN_THE_PAPER = "Open the paper"
     const val OPEN_THE_LETTER = "Open the letter"
     fun again(name: String, paper: String, day: String) = "$name again, from the $paper of $day"
+
+    const val TODAY_AND_NEXT = "Today & next"
+    const val FOLLOW_UP = "Follow-up"
+    const val WAITING_ON_PRACTICE = "Waiting on practice"
+    const val MARK_FINISHED = "Mark finished"
+    const val STOP_MEDICINE = "Stop medicine"
+    const val REMOVE_ENTRY = "Remove entry"
+    const val MARK_BOOKED = "Mark booked"
+    const val HIDE = "Hide"
+    const val SHOW_AGAIN = "Show again"
+    const val WHEN_TO_GET_HELP = "When to get help"
+    const val CONDITIONS_AND_FINDINGS = "Conditions & findings"
+    const val FINDINGS_FROM_REPORTS = "Findings from reports"
+    const val CONDITIONS_DISCLAIMER = "Shown as your papers state them. Caboose does not interpret findings or grade severity. Ask your doctor about any item."
+    const val CHANGE_CATEGORY = "Change category"
+    const val MOVE_TO_FINDINGS = "Move to Findings"
+    const val MOVE_TO_DIAGNOSES = "Move to Diagnoses"
+    const val SHORT_COURSES = "Short courses"
+    const val ONGOING = "Ongoing"
+    const val AS_NEEDED_SECTION = "As needed"
+    const val PAST_COURSES = "Past courses"
+    const val CARE_TEAM = "Care team"
+    const val DOCUMENTS = "Documents"
+    const val CARE_EPISODES = "Care episodes"
+    const val PAST_EPISODES = "Past episodes"
+    const val ARCHIVE_EPISODE_ASK = "Archive this episode?"
+    const val ARCHIVE_EPISODE = "Archive"
+    const val KEEP_ACTIVE = "Keep active"
+    const val EPISODE_ARCHIVED = "Episode archived"
+    const val MOVE_TO_ACTIVE = "Move back to active"
+    const val RESTART_MEDICINE = "Restart medicine"
+    const val NO_REPEAT_REMINDER = "No repeat reminder set"
+    const val SET_DURATION_OR_ONGOING = "Short course? Set duration or mark ongoing"
+    const val STILL_ON_REPORT = "Still on the report."
+    const val REMOVED_PAPER_STAYS = "Removed. Original paper stays in Papers."
+    const val MARKED_BOOKED = "Marked booked"
+    const val MOVED_TO_PAST = "Moved to Past courses"
+    const val EMPTY_HEALTH_INTRO = "Keep prescriptions, reports, and visit notes in one place. Papers stay on this phone; Caboose reminds you before repeat orders are due."
+    const val NO_CONDITIONS = "Diagnoses and imaging findings from your letters and reports appear here after you review them."
+    const val NO_ONGOING_MEDS = "No repeat medicines yet."
+    const val NONE_YET = "None yet"
+    const val CATEGORY_CHANGED_FINDING = "Moved to Findings from reports"
+    const val CATEGORY_CHANGED_DIAGNOSIS = "Moved to Diagnoses"
+    const val EDIT_COURSE = "Edit course"
+    const val COURSE_TYPE = "Course"
+    const val DURATION_DAYS = "Duration (days)"
+    const val DURATION_DAYS_HINT = "Like: 7"
+    const val END_DATE = "End date"
+    const val PICK_DATE = "Pick date"
+    const val CLEAR_DATE = "Clear date"
+    const val CATEGORY_DIAGNOSIS = "Diagnosis"
+    const val CATEGORY_FINDING = "Report finding"
+    const val TYPE_CARE_STEP = "Care step"
+    const val TYPE_DEVICE = "Device"
+    const val TYPE_SELF_CARE = "Self-care"
+    const val TYPE_APPOINTMENT = "Appointment"
+    const val DEST_MEDICINES = "Medicines"
+    const val DEST_CONDITIONS = "Conditions & findings"
+    const val DEST_EPISODE = "Care episode"
+    const val DEST_TODAY_NEXT = "Today & next"
+    const val FINISHED_LABEL = "Finished"
+    const val STOPPED_LABEL = "Stopped"
+    const val BOOKED_LABEL = "Booked"
+    const val SOURCE_EXCERPT = "Source excerpt"
+    const val EXPLAIN_URGENT_TITLE = "Report asks for prompt care"
+    const val EXPLAIN_CHECK_PAPER = "Check on the paper"
+    const val EXPLAIN_VIEW = "View"
+    const val EXPLAIN_STANDS_OUT = "Stands out"
+    const val EXPLAIN_NOT_SEEN = "Not seen in this report"
+    const val EXPLAIN_COPY_SUMMARY = "Copy summary"
+    const val EXPLAIN_COPY_ALL = "Copy all"
+    const val EXPLAIN_FULL_ANSWER = "Open full answer"
+    const val EXPLAIN_SAVE_PAPER = "Save to paper"
+    const val EXPLAIN_SAVED_PAPER = "Saved to Papers"
+    const val EXPLAIN_PAPER_CHIP = "Paper"
+    const val EXPLAIN_EXPLANATION_PREFIX = "Explanation of"
+    const val EXPLAIN_FIRST_LINE = "Explanation by your assistant, not by a doctor."
+    const val EXPLAIN_ADDING_SECTIONS = "Adding sections..."
+    const val EXPLAIN_EXPANDED = "Expanded"
+    const val EXPLAIN_COLLAPSED = "Collapsed"
+    const val EXPLAIN_EXPLANATION_BADGE = "Explanation"
+    fun paperCount(n: Int) = if (n == 1) "1 paper" else "$n papers"
+    fun mailCount(n: Int) = if (n == 1) "1 mail" else "$n mails"
+    fun diagnosisCount(n: Int) = if (n == 1) "1 diagnosis" else "$n diagnoses"
+    fun findingCount(n: Int) = if (n == 1) "1 finding" else "$n findings"
+    fun courseProgress(day: Int, total: Int) = "Day $day of $total"
+    fun endsOn(day: String) = "Ends $day"
+    fun untilOn(day: String) = "Until $day"
 
     const val MEDICINES = "Medicines"
     const val NO_MEDICINES = "Add a medicine from a letter, a photo or by hand"
@@ -45,9 +151,9 @@ object HealthWords {
     const val MED_NEEDS_HINT = "5 working days if you leave it empty"
     const val MED_PILL_COUNT = "Pill count"
     const val MED_LEFT = "Left today"
-    const val MED_LINK = "Add the reason"
-    const val MED_TAKE_OUT = "Take it out"
-    const val MED_TAKEN_OUT = "Taken out"
+    const val MED_LINK = "+ Link condition"
+    const val MED_TAKE_OUT = "Stop medicine"
+    const val MED_TAKEN_OUT = "Moved to Past courses"
     const val MED_SAVED = "Saved"
     const val MED_SOURCE = "From the letter of"
     const val MED_SOURCE_PAPER = "From the paper of"
@@ -74,7 +180,7 @@ object HealthWords {
     const val MED_TYPE = "Type it"
     const val MED_TYPE_NOTE = "Fill in the name and the dose yourself"
     const val MED_READING = "Reading the picture"
-    const val MED_READING_NOTE = "Your server reads it, and this phone reads the numbers once more. What is found also waits in Check these."
+    const val MED_READING_NOTE = "Your server reads it, and this phone reads the numbers once more. What is found also waits in Review from papers."
     const val MED_REVIEW = "Check what was read"
     const val MED_REVIEW_NOTE = "Read from your picture, which is kept in Papers. Check every field before you save."
     const val MED_PRESCRIBER = "Prescribed by"
@@ -93,7 +199,8 @@ object HealthWords {
     const val ORDER_NOW = "Order now"
     const val I_ORDERED = "I ordered"
     const val ORDERED_SNACK = "Marked as ordered"
-    const val COLLECTED = "I picked it up"
+    const val COLLECTED = "Picked up"
+    const val PICKED_UP = "Picked up"
     const val COLLECTED_SNACK = "Picked up"
     const val COPY = "Copy"
     const val COPIED = "Copied"
@@ -249,7 +356,20 @@ object HealthWords {
     /** Every fixed visible string, for the words check. The prompt guide is not a screen word. */
     fun visible(): List<String> = listOf(
         TITLE, START, START_DETAIL, START_SPOKEN, OPEN_START, START_TEXT, START_BACK, START_BUTTON,
-        CHECK_THESE, CHECK_LINE, KEEP, NOT_RIGHT, OPEN_ITS_PAPER, OPEN_THE_PAPER, OPEN_THE_LETTER,
+        CHECK_THESE, CHECK_LINE, KEEP, NOT_RIGHT, SKIP, SKIP_REST, SELECT_ALL, CLEAR_SELECTION, EDIT_ITEM, VIEW_EXCERPT, OPEN_PDF, EXPLAIN, NOTHING_TO_REVIEW, SKIPPED_SNACK,
+        TODAY_AND_NEXT, FOLLOW_UP, WAITING_ON_PRACTICE, MARK_FINISHED, STOP_MEDICINE, REMOVE_ENTRY, MARK_BOOKED, HIDE, SHOW_AGAIN, WHEN_TO_GET_HELP,
+        CONDITIONS_AND_FINDINGS, FINDINGS_FROM_REPORTS, CONDITIONS_DISCLAIMER, CHANGE_CATEGORY, MOVE_TO_FINDINGS, MOVE_TO_DIAGNOSES,
+        SHORT_COURSES, ONGOING, AS_NEEDED_SECTION, PAST_COURSES, CARE_TEAM, DOCUMENTS, CARE_EPISODES, PAST_EPISODES,
+        ARCHIVE_EPISODE_ASK, ARCHIVE_EPISODE, KEEP_ACTIVE, EPISODE_ARCHIVED, MOVE_TO_ACTIVE, RESTART_MEDICINE,
+        NO_REPEAT_REMINDER, SET_DURATION_OR_ONGOING, STILL_ON_REPORT, REMOVED_PAPER_STAYS, MARKED_BOOKED, MOVED_TO_PAST,
+        EMPTY_HEALTH_INTRO, NO_CONDITIONS, NO_ONGOING_MEDS, NONE_YET, CATEGORY_CHANGED_FINDING, CATEGORY_CHANGED_DIAGNOSIS,
+        EDIT_COURSE, COURSE_TYPE, DURATION_DAYS, DURATION_DAYS_HINT, END_DATE, PICK_DATE, CLEAR_DATE,
+        CATEGORY_DIAGNOSIS, CATEGORY_FINDING, TYPE_CARE_STEP, TYPE_DEVICE, TYPE_SELF_CARE, TYPE_APPOINTMENT,
+        DEST_MEDICINES, DEST_CONDITIONS, DEST_EPISODE, DEST_TODAY_NEXT, FINISHED_LABEL, STOPPED_LABEL, BOOKED_LABEL, SOURCE_EXCERPT,
+        EXPLAIN_URGENT_TITLE, EXPLAIN_CHECK_PAPER, EXPLAIN_VIEW, EXPLAIN_STANDS_OUT, EXPLAIN_NOT_SEEN, EXPLAIN_COPY_SUMMARY,
+        EXPLAIN_COPY_ALL, EXPLAIN_FULL_ANSWER, EXPLAIN_SAVE_PAPER, EXPLAIN_SAVED_PAPER, EXPLAIN_PAPER_CHIP,
+        EXPLAIN_EXPLANATION_PREFIX, EXPLAIN_FIRST_LINE, EXPLAIN_ADDING_SECTIONS, EXPLAIN_EXPANDED, EXPLAIN_COLLAPSED, EXPLAIN_EXPLANATION_BADGE,
+        OPEN_ITS_PAPER, OPEN_THE_PAPER, OPEN_THE_LETTER,
         MEDICINES, NO_MEDICINES, ADD_MEDICINE, ADD_PRACTICE, PRACTICE, PRACTICE_NAME, PRACTICE_PHONE, SAVE, CANCEL,
         MED_NAME, MED_STRENGTH, MED_STRENGTH_HINT, MED_DOSE, MED_DOSE_HINT, MED_AS_NEEDED, MED_PACK, MED_PACK_HINT, MED_BEGAN, MED_NEEDS, MED_NEEDS_HINT,
         MED_PILL_COUNT, MED_LEFT, MED_LINK, MED_TAKE_OUT, MED_TAKEN_OUT, MED_SAVED, MED_SOURCE, MED_SOURCE_PAPER, MED_OPEN_PAPER,
@@ -283,7 +403,7 @@ object HealthWords {
         WHAT_IS_RIGHT, ROLE_NONE, SET_ROLE,
         BOOK, ADD_REASON, REMOVE_REASON, OPEN_BOOKING, BOOK_116117, TITLE_116117, BOOK_116117_INFO, COPY_CODE, I_BOOKED, WHEN_APPOINTMENT, DAY, TIME, ADD_TIME, NO_TIME, SAVE_APPOINTMENT, APPOINTMENT_ADDED, WHICH_HEALTH, DOCTORS_TOOL, DOCTOR_TOOL_REFUSAL,
         NO_RESULTS_NEXT, SEARCH_STOPPED, YOUR_NAME, YOUR_NAME_HINT, ADD_NAME, EDIT_NAME, NAME_NOTE, NAME_WARNING,
-    ) + HealthHours.display("nach Absprache") + bookTitle("Dr Lena Beispiel") + appointmentWith("Dr Lena Beispiel") + doctorToolAnswer(3, "dermatologist", "Köln") + doctorPlanTitle("dermatologist", "Köln") + bringNotice("Example AI") + readingProgress(3, 50) + broughtIn(50, 2) + someoneHealth("Mum") + orderTitle("Ramipril", "Mum") + orderAction("Ramipril", "Mum") + collectAction("Ramipril", "Mum") + redeemAction("Ramipril", "Mum") + explainAsk("Mum") + howYouRedeem("With your card") + openApp("Praxis Plus") + howYouOrder("By phone") + lockedLibrary("Your health") + lockedTitle("Your health") + lockedChat("Your health") + startLine("Example AI") + explainCard("DE").map { it.first } + listOf("Call 112", "Call 999", "Call 116117", "Call 111") + chronicLetter("3 Nov 2026") + again("Ramipril", "letter", "3 Nov 2026") + explainTitle("Report") + closureLine(java.time.LocalDate.parse("2026-12-24"), java.time.LocalDate.parse("2027-01-02")) + pageReadLine("08:14") + pageFailLine("Tue 15 Dec") + noticeSeen("14 Dec") + offerStep("flu jab") + fromLetter("3 Nov 2026") + findKind("Dermatologie") + findKind("Radiologie") + doctorsFound(1) + doctorsFound(3) + foundTitle("gp", 4) + foundTitle("dentist", 1) + foundTitle("other", 2) + insteadOf("Hausarztpraxis Lind") + soonestIn(0) + soonestIn(1) + soonestIn(3) + kindLabel("gp") + kindLabel("dentist") + noDoctors("dermatologists", "public") + couldNotRead("example-reviews.de") + readOn("14 Dec 2026")
+    ) + listOf(addSelected(3), addedTo(2, DEST_MEDICINES), reviewBanner(6, 2), paperCount(1), paperCount(2), mailCount(1), diagnosisCount(1), findingCount(3), courseProgress(4, 7), endsOn("Sat 2 Jan"), untilOn("11 Jan")) + HealthHours.display("nach Absprache") + bookTitle("Dr Lena Beispiel") + appointmentWith("Dr Lena Beispiel") + doctorToolAnswer(3, "dermatologist", "Köln") + doctorPlanTitle("dermatologist", "Köln") + bringNotice("Example AI") + readingProgress(3, 50) + broughtIn(50, 2) + someoneHealth("Mum") + orderTitle("Ramipril", "Mum") + orderAction("Ramipril", "Mum") + collectAction("Ramipril", "Mum") + redeemAction("Ramipril", "Mum") + explainAsk("Mum") + howYouRedeem("With your card") + openApp("Praxis Plus") + howYouOrder("By phone") + lockedLibrary("Your health") + lockedTitle("Your health") + lockedChat("Your health") + startLine("Example AI") + explainCard("DE").map { it.first } + listOf("Call 112", "Call 999", "Call 116117", "Call 111") + chronicLetter("3 Nov 2026") + again("Ramipril", "letter", "3 Nov 2026") + explainTitle("Report") + closureLine(java.time.LocalDate.parse("2026-12-24"), java.time.LocalDate.parse("2027-01-02")) + pageReadLine("08:14") + pageFailLine("Tue 15 Dec") + noticeSeen("14 Dec") + offerStep("flu jab") + fromLetter("3 Nov 2026") + findKind("Dermatologie") + findKind("Radiologie") + doctorsFound(1) + doctorsFound(3) + foundTitle("gp", 4) + foundTitle("dentist", 1) + foundTitle("other", 2) + insteadOf("Hausarztpraxis Lind") + soonestIn(0) + soonestIn(1) + soonestIn(3) + kindLabel("gp") + kindLabel("dentist") + noDoctors("dermatologists", "public") + couldNotRead("example-reviews.de") + readOn("14 Dec 2026")
     /** Closure line after an order day moved: "the practice is closed 24 Dec to 2 Jan". */
     fun closureLine(from: java.time.LocalDate, to: java.time.LocalDate): String {
         val fmt = java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH)
