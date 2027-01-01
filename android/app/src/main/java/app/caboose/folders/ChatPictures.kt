@@ -41,9 +41,18 @@ object ChatPictures {
         val dao = AppDb.get(ctx).dao(); val card = dao.ofKind(FolderTool.KIND).lastOrNull { it.content == FolderTool.card(f) } ?: return emptyList()
         return files(ctx, null, newest(dao.messagesOnce(card.conversationId).filter { it.id < card.id }))
     }
-    /** Puts [l] into the kept folder [id] as one paper. One that is there already, or cannot be kept, holds nothing up. */
-    suspend fun bring(ctx: Context, id: Long, l: List<File>) {
-        if (l.isEmpty()) return
-        try { FolderFiles.add(ctx, id, FolderMail.SHARED, l.map(Uri::fromFile), rest = false) } catch (e: CancellationException) { throw e } catch (_: PaperFault) {}
+    /** Puts [l] into the kept folder [id] as one paper. Gives why it could not be kept, or null. */
+    suspend fun bring(ctx: Context, id: Long, l: List<File>): String? {
+        if (l.isEmpty()) return null
+        val there = l.filter(File::isFile)
+        if (there.isEmpty()) return if (l.size == 1) "This picture is not on this phone any more." else "These pictures are not on this phone any more."
+        return try {
+            FolderFiles.add(ctx, id, FolderMail.SHARED, there.map(Uri::fromFile), rest = false)
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: PaperFault) {
+            e.message?.takeIf { it.isNotBlank() } ?: "The picture could not go into the folder."
+        }
     }
 }

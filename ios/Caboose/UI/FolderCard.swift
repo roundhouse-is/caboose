@@ -305,10 +305,14 @@ struct FolderCard: View {
         }
         .onChange(of: folder?.turns, initial: true) { show() }
     }
+    private func presentPictures(_ f: Folder) -> [Entry] {
+        let fm = FileManager.default
+        return ChatPictures.offered(app.store, f).filter { $0.file.map { fm.fileExists(atPath: app.store.media.appending(path: $0).path) } == true }
+    }
     private func show() {
         let offered = folder?.state == .offer
         mails = offered ? folder?.mails ?? [] : []
-        pictures = offered ? folder.map { ChatPictures.offered(app.store, $0).count } ?? 0 : 0
+        pictures = offered ? folder.map { presentPictures($0).count } ?? 0 : 0
         said = offered || !noted.isEmpty ? (folder?.entries ?? []).filter { ($0.said || slip?.receipt != nil) && !$0.gone && (noted.isEmpty || noted.contains($0.id)) }.sorted { ($0.at, $0.id) < ($1.at, $1.id) } : []
     }
 
@@ -473,9 +477,9 @@ struct FolderCard: View {
         .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityAddTraits(.isToggle).accessibilityValue(on ? "On" : "Off")
     }
     private func keep(_ f: Folder) {
-        let sent = ChatPictures.offered(app.store, f)
+        let sent = presentPictures(f)
         app.folders.keep(f, kept, without: without)
-        if !sent.isEmpty { Task { await app.folders.bring(f, pictures: sent) } }
+        if !sent.isEmpty { Task { if let why = await app.folders.bring(f, pictures: sent) { app.folders.notes[f.id] = why } } }
         router.path.append(.folder(f.id))
     }
 }

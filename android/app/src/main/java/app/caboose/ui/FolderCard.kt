@@ -273,7 +273,7 @@ fun FolderCard(card: String, onUndo: () -> Unit = {}, onPerson: (Long) -> Unit =
             if (pictures.isNotEmpty()) Text(if (pictures.size == 1) "The picture you sent goes in too." else "The pictures you sent go in too.", style = T.small, color = C.text)
             PrimaryButton("Keep this folder", Modifier.fillMaxWidth(), enabled = ticked.isNotEmpty() || entries.any { it.id !in without }) {
                 val sent = pictures; val far = ctx.applicationContext
-                FolderDesk.word(ctx, id) { it.keep(id, ticked, without.toSet()); ChatPictures.bring(far, id, sent) }
+                FolderDesk.word(ctx, id) { it.keep(id, ticked, without.toSet()); ChatPictures.bring(far, id, sent)?.let { why -> FolderDesk.told.value = id to why } }
                 onPage(id)
             }
         }
