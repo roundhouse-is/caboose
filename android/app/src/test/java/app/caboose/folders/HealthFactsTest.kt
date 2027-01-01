@@ -69,7 +69,27 @@ class HealthFactsTest {
                 assertTrue("$need in $p", need in low)
             }
         }
-        assertTrue("FROM_HERE_SMALL length ${HealthWords.FROM_HERE_SMALL.length}", HealthWords.FROM_HERE_SMALL.length <= 800)
+        assertTrue("FROM_HERE_SMALL length ${HealthWords.FROM_HERE_SMALL.length}", HealthWords.FROM_HERE_SMALL.length <= 620)
+        val allergy = FolderMail(id = 11, folderId = 1, account = "", box = "", uid = 11, sender = "post@clinic.example", senderName = "Practice Dr. Weidmann", subject = "Allergy pass", at = at + 11_000, text = "Allergy pass\nMia Berg is allergic to penicillin and hazelnuts.\nKeep it with you.", place = FolderMail.IN, readAt = 1, paper = FolderMail.ATTACHED)
+        val meds = listOf(
+            FolderEntry(id = 1, folderId = 1, kind = "medicine", words = "20 mg", value = "Simvastatin", quote = "Added by you", source = FolderEntry.ADDED, sourceId = 0, at = at, plan = """{"per_day":"1"}"""),
+            FolderEntry(id = 2, folderId = 1, kind = "medicine", words = "500 mg", value = "Metformin", quote = "Added by you", source = FolderEntry.ADDED, sourceId = 0, at = at, plan = """{"per_day":"2"}"""),
+        )
+        val folder = Folder(id = 1, name = "Your health", state = Folder.KEPT, kind = Folder.HEALTH, createdAt = 1, checkedAt = at)
+        val w = FolderWhole(folder, listOf(allergy), meds, zone)
+        val room = app.caboose.agent.Budget.forCtx(8_192).toolResultChars
+        val foot = app.caboose.agent.StepText.forModel(HealthWords.FROM_HERE_SMALL + " Name where it comes from: the sender and the day of the mail, or that the user said it. Say so when an entry is not confirmed, not checked or undecided. If the answer is not in here, say that, or call this again with words to search for in its mails. The folder is on the screen and opens with a tap.")
+        val head = FolderAsk.about(w, "", app.caboose.ui.FolderWords.checked(at, now = at)) + "\n"
+        val left = room - head.length - foot.length
+        val page = FolderAsk.page(w, left - 1)
+        assertTrue("page length ${page.length} > ${left - 1}", page.length <= left - 1)
+        for (x in listOf("Metformin, 500 mg, 2 a day", "Simvastatin, 20 mg, 1 a day", "penicillin and hazelnuts")) assertTrue("$x in $page", x in page)
+        val waiting = FolderMail(id = 12, folderId = 1, account = "", box = "", uid = 12, sender = "post@clinic.example", senderName = "Practice", subject = "Follow-up", at = at + 12_000, text = "Please call.", place = FolderMail.WAITS)
+        val wWait = FolderWhole(folder, listOf(allergy, waiting), meds, zone)
+        val headWait = FolderAsk.about(wWait, "", app.caboose.ui.FolderWords.checked(at, now = at)) + "\n"
+        val linesWait = HealthFacts.lines(wWait, (room - headWait.length - foot.length - 1) * 2 / 3).joinToString("\n")
+        assertFalse(linesWait, HealthFacts.CUT in linesWait)
+        for (x in listOf("Metformin, 500 mg, 2 a day", "Simvastatin, 20 mg, 1 a day", "penicillin and hazelnuts")) assertTrue("$x in $linesWait", x in linesWait)
     }
 
     /** What the start says goes where: a chat sends what it needs, and to a server that is not always the one that reads papers. */

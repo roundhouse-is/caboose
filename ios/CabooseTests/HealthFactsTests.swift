@@ -88,7 +88,33 @@ import Testing
                 #expect(low.contains(need), "\(need) in \(p)")
             }
         }
-        #expect(HealthWords.fromHereSmall.count <= 800, "fromHereSmall length \(HealthWords.fromHereSmall.count)")
+        #expect(HealthWords.fromHereSmall.count <= 620, "fromHereSmall length \(HealthWords.fromHereSmall.count)")
+        let store = try Store.temporary()
+        let f = Folder(name: "Your health", at: at); f.state = .kept; f.kindName = Folder.healthKind; f.said = Folder.none
+        store.context.insert(f); store.number(f)
+        var allergy = FolderMail(); allergy.id = 11; allergy.box = 1; allergy.uid = 11; allergy.sender = "post@clinic.example"; allergy.name = "Practice Dr. Weidmann"; allergy.subject = "Allergy pass"; allergy.read = true
+        allergy.at = at.addingTimeInterval(11); allergy.text = "Allergy pass\nMia Berg is allergic to penicillin and hazelnuts.\nKeep it with you."; allergy.place = .inside; allergy.paper = .mail
+        var m1 = FolderEntry(id: 1, kind: .medicine, words: "20 mg", value: "Simvastatin", quote: "Added by you", mail: 0, at: at)
+        var i1 = MedicineInfo(); i1.perDay = 1; m1.plan = HealthOrders.encode(i1)
+        var m2 = FolderEntry(id: 2, kind: .medicine, words: "500 mg", value: "Metformin", quote: "Added by you", mail: 0, at: at)
+        var i2 = MedicineInfo(); i2.perDay = 2; m2.plan = HealthOrders.encode(i2)
+        f.mails = [allergy]; f.entries = [m1, m2]
+        let w = FolderWhole(f)
+        let room = Budget.of(window: 8_192).resultChars
+        let foot = StepText.forModel(HealthWords.fromHereSmall + " Name where it comes from: the sender and the day of the mail, or that the user said it. Say so when an entry is not confirmed, not checked or undecided. If the answer is not in here, say that, or call this again with words to search for in its mails. The folder is on the screen and opens with a tap.")
+        let head = FolderAsk.about(w, news: "", checked: FolderWords.checked(at, now: at, zone: .current)) + "\n"
+        let left = room - head.count - foot.count
+        let page = FolderAsk.page(w, room: left - 1)
+        #expect(page.count <= left - 1, "page length \(page.count) > \(left - 1)")
+        for x in ["Metformin, 500 mg, 2 a day", "Simvastatin, 20 mg, 1 a day", "penicillin and hazelnuts"] { #expect(page.contains(x), "\(x) in \(page)") }
+        var waiting = FolderMail(); waiting.id = 12; waiting.box = 1; waiting.uid = 12; waiting.sender = "post@clinic.example"; waiting.name = "Practice"; waiting.subject = "Follow-up"
+        waiting.at = at.addingTimeInterval(12); waiting.text = "Please call."; waiting.place = .waits
+        f.mails = [allergy, waiting]
+        let wWait = FolderWhole(f)
+        let headWait = FolderAsk.about(wWait, news: "", checked: FolderWords.checked(at, now: at, zone: .current)) + "\n"
+        let linesWait = HealthFacts.lines(wWait, room: (room - headWait.count - foot.count - 1) * 2 / 3).joined(separator: "\n")
+        #expect(!linesWait.contains(HealthFacts.cut), "\(linesWait)")
+        for x in ["Metformin, 500 mg, 2 a day", "Simvastatin, 20 mg, 1 a day", "penicillin and hazelnuts"] { #expect(linesWait.contains(x), "\(x) in \(linesWait)") }
     }
 
     /// What the start says goes where: a chat sends what it needs, and to a server that is not always the one that reads papers.
