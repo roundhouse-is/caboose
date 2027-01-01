@@ -518,7 +518,8 @@ class FolderWork(
                 val promoted = if (!had.isPaper && had.place == FolderMail.WAITS && had.why.isNotEmpty()) {
                     val sender = FolderFit.sender(had.sender)
                     if (sender.isEmpty() || all.any { it.id != had.id && !it.isPaper && it.place == FolderMail.WAITS && it.why == had.why && FolderFit.sender(it.sender) == sender }) null
-                    else all.firstOrNull { it.id != had.id && !it.isPaper && !it.byPerson && it.place == FolderMail.OUT && it.why == "${FolderFit.GROUPED}${had.why}" && FolderFit.sender(it.sender) == sender }
+                    else all.filter { it.id != had.id && !it.isPaper && !it.byPerson && it.place == FolderMail.OUT && it.why == "${FolderFit.GROUPED}${had.why}" && FolderFit.sender(it.sender) == sender }
+                        .minWithOrNull(compareBy({ it.at }, { it.id }))
                         ?.copy(place = FolderMail.WAITS, why = had.why)
                 } else null
                 dao.updateMails(listOfNotNull(moved, promoted))
@@ -3012,7 +3013,8 @@ class FolderWork(
         }
         val promoted = leaving.mapNotNull { (sender, why) ->
             if (rawOutMails.any { it.place == FolderMail.WAITS && it.why == why && FolderFit.sender(it.sender) == sender }) null
-            else rawOutMails.firstOrNull { !it.byPerson && it.place == FolderMail.OUT && it.why == "${FolderFit.GROUPED}$why" && FolderFit.sender(it.sender) == sender }?.id?.let { it to why }
+            else rawOutMails.filter { !it.byPerson && it.place == FolderMail.OUT && it.why == "${FolderFit.GROUPED}$why" && FolderFit.sender(it.sender) == sender }
+                .minWithOrNull(compareBy({ it.at }, { it.id }))?.id?.let { it to why }
         }.toMap()
         val outMails = if (promoted.isEmpty()) rawOutMails else rawOutMails.map { m -> promoted[m.id]?.let { m.copy(place = FolderMail.WAITS, why = it) } ?: m }
         val outHand = FolderPapers.handOff(outMails)
