@@ -630,12 +630,17 @@ object FolderFiles {
     suspend fun tidy(ctx: Context, left: Boolean = false) = withContext(Dispatchers.IO) { one.withLock {
         PrivatePapers.settle(ctx, chats = false)
         val dao = FolderDesk.dao(ctx); val mails = dao.allMails().associateBy { it.id }; val papers = mails.values.filter { it.isPaper }
+        val allFilesById = dao.allFiles().associateBy { it.id }
+        val candidateFiles = ArrayList<File>(); val candidateTexts = ArrayList<String>()
         if (left) {
             val out = papers.filter { it.place != FolderMail.IN && (it.file != 0L || it.added) }
             if (out.isNotEmpty()) {
                 val ids = out.map { it.id }.toSet(); dao.dropEntries(dao.allEntries().filter { it.source == FolderEntry.MAIL && it.sourceId in ids }.map { it.id })
                 val held = papers.filter { it.place == FolderMail.IN && it.id !in ids }.map { it.file }.toSet()
-                dao.dropFiles(out.map { it.file }.filter { it !in held }); dao.dropMails(out.filter { it.added }.map { it.id })
+                val dropFileIds = out.map { it.file }.filter { it !in held }
+                dropFileIds.mapNotNull(allFilesById::get).forEach { candidateFiles += file(ctx, it) }
+                out.forEach { candidateTexts += it.text }
+                dao.dropFiles(dropFileIds); dao.dropMails(out.filter { it.added }.map { it.id })
                 // One of a mail stays known, so that it is not fetched again.
                 out.filter { !it.added }.forEach { dao.setPaper(it.id, 0); dao.setWords(it.id, "", System.currentTimeMillis(), "") }
             }
@@ -643,11 +648,14 @@ object FolderFiles {
         val now = dao.allMails().filter { it.isPaper && it.place == FolderMail.IN }.map { it.file }.toSet()
         val (stay, go) = dao.allFiles().partition { f -> (f.id in now || mails[f.mailId]?.let { it.place == FolderMail.IN || it.added } == true) && file(ctx, f).isFile }
         if (go.isNotEmpty()) {
+            go.forEach { candidateFiles += file(ctx, it) }
             dao.dropFiles(go.map { it.id }); val ids = go.map { it.id }.toSet(); papers.filter { it.file in ids }.forEach { dao.setPaper(it.id, 0) }
             go.mapNotNull { mails[it.mailId] }.filter { !it.isPaper }.distinctBy { it.id }.forEach { dao.setFiles(it.id, 0) }
         }
+        val candidates = if (candidateFiles.isEmpty() && candidateTexts.isEmpty()) emptySet() else PrivatePapers.hashesOf(ctx, candidateFiles, candidateTexts)
         val names = stay.map { file(ctx, it).name }.toSet()
         dir(ctx).listFiles()?.filter { it.isFile && managedName(it.name) && it.name !in names }?.forEach { it.delete() }
+        PrivatePapers.prune(ctx, candidates)
         val stayIds = stay.map { it.id }.toSet()
         PaperMarkFiles.tidy(ctx, stayIds)
         TravelCodeStore.tidy(ctx, stayIds)

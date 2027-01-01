@@ -561,6 +561,8 @@ extension FolderWork {
     func leftPapers(_ f: Folder) {
         let out = f.mails.filter { $0.isPaper && $0.place != .inside && ($0.file != nil || $0.added) }
         guard !out.isEmpty else { return }
+        let dir = FolderFiles.folder(store)
+        let candidates = store.privates.hashes(files: out.compactMap { $0.file.map { dir.appending(path: $0.name) } }, texts: out.map(\.text))
         let ids = Set(out.map(\.id)), at = now()
         f.entries.removeAll { !$0.said && !$0.posted && ids.contains($0.mail) }
         f.mails = f.mails.compactMap { o in
@@ -572,6 +574,7 @@ extension FolderWork {
         }
         save()
         FolderFiles.tidy(store)
+        store.privates.prune(candidates)
     }
 }
 

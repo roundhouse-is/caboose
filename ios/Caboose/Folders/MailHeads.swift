@@ -59,6 +59,7 @@ extension Store {
     /// Deletes a folder with what a look through its mailboxes kept of it.
     func erase(_ f: Folder) {
         let id = f.id
+        forgetPaperIndex([id])
         billSpans(id).forEach(context.delete); billHeads(id).forEach(context.delete); billSenders(id).forEach(context.delete); cursors(id).forEach(context.delete)
         context.delete(f)
     }

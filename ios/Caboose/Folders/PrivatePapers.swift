@@ -197,6 +197,24 @@ nonisolated enum PaperLock {
         func takes(_ r: PrivateRow) -> Bool { firsts.contains(r.hash) || told[r.hash] != nil }
         return (before.map { r in var r = r; if takes(r) { r.word = `private`; r.at = now }; return r }, before.filter(takes))
     }
+
+    /// Hashes in groups that have no user word (`word == nil` across the whole group), intersect `candidates` when given, are older than `before`
+    /// when given, and have no member in `live`. Groups with any explicit word (`true` or `false`) stay per docs/design/private-papers.md.
+    static func unneeded(_ rows: [PrivateRow], live: Set<String>, candidates: Set<String>? = nil, before: Int? = nil) -> Set<String> {
+        guard !rows.isEmpty else { return [] }
+        var up: [String: String] = [:]
+        func top(_ hash: String) -> String { var h = hash; while let n = up[h] { h = n }; return h }
+        for r in rows { let a = top(r.hash), b = top(r.first); if a != b { up[a] = b } }
+        var out = Set<String>()
+        for g in Dictionary(grouping: rows, by: { top($0.hash) }).values {
+            guard g.allSatisfy({ $0.word == nil }),
+                  candidates.map({ c in g.contains { c.contains($0.hash) } }) ?? true,
+                  before.map({ b in g.allSatisfy { $0.at < b } }) ?? true,
+                  !g.contains(where: { live.contains($0.hash) }) else { continue }
+            for r in g { out.insert(r.hash) }
+        }
+        return out
+    }
 }
 
 /// The words of the person about files, as the rest of the app asks for them and changes them. What reads them on the screen asks again after
@@ -383,11 +401,22 @@ nonisolated enum PaperLock {
         put(a.id, PaperParts(a, in: store.media))
         if ready, book?.sizes.isEmpty == false { tie(parts([])) }
     }
+    /// Deletes cached `PaperIndex` rows for deleted folders or attached files without saving, so callers keep their transaction boundary.
+    static func dropIndex(_ owners: [UUID], in context: ModelContext) {
+        guard !owners.isEmpty else { return }
+        for r in (try? context.fetch(FetchDescriptor<PaperIndex>(predicate: #Predicate { owners.contains($0.owner) }))) ?? [] { context.delete(r) }
+    }
+    func forgetIndex(_ owners: [UUID]) {
+        guard !owners.isEmpty else { return }
+        for id in owners { index[id] = nil; fresh.remove(id) }
+        Self.dropIndex(owners, in: store.context)
+    }
     /// Reads the folders that changed since they were read.
     private func refresh() {
         guard ready else { return }
         let all = store.everyFolder, there = Set(all.map(\.id))
-        for (id, i) in index where i.turn != PaperParts.chat && !there.contains(id) { index[id] = nil }
+        let stale = index.compactMap { id, i in i.turn != PaperParts.chat && !there.contains(id) ? id : nil }
+        if !stale.isEmpty { forgetIndex(stale) }
         for f in all where index[f.id]?.turn != f.turns { put(f.id, PaperParts(f.mails, turn: f.turns, in: FolderFiles.folder(store))) }
     }
     /// Looks when that was not done or did not work out. Nobody needs it while nothing has a word.
@@ -517,5 +546,100 @@ nonisolated enum PaperLock {
         for r in l { store.context.insert(PrivatePaper(r)) }
         kept = Book(l); turn += 1
         begin()
+    }
+
+    /// Hashes of `files`, `texts` and `data` that match any unmarked group (`word == nil` across the whole group). Used before deleting owning data.
+    func hashes(files: [URL], texts: [String] = [], data: [Data] = []) -> Set<String> {
+        guard let b = book, !b.rows.isEmpty else { return [] }
+        let maybe = PaperLock.unneeded(Array(b.rows.values), live: [])
+        guard !maybe.isEmpty else { return [] }
+        let sizes = Set(maybe.compactMap { b.rows[$0]?.size })
+        var out = Set<String>()
+        for u in files {
+            guard let size = (try? FileManager.default.attributesOfItem(atPath: u.path))?[.size] as? Int, sizes.contains(size), let h = hash(u)?.hash else { continue }
+            out.insert(h)
+        }
+        for s in texts where !s.isBlank {
+            let d = Data(s.utf8)
+            if sizes.contains(d.count) { out.insert(HealthBring.sha256(d)) }
+        }
+        for d in data where !d.isEmpty && sizes.contains(d.count) { out.insert(HealthBring.sha256(d)) }
+        return out
+    }
+    func hashes(of folder: Folder) -> Set<String> {
+        let dir = FolderFiles.folder(store)
+        let papers = folder.mails.filter(\.isPaper)
+        return hashes(files: papers.compactMap { $0.file.map { dir.appending(path: $0.name) } }, texts: papers.map(\.text))
+    }
+    func hashes(of attached: [Attached]) -> Set<String> {
+        let live = attached.filter { !$0.gone }
+        let files = live.flatMap { a in (a.original.isEmpty ? [] : [store.media.appending(path: a.original)]) + a.shots.map { store.media.appending(path: $0) } }
+        let texts = live.map { BackupWords.body($0.sent) }.filter { !BackupWords.blank($0) }
+        return hashes(files: files, texts: texts, data: live.map(\.words))
+    }
+    func hashes(of entries: [Entry]) -> Set<String> {
+        let files = entries.flatMap { e in ([e.file].compactMap(\.self) + (e.bill?.files ?? []) + (e.form?.files ?? []) + (e.letter?.media ?? [])).map { store.media.appending(path: $0) } }
+        return hashes(files: files).union(hashes(of: entries.flatMap(\.files)))
+    }
+    func hashes(of waiting: [Waiting]) -> Set<String> {
+        let files = waiting.flatMap { w in w.photos.map { store.media.appending(path: $0) } }
+        return hashes(files: files).union(hashes(of: waiting.flatMap(\.files)))
+    }
+    /// Hashes of live files and texts whose byte length is in `sizes`, across folders (all states for Undo), chats, waiting messages and documents.
+    private func liveHashes(for sizes: Set<Int>) -> Set<String> {
+        guard !sizes.isEmpty else { return [] }
+        let ctx = store.context
+        var out = Set<String>()
+        func addFile(_ u: URL) {
+            guard let size = (try? FileManager.default.attributesOfItem(atPath: u.path))?[.size] as? Int, sizes.contains(size), let h = hash(u)?.hash else { return }
+            out.insert(h)
+        }
+        func addText(_ s: String) {
+            guard !s.isBlank else { return }
+            let d = Data(s.utf8)
+            if sizes.contains(d.count) { out.insert(HealthBring.sha256(d)) }
+        }
+        func addData(_ d: Data) { if !d.isEmpty && sizes.contains(d.count) { out.insert(HealthBring.sha256(d)) } }
+        let foldersDir = FolderFiles.folder(store)
+        for f in store.everyFolder where !f.isDeleted {
+            for m in f.mails where m.isPaper {
+                if let file = m.file { addFile(foldersDir.appending(path: file.name)) }
+                addText(m.text)
+            }
+        }
+        for e in ((try? ctx.fetch(FetchDescriptor<Entry>())) ?? []) where !e.isDeleted {
+            for n in [e.file].compactMap(\.self) + (e.bill?.files ?? []) + (e.form?.files ?? []) + (e.letter?.media ?? []) { addFile(store.media.appending(path: n)) }
+        }
+        for w in ((try? ctx.fetch(FetchDescriptor<Waiting>())) ?? []) where !w.isDeleted {
+            for n in w.photos { addFile(store.media.appending(path: n)) }
+        }
+        for a in ((try? ctx.fetch(FetchDescriptor<Attached>())) ?? []) where !a.isDeleted && !a.gone && a.entry?.isDeleted != true && a.waiting?.isDeleted != true {
+            if !a.original.isEmpty { addFile(store.media.appending(path: a.original)) }
+            for n in a.shots { addFile(store.media.appending(path: n)) }
+            addData(a.words)
+            let body = BackupWords.body(a.sent)
+            if !BackupWords.blank(body) { addText(body) }
+        }
+        for v in ((try? ctx.fetch(FetchDescriptor<DocVersion>())) ?? []) where !v.isDeleted && v.document?.isDeleted != true {
+            for n in DocPictures.used(v.text) { addFile(store.media.appending(path: n)) }
+        }
+        return out
+    }
+    /// Deletes rows from groups with no user word (`word == nil` across the group) and no live owner.
+    /// Pass `candidates` when deleting specific data so fresh rows are dropped right away; pass `before` on background sweeps to spare in-flight drafts.
+    func prune(_ candidates: Set<String>? = nil, before: Int? = nil, save: Bool = true) {
+        if let candidates, candidates.isEmpty { return }
+        guard let b = book, !b.rows.isEmpty else { return }
+        let all = Array(b.rows.values)
+        let maybe = PaperLock.unneeded(all, live: [], candidates: candidates, before: before)
+        guard !maybe.isEmpty else { return }
+        let sizes = Set(maybe.compactMap { b.rows[$0]?.size })
+        let live = liveHashes(for: sizes)
+        let drop = PaperLock.unneeded(all, live: live, candidates: candidates, before: before)
+        guard !drop.isEmpty, let there = try? store.context.fetch(FetchDescriptor<PrivatePaper>()) else { return }
+        var rows = b.rows
+        for r in there where drop.contains(r.sha) { store.context.delete(r); rows[r.sha] = nil }
+        if save { try? store.context.save() }
+        kept = Book(Array(rows.values)); turn += 1
     }
 }

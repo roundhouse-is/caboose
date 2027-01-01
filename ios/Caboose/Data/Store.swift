@@ -264,8 +264,15 @@ final class Store {
     var home: URL { temporary ? media : media.deletingLastPathComponent() }
     let temporary: Bool
     var context: ModelContext { container.mainContext }
+    private var _privates: PrivatePapers?
     /// What the person made private. A temporary store has none of it.
-    private(set) lazy var privates = PrivatePapers(self)
+    var privates: PrivatePapers {
+        if let _privates { return _privates }
+        let p = PrivatePapers(self); _privates = p; return p
+    }
+    func forgetPaperIndex(_ owners: [UUID]) {
+        if let _privates { _privates.forgetIndex(owners) } else { PrivatePapers.dropIndex(owners, in: context) }
+    }
     /// Unsent drafts for chats on this phone. A temporary store never writes any.
     lazy var drafts = DraftStore(dir: temporary ? nil : home.appending(path: "drafts"))
     /// Set while rows of `Meaning` are saved, which is no change by the user.
@@ -320,6 +327,9 @@ final class Store {
     func data(_ file: String) -> Data? { try? Data(contentsOf: media.appending(path: file)) }
 
     func delete(_ entries: [Entry]) {
+        let attachedIds = entries.flatMap { $0.files.map(\.id) }
+        let candidates = privates.hashes(of: entries)
+        forgetPaperIndex(attachedIds)
         for e in entries {
             if e.bill?.reminder != nil { BillBell.drop(e.id) }
             let note = e.letter
@@ -327,17 +337,24 @@ final class Store {
             if let n = e.audio, let url = AudioDesk.url(n, self) { try? FileManager.default.removeItem(at: url) }
             forgetTalk(of: e); removeMedia([e.file].compactMap(\.self) + e.files.flatMap { $0.shots + [$0.original].filter { !$0.isEmpty } } + (e.bill?.files ?? []) + (e.form?.files ?? []) + (note?.media ?? [])); context.delete(e)
         }
+        privates.prune(candidates, save: false)
     }
     /// The message stays, so the chat can still be read.
     func deletePicture(_ e: Entry) {
         guard let f = e.file else { return }
+        let candidates = privates.hashes(files: [media.appending(path: f)])
         e.file = nil; e.gone = true
         try? context.save()
         removeMedia([f])
+        privates.prune(candidates)
     }
     func delete(_ w: Waiting) {
+        let attachedIds = w.files.map(\.id)
+        let candidates = privates.hashes(of: [w])
+        forgetPaperIndex(attachedIds)
         removeMedia(w.photos + w.files.flatMap(\.shots))
         context.delete(w)
+        privates.prune(candidates, save: false)
     }
     /// Puts answers that the app did not live to finish into their chats, with the card that says so.
     func keepHalves() {
@@ -373,12 +390,14 @@ final class Store {
         return try? context.fetch(first).first
     }
     func delete(_ chat: Chat) {
+        let candidates = privates.hashes(of: chat.entries).union(privates.hashes(of: chat.waiting))
         drafts.remove(chat.id.uuidString.lowercased())
         delete(chat.entries); ComputerTools.forget(chat.id.uuidString.lowercased())
         chat.waiting.forEach(delete)
         removeLoaded(chat.id, still: [])
         context.delete(chat)
         try? context.save()
+        privates.prune(candidates)
     }
 
     func sweepDrafts() {

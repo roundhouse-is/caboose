@@ -53,6 +53,7 @@ interface PrivatePaperDao {
     @Query("SELECT * FROM private_papers ORDER BY at, hash") suspend fun once(): List<PrivatePaper>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun put(rows: List<PrivatePaper>)
     @Query("DELETE FROM private_papers") suspend fun clear()
+    @Query("DELETE FROM private_papers WHERE hash IN (:hashes)") suspend fun drop(hashes: List<String>)
     @Transaction suspend fun replace(rows: List<PrivatePaper>) { clear(); put(rows) }
 }
 
@@ -148,6 +149,23 @@ object PaperLock {
         val shared = shared(rows, all).filterValues { l -> (private || l.size > 1) && l.any { by.getValue(it).first in firsts } && l.none { by.getValue(it).first.let { f -> f !in firsts && by[f]?.word == true } } }.keys
         return before.map { if (it.hash in firsts || it.hash in shared) it.copy(word = private, at = now) else it } to before.filter { it.hash in firsts || it.hash in shared }
     }
+
+    /**
+     * Hashes in groups that have no user word (`word == null` across the whole group), intersect [candidates] when given, are older than [before]
+     * when given, and have no member in [live]. Groups with any explicit word (`true` or `false`) stay per docs/design/private-papers.md.
+     */
+    fun unneeded(rows: List<PrivatePaper>, live: Set<String>, candidates: Set<String>? = null, before: Long? = null): Set<String> {
+        if (rows.isEmpty()) return emptySet()
+        val up = HashMap<String, String>()
+        fun top(hash: String): String { var h = hash; while (true) h = up[h] ?: return h }
+        rows.forEach { val a = top(it.hash); val b = top(it.first); if (a != b) up[a] = b }
+        return rows.groupBy { top(it.hash) }.values.filter { g ->
+            g.all { it.word == null } &&
+                (candidates == null || g.any { it.hash in candidates }) &&
+                (before == null || g.all { it.at < before }) &&
+                g.none { it.hash in live }
+        }.flatMap { g -> g.map { it.hash } }.toSet()
+    }
 }
 
 /** The words of the person about files, as the rest of the app asks for them and changes them. */
@@ -167,10 +185,9 @@ object PrivatePapers {
     private val hashes = ConcurrentHashMap<String, Pair<String, String>>()
 
     /** The table is small and is read once. Until then the first question waits, so that nothing shows before its answer. */
-    private fun book(ctx: Context): Book {
-        val db = AppDb.get(ctx)
-        return book?.takeIf { it.db === db } ?: synchronized(this) { book?.takeIf { it.db === db } ?: runBlocking(Dispatchers.IO) { Book(db, db.privatePapers().once()) }.also { book = it } }
-    }
+    private fun book(ctx: Context): Book = book(AppDb.get(ctx))
+    private fun book(db: AppDb): Book =
+        book?.takeIf { it.db === db } ?: synchronized(this) { book?.takeIf { it.db === db } ?: runBlocking(Dispatchers.IO) { Book(db, db.privatePapers().once()) }.also { book = it } }
     private suspend fun write(ctx: Context, change: (Book) -> List<PrivatePaper>) = withContext(NonCancellable + Dispatchers.IO) { writing.withLock {
         val b = book(ctx); val rows = change(b).ifEmpty { return@withLock }
         b.db.privatePapers().put(rows); book = Book(b.db, (b.rows + rows.associateBy { it.hash }).values.toList()); turn++
@@ -315,6 +332,67 @@ object PrivatePapers {
     private suspend fun filed(ctx: Context, sizes: Set<Long>): Set<String> {
         val dao = AppDb.get(ctx).folders(); val files = dao.allFiles().map { FolderFiles.file(ctx, it) }.filter { it.length() in sizes }
         return (files.mapNotNull { f -> runCatching { hash(f) }.getOrNull() } + dao.allMails().filter { it.isPaper && it.text.isNotBlank() }.map { key(it.text) }.filter { it.size in sizes }.map { it.hash }).toSet()
+    }
+
+    /** Hashes of [files] and [texts] that match any unmarked group (`word == null` across the whole group). Used before deleting owning data. */
+    suspend fun hashesOf(ctx: Context, files: Iterable<File>, texts: Iterable<String> = emptyList(), db: AppDb = AppDb.get(ctx)): Set<String> = withContext(Dispatchers.IO) {
+        val rows = if (db === AppDb.get(ctx)) book(db).rows else db.privatePapers().once().associateBy { it.hash }
+        if (rows.isEmpty()) return@withContext emptySet()
+        val maybe = PaperLock.unneeded(rows.values.toList(), emptySet())
+        if (maybe.isEmpty()) return@withContext emptySet()
+        val sizes = maybe.mapNotNull { rows[it]?.size }.toSet()
+        val out = HashSet<String>()
+        files.forEach { f -> if (f.isFile && f.length() in sizes) runCatching { hash(f) }.getOrNull()?.let { out += it } }
+        texts.forEach { t -> if (t.isNotBlank()) { val bytes = t.toByteArray(); if (bytes.size.toLong() in sizes) out += HealthBring.sha256(bytes) } }
+        out
+    }
+    /** Hashes of live files and texts whose byte length is in [sizes], across folders (all states for Undo), chats, queue, Library and documents. */
+    private suspend fun liveHashes(ctx: Context, db: AppDb, sizes: Set<Long>): Set<String> {
+        if (sizes.isEmpty()) return emptySet()
+        val out = HashSet<String>()
+        fun addFile(f: File) { if (f.isFile && f.length() in sizes) runCatching { hash(f) }.getOrNull()?.let { out += it } }
+        fun addText(t: String) { if (t.isNotBlank()) { val bytes = t.toByteArray(); if (bytes.size.toLong() in sizes) out += HealthBring.sha256(bytes) } }
+        val folders = db.folders()
+        folders.allFiles().forEach { addFile(FolderFiles.file(ctx, it)) }
+        folders.allMails().forEach { m -> if (m.isPaper) addText(m.text) }
+        val mediaDir = File(ctx.filesDir, "media")
+        val audioDir = File(ctx.cacheDir, "audio")
+        fun addPath(p: String) {
+            if (p.startsWith("/")) addFile(File(p))
+            val name = p.substringAfterLast('/')
+            if (name.isNotEmpty()) { addFile(File(mediaDir, name)); addFile(File(audioDir, name)) }
+        }
+        db.dao().mediaMessages().forEach { m ->
+            app.caboose.data.ChatFiles.of(m).forEach(::addPath)
+            DocMessage.bodies(m.content).values.forEach { if (!DocMessage.blank(it)) addText(it) }
+        }
+        db.queue().allOnce().forEach { q ->
+            (q.photoPaths + app.caboose.data.ChatFiles.texts(q.content)).forEach(::addPath)
+            DocMessage.bodies(q.content).values.forEach { if (!DocMessage.blank(it)) addText(it) }
+        }
+        db.dao().filesOnce().forEach { addPath(it.path) }
+        db.documents().withPictures().forEach { text -> DocPictures.used(text).forEach { addFile(File(mediaDir, it)) } }
+        return out
+    }
+    /**
+     * Deletes rows from groups with no user word (`word == null` across the group) and no live owner.
+     * Pass [candidates] when deleting specific data so fresh rows are dropped right away; pass [before] on background sweeps to spare in-flight drafts.
+     */
+    suspend fun prune(ctx: Context, candidates: Set<String>? = null, before: Long? = null, db: AppDb = AppDb.get(ctx)) {
+        if (candidates != null && candidates.isEmpty()) return
+        withContext(NonCancellable + Dispatchers.IO) { writing.withLock {
+            val shared = db === AppDb.get(ctx)
+            val rows = if (shared) book(db).rows else db.privatePapers().once().associateBy { it.hash }
+            if (rows.isEmpty()) return@withLock
+            val maybe = PaperLock.unneeded(rows.values.toList(), emptySet(), candidates, before)
+            if (maybe.isEmpty()) return@withLock
+            val sizes = maybe.mapNotNull { rows[it]?.size }.toSet()
+            val live = liveHashes(ctx, db, sizes)
+            val drop = PaperLock.unneeded(rows.values.toList(), live, candidates, before).toList()
+            if (drop.isEmpty()) return@withLock
+            drop.chunked(500).forEach { db.privatePapers().drop(it) }
+            if (shared) { book = Book(db, (rows - drop.toSet()).values.toList()); turn++ }
+        } }
     }
 
     /**

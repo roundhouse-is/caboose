@@ -879,10 +879,12 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
     /// Its page was left, so a folder that was deleted on it is gone for good.
     func left(_ id: UUID) {
         guard let f = app.store.folder(id), f.state == .removed else { if let f = app.store.folder(id) { work.leftPapers(f) }; return }
+        let candidates = app.store.privates.hashes(of: f)
         app.store.erase(f)
         app.store.freeExchanges()
         save()
         FolderFiles.tidy(app.store)
+        app.store.privates.prune(candidates)
     }
 
     // MARK: By itself

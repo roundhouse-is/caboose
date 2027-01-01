@@ -440,13 +440,19 @@ extension Store {
     }
     /// Takes away what was deleted before the app ended, and cards of the day before that nobody said yes to.
     func sweepFolders(_ now: Date = .now) {
+        var candidates = Set<String>()
         for f in everyFolder {
-            if f.state == .removed || f.state == .offer && now.timeIntervalSince(f.created) > 86_400 { erase(f) } else if f.code == 0 { number(f) }
+            if f.state == .removed || f.state == .offer && now.timeIntervalSince(f.created) > 86_400 {
+                candidates.formUnion(privates.hashes(of: f))
+                erase(f)
+            } else if f.code == 0 { number(f) }
         }
         freeExchanges()
         try? context.save()
         privates.settle()
         FolderFiles.tidy(self)
+        privates.prune(candidates)
+        privates.prune(before: now.milliseconds - 86_400_000)
         FolderFiles.raise(self)
     }
     /// The questions asked on the page of a folder that is gone come to Chats, as deleting a folder keeps the chats about it.

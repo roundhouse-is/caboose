@@ -18,7 +18,7 @@ import java.io.File
  * when no chat, no waiting message and no entry in Library names it.
  */
 object ChatFiles {
-    private const val DAY_MS = 86_400_000L
+    internal const val DAY_MS = 86_400_000L
     /** In `Message.mediaPath` once a person deleted the picture or the clip. */
     const val DELETED = "deleted"
 
@@ -48,6 +48,14 @@ object ChatFiles {
 
     private fun dirs(ctx: Context) = listOf(File(ctx.filesDir, "media"), File(ctx.cacheDir, "audio"))
 
+    private fun resolveFiles(ctx: Context, paths: List<String>): List<File> {
+        val ds = dirs(ctx)
+        return paths.flatMap { p ->
+            val name = p.substringAfterLast('/')
+            listOfNotNull(File(p).takeIf { p.startsWith("/") }) + if (name.isEmpty()) emptyList() else ds.map { File(it, name) }
+        }.distinct()
+    }
+
     private suspend fun folderNames(db: AppDb): Set<String> = db.folders().allFiles().map { "${it.id}.${app.caboose.folders.FolderFiles.end(it)}" }.toSet()
 
     private suspend fun used(db: AppDb) = used(db.dao().mediaMessages(), db.queue().allOnce(), db.dao().filesOnce()) + db.documents().withPictures().flatMap(app.caboose.documents.DocPictures::used) + folderNames(db)
@@ -58,7 +66,10 @@ object ChatFiles {
             val dao = db.dao()
             val msgs = dao.messagesOnce(id)
             msgs.filter { it.kind == ResearchJob.KIND }.forEach { ResearchWorker.cancel(ctx, it.id) }
-            val paths = msgs.flatMap(::of) + db.queue().allOnce().filter { it.conversationId == id }.flatMap { it.photoPaths + texts(it.content) }
+            val queued = db.queue().allOnce().filter { it.conversationId == id }
+            val paths = msgs.flatMap(::of) + queued.flatMap { it.photoPaths + texts(it.content) }
+            val bodyTexts = (msgs.map { it.content } + queued.map { it.content }).flatMap { app.caboose.docs.DocMessage.bodies(it).values }
+            val candidates = app.caboose.folders.PrivatePapers.hashesOf(ctx, resolveFiles(ctx, paths), bodyTexts, db)
             // The reminder of a bill that is paid said nothing any more, and it would speak again without its card.
             val bells = msgs.mapNotNull { app.caboose.bills.BillNote.of(it)?.reminder }.filter { it > 0L }.let { l -> if (l.isEmpty()) emptySet() else l.toSet() intersect app.caboose.folders.BillPaid.quiet(db) }
             db.withTransaction { dao.deleteMessages(id); db.documents().deleteOf(id); db.bills().deleteOf(id); db.workSteps().forget(id); dao.deleteConversation(id) }
@@ -66,6 +77,7 @@ object ChatFiles {
             app.caboose.agent.Sensor.PrefsMemo(ctx).forget(id); app.caboose.computer.ComputerTools.forget(ctx, id)
             app.caboose.folders.FolderChats.forget(ctx, id); app.caboose.folders.FolderOffers.done(ctx, id)
             release(paths, dirs(ctx), used(db))
+            app.caboose.folders.PrivatePapers.prune(ctx, candidates, db = db)
         }
     }
 
@@ -81,6 +93,9 @@ object ChatFiles {
     suspend fun delete(ctx: Context, db: AppDb, items: List<MediaItem>) = withContext(Dispatchers.IO + NonCancellable) {
         lock.withLock {
             val dao = db.dao()
+            val paths = items.flatMap { if (it.isText) withScan(it.path) else listOf(it.path) }
+            val bodyTexts = items.filter { it.message != 0L && it.isText }.map { it.message }.distinct().mapNotNull { dao.message(it) }.flatMap { app.caboose.docs.DocMessage.bodies(it.content).values }
+            val candidates = app.caboose.folders.PrivatePapers.hashesOf(ctx, resolveFiles(ctx, paths), bodyTexts, db)
             db.withTransaction {
                 for (i in items) {
                     if (i.message == 0L) { dao.deleteFile(i.key.drop(1).toLong()); continue }
@@ -88,7 +103,8 @@ object ChatFiles {
                     if (i.isText) { forget(db, i.chat, i.name); db.meanings().drop(i.key) }
                 }
             }
-            release(items.flatMap { if (it.isText) withScan(it.path) else listOf(it.path) }, dirs(ctx), used(db))
+            release(paths, dirs(ctx), used(db))
+            app.caboose.folders.PrivatePapers.prune(ctx, candidates, db = db)
         }
     }
 
@@ -107,10 +123,14 @@ object ChatFiles {
     suspend fun deleteMessage(ctx: Context, db: AppDb, m: Message) = withContext(Dispatchers.IO) {
         lock.withLock {
             if (m.kind == ResearchJob.KIND) ResearchWorker.cancel(ctx, m.id)
+            val paths = of(m)
+            val bodyTexts = app.caboose.docs.DocMessage.bodies(m.content).values
+            val candidates = app.caboose.folders.PrivatePapers.hashesOf(ctx, resolveFiles(ctx, paths), bodyTexts, db)
             db.dao().deleteMessage(m.id)
             // The numbers of a question cover its answers too. They are made again without this one.
             db.meanings().dropOf(m.conversationId)
-            release(of(m), dirs(ctx), used(db))
+            release(paths, dirs(ctx), used(db))
+            app.caboose.folders.PrivatePapers.prune(ctx, candidates, db = db)
         }
     }
 
@@ -122,7 +142,11 @@ object ChatFiles {
             // A list that cannot be read may name any file, so then nothing is cleared.
             if (!db.dao().mediaMessages().all { Tiles.readable(it.tiles) }) return@withLock
             val used = used(db); val now = System.currentTimeMillis()
-            dirs(ctx).flatMap { orphans(it, used, now) }.forEach { it.delete() }
+            val orphanFiles = dirs(ctx).flatMap { orphans(it, used, now) }
+            val orphanHashes = app.caboose.folders.PrivatePapers.hashesOf(ctx, orphanFiles, db = db)
+            orphanFiles.forEach { it.delete() }
+            app.caboose.folders.PrivatePapers.prune(ctx, orphanHashes, db = db)
+            app.caboose.folders.PrivatePapers.prune(ctx, before = now - DAY_MS, db = db)
         }
     }
 }

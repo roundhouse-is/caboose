@@ -692,9 +692,28 @@ object FolderDesk {
     /** The folders of a backup in place of those on the phone. The things of About me come before them. */
     suspend fun replace(ctx: Context, c: FolderCopy) { jobs.cancel(); jobs = SupervisorJob(); busy.value = emptyMap(); found.value = emptyMap(); bringState.value = emptyMap(); FolderWork.replace(dao(ctx), packed(ctx, c)); FolderFiles.restored(ctx, java.io.File(ctx.filesDir, "media"), c.files); FolderFiles.tidy(ctx); FolderFiling.soon(ctx) }
 
+    private suspend fun folderHashes(ctx: Context, dao: FolderDao, ids: Set<Long>): Set<String> {
+        if (ids.isEmpty()) return emptySet()
+        val files = dao.allFiles().filter { it.folderId in ids }.map { FolderFiles.file(ctx, it) }
+        val texts = dao.allMails().filter { it.folderId in ids && it.isPaper }.map { it.text }
+        return PrivatePapers.hashesOf(ctx, files, texts)
+    }
+
     /** The page was left, so what could be undone on it is over. */
-    fun purge(ctx: Context, id: Long) { ContextEngine.scope.launch { dao(ctx).purge(id); PrivateNotes.sweep(ctx); FolderFiles.tidy(ctx, left = true); FolderFiling.soon(ctx) } }
-    fun sweep(ctx: Context) { ContextEngine.scope.launch { FolderFiles.adoptOld(ctx); PrivatePapers.settle(ctx); dao(ctx).sweep(System.currentTimeMillis() - OFFER_MS); PrivateNotes.sweep(ctx); FolderFiles.tidy(ctx, left = true); FolderFiling.soon(ctx) } }
+    fun purge(ctx: Context, id: Long) { ContextEngine.scope.launch {
+        val dao = dao(ctx)
+        val candidates = if (dao.one(id)?.state == Folder.REMOVED) folderHashes(ctx, dao, setOf(id)) else emptySet()
+        dao.purge(id); PrivateNotes.sweep(ctx); FolderFiles.tidy(ctx, left = true); PrivatePapers.prune(ctx, candidates); FolderFiling.soon(ctx)
+    } }
+    fun sweep(ctx: Context) { ContextEngine.scope.launch {
+        val now = System.currentTimeMillis(); val before = now - OFFER_MS; val dao = dao(ctx)
+        FolderFiles.adoptOld(ctx); PrivatePapers.settle(ctx)
+        val gone = dao.allOnce().filter { it.state == Folder.REMOVED || (it.state == Folder.OFFER && it.createdAt < before) }.map { it.id }.toSet()
+        val candidates = folderHashes(ctx, dao, gone)
+        dao.sweep(before); PrivateNotes.sweep(ctx); FolderFiles.tidy(ctx, left = true)
+        PrivatePapers.prune(ctx, candidates); PrivatePapers.prune(ctx, before = now - app.caboose.data.ChatFiles.DAY_MS)
+        FolderFiling.soon(ctx)
+    } }
     // MARK: Practice search and page
 
     suspend fun findPractice(ctx: Context, name: String, town: String? = null): List<HealthRead.PracticeHit> =

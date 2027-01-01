@@ -53,6 +53,8 @@ extension Chat {
 extension Store {
     /// The message stays and says that the file was deleted. What later turns would send of its words goes.
     func delete(_ f: Attached) {
+        let candidates = privates.hashes(of: [f])
+        forgetPaperIndex([f.id])
         for e in f.entry?.chat?.entries ?? [] { if let was = e.kept, let now = was.without(f.name) { e.kept = now } }
         f.gone = true; f.words = Data(); f.codes = []
         // The question says its name.
@@ -61,5 +63,6 @@ extension Store {
         removeMedia(f.shots + [f.original].filter { !$0.isEmpty }); f.shots = []; f.original = ""
         if !f.sent.isEmpty { f.sent = FileMessage.gone(f.name) }
         try? context.save()
+        privates.prune(candidates)
     }
 }
