@@ -519,4 +519,28 @@ struct RealtimeTests {
         let secondCut = talk.take(.interrupt)
         #expect(secondCut.filter { if case .send(let j) = $0 { j["type"]?.text == "conversation.item.truncate" } else { false } }.isEmpty)
     }
+
+    /// Two simultaneous ask calls in one response run within mostCalls; a third call is still stopped.
+    @Test func aTimerAndReminderAskedTogetherAreNotBothRefused() throws {
+        var talk = RealtimeTalk(.init(instructions: "You are Caboose.", tools: [Realtime.askTool], history: [], maxRounds: 3, transcribe: "stt"))
+        func send(_ s: String) throws -> [RealtimeTalk.Effect] { talk.take(.server(try #require(JSON.parse(s)))) }
+        _ = try send(#"{"type":"session.created"}"#)
+        _ = try send(#"{"type":"session.updated","session":{"audio":{"input":{"turn_detection":{"type":"server_vad","create_response":false}}}}}"#)
+        _ = try send(#"{"type":"input_audio_buffer.speech_started","item_id":"u1"}"#)
+        _ = try send(#"{"type":"input_audio_buffer.speech_stopped","item_id":"u1"}"#)
+        _ = try send(#"{"type":"input_audio_buffer.committed","item_id":"u1"}"#)
+        _ = talk.take(.tail(""))
+        _ = try send(#"{"type":"conversation.item.input_audio_transcription.completed","item_id":"u1","content_index":0,"transcript":"Set a timer for nine minutes and remind me to water the fern at 17:00."}"#)
+        _ = try send(#"{"type":"response.created","response":{"id":"r1"}}"#)
+        let out = try send(#"{"type":"response.done","response":{"id":"r1","status":"completed","output":[{"type":"function_call","call_id":"c1","name":"ask","arguments":"{\"question\":\"set a timer for nine minutes\"}"},{"type":"function_call","call_id":"c2","name":"ask","arguments":"{\"question\":\"remind me to water the fern at 17:00\"}"}]}}"#)
+        let calls = out.compactMap { if case .calls(let list) = $0 { list } else { nil } }.flatMap { $0 }
+        #expect(calls.map(\.id) == ["c1", "c2"])
+        #expect(!out.contains { if case .send(let j) = $0 { j.encoded.contains(Realtime.notRun) } else { false } })
+        _ = talk.take(.results([("c1", "Error: temporary"), ("c2", "Error: temporary")]))
+        _ = try send(#"{"type":"response.created","response":{"id":"r2"}}"#)
+        _ = try send(#"{"type":"response.output_audio_transcript.delta","response_id":"r2","item_id":"i2","delta":"Trying again."}"#)
+        let third = try send(#"{"type":"response.done","response":{"id":"r2","status":"completed","output":[{"type":"function_call","call_id":"c3","name":"ask","arguments":"{\"question\":\"retry\"}"}]}}"#)
+        #expect(!third.contains { if case .calls = $0 { true } else { false } })
+        #expect(third.contains { if case .send(let j) = $0 { j.encoded.contains(Realtime.notRun) } else { false } })
+    }
 }

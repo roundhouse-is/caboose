@@ -526,4 +526,31 @@ class RtTalkTest {
         val secondCut = talk.step(RtIn.Interrupt)
         assertEquals(0, secondCut.filterIsInstance<RtOut.Send>().count { it.event.str("type") == "conversation.item.truncate" })
     }
+
+    /** Two simultaneous ask calls in one response run within MOST_CALLS; a third call is still stopped. */
+    @Test fun aTimerAndReminderAskedTogetherAreNotBothRefused() {
+        val talk = RtTalk(RtConfig("You are Caboose.", JsonArray(listOf(RtWire.askTool)), emptyList(), maxRounds = 3, transcribe = "stt"))
+        fun send(s: String) = talk.step(RtIn.Server(Json.parseToJsonElement(s).jsonObject))
+        send("""{"type":"session.created"}""")
+        send("""{"type":"session.updated","session":{"audio":{"input":{"turn_detection":{"type":"server_vad","create_response":false}}}}}""")
+        send("""{"type":"input_audio_buffer.speech_started","item_id":"u1"}""")
+        send("""{"type":"input_audio_buffer.speech_stopped","item_id":"u1"}""")
+        send("""{"type":"input_audio_buffer.committed","item_id":"u1"}""")
+        talk.step(RtIn.Tail(""))
+        send("""{"type":"conversation.item.input_audio_transcription.completed","item_id":"u1","content_index":0,"transcript":"Set a timer for nine minutes and remind me to water the fern at 17:00."}""")
+        send("""{"type":"response.created","response":{"id":"r1"}}""")
+        val out = send("""{"type":"response.done","response":{"id":"r1","status":"completed","output":[""" +
+            """{"type":"function_call","call_id":"c1","name":"ask","arguments":"{\"question\":\"set a timer for nine minutes\"}"},""" +
+            """{"type":"function_call","call_id":"c2","name":"ask","arguments":"{\"question\":\"remind me to water the fern at 17:00\"}"}""" +
+            """]}}""")
+        val calls = out.filterIsInstance<RtOut.Calls>().single().calls
+        assertEquals(listOf("c1", "c2"), calls.map { it.callId })
+        assertTrue(out.filterIsInstance<RtOut.Send>().none { RtWire.NOT_RUN in it.event.toString() })
+        talk.step(RtIn.Results(listOf("c1" to "Error: temporary", "c2" to "Error: temporary")))
+        send("""{"type":"response.created","response":{"id":"r2"}}""")
+        send("""{"type":"response.output_audio_transcript.delta","response_id":"r2","item_id":"i2","delta":"Trying again."}""")
+        val third = send("""{"type":"response.done","response":{"id":"r2","status":"completed","output":[{"type":"function_call","call_id":"c3","name":"ask","arguments":"{\"question\":\"retry\"}"}]}}""")
+        assertTrue(third.filterIsInstance<RtOut.Calls>().isEmpty())
+        assertTrue(third.filterIsInstance<RtOut.Send>().any { RtWire.NOT_RUN in it.event.toString() })
+    }
 }

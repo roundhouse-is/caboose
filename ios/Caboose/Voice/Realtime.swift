@@ -1053,7 +1053,7 @@ nonisolated struct RealtimeTalk {
         // The person said more since the last call, so this one is for that.
         if t.made > 0, t.items.contains(where: { !working.contains($0) }) { t.quiet = 0; t.made = 0 }
         if t.made > 0, let known = known(t, calls) { return refuse(calls, Realtime.again(known)) }
-        t.quiet = (spoke ? 0 : t.quiet) + calls.count; t.made += calls.count
+        t.quiet = (spoke ? 0 : t.quiet) + 1; t.made += calls.count
         turn = t
         guard t.stopped || t.quiet >= 2 || t.made > Realtime.mostCalls else { return nil }
         return refuse(calls, Realtime.notRun)

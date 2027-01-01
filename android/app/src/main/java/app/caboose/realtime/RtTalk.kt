@@ -807,7 +807,7 @@ class RtTalk(private val c: RtConfig) {
         val more = t.words.keys.any { it !in working }
         if (t.made > 0 && more) { t.quiet = 0; t.made = 0 }
         if (t.made > 0) known(t, calls)?.let { refuse(t, calls, RtWire.again(it), out); return true }
-        t.quiet = (if (spoke) 0 else t.quiet) + calls.size; t.made += calls.size
+        t.quiet = (if (spoke) 0 else t.quiet) + 1; t.made += calls.size
         if (!t.stopped && t.quiet < 2 && t.made <= RtWire.MOST_CALLS) return false
         refuse(t, calls, RtWire.NOT_RUN, out)
         return true
