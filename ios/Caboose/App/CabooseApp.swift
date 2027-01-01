@@ -942,6 +942,16 @@ struct RootView: View {
         default: return false
         }
     }
+    #if DEBUG
+    private func noteComputerPhase(_ now: ScenePhase) {
+        guard let lines = ComputerBuild.real else { return }
+        switch now {
+        case .active: lines.front()
+        case .background: lines.away()
+        default: lines.covered()
+        }
+    }
+    #endif
     var body: some View {
         @Bindable var router = router
         Group {
@@ -1024,16 +1034,18 @@ struct RootView: View {
             Button("Allow") { contactsConsent.answer(true) }
         } message: { Text(PermissionTiming.contacts) }
         #if DEBUG
-        .onChange(of: phase, initial: true) { _, now in
-            guard let lines = ComputerBuild.real else { return }
-            switch now { case .active: lines.front(); case .background: lines.away(); default: lines.covered() }
-        }
+        .onChange(of: phase, initial: true) { _, now in noteComputerPhase(now) }
         #endif
         .onChange(of: app.link) { if app.link == .ok { router.readPeople(); app.shop.waiting.kick(); app.shop.resumeWatches(); Task { await router.timetable.wake(); await app.backups.wake() }; app.folders.wake(back: true) } }
         .onChange(of: app.research.up) { if app.research.up { app.research.wake() } }
         .onChange(of: app.mail.all.filter { !app.mail.works($0) }.map(\.id)) { app.folders.wake() }
         .onChange(of: ComputerShelf.shared.computers.map { _ in ComputerAsServer.names(ComputerShelf.shared.liveComputers) }) { app.settleComputers() }
         .onChange(of: phase) { _, now in
+            #if DEBUG
+            let seededPages = Debug.pagesSeed != nil || Debug.partsSeed != nil || Debug.browserSeed != nil || Debug.orderSeed != nil || ShopDebug.seed != nil || Debug.healthSeed != nil || Debug.navSeed == "chats" || Debug.tripSeeds.contains(Debug.navSeed ?? "") || Debug.shellSeed != nil
+            #else
+            let seededPages = false
+            #endif
             if now == .active { router.receive(); Bell.clear(); Task { await app.phone.look(); await app.near.look(); await router.askNoticesIfDue(); await app.shop.waiting.resume() } }
             if now == .active { app.reopen(); app.shop.waiting.kick(); app.shop.resumeWatches() }
             if now == .active, !seededPages { Task { _ = await app.watching.checkDue(background: false) } }
@@ -1044,11 +1056,6 @@ struct RootView: View {
             if now == .active, ComputerSwitch.on { ComputerShelf.shared.load(); Task { await ComputerShelf.shared.wake() } }
             if now == .active { app.settleComputers() }
             if now == .active { Task { await app.backups.wake() }; app.mem.wake(); Task { await app.folders.pass(); app.folders.wake(); router.timetable.plan(); await router.askNoticesIfDue() } }
-            #if DEBUG
-            let seededPages = Debug.pagesSeed != nil || Debug.partsSeed != nil || Debug.browserSeed != nil || Debug.orderSeed != nil || ShopDebug.seed != nil || Debug.healthSeed != nil || Debug.navSeed == "chats" || Debug.tripSeeds.contains(Debug.navSeed ?? "") || Debug.shellSeed != nil
-            #else
-            let seededPages = false
-            #endif
             if now == .active, app.link != .unknown, !seededPages { Task { await app.refresh(quiet: true) } }
             if now == .background {
                 router.removal.finish(); router.now?.removal.finish(); app.lock.noteBackground()
