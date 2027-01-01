@@ -27,7 +27,8 @@ private final class Here {}
     /// before the question arrives, 0 after that and before the first byte.
     @MainActor private final class Keeping: ComputerLine, ComputerChanges {
         private var cuts: [Int]
-        let its: ComputerHello, answer: Data, refuses: (() -> (any Error)?)?
+        var its: ComputerHello
+        let answer: Data, refuses: (() -> (any Error)?)?
         var now: ComputerState, stays = false, deaf = false
         /// What it says of an answer that it did not keep.
         var lost: ComputerWhy?
@@ -205,6 +206,42 @@ private final class Here {}
         #expect(old.model == "Studio")
         try store.change("c-1", pairing) { _ = $0.hears("c-1", ComputerHello(contract: line.its.contract, app: line.its.app, computer: "c-1", name: nil, language: line.its.language, standing: .in, can: line.its.can), now: Self.now + 2) }
         #expect(try await signed() == "Home computer")
+        #expect(old.model == "Studio")
+    }
+
+    /// A rename received in line.hello() updates the stored name, view, server label, and answer signing without watch() or refresh().
+    @Test func aRenameHeardOnHelloSignsNewAnswersAndUpdatesStore() async throws {
+        let answer = Data(#"data: {"model":"answers","choices":[{"delta":{"content":"Yes."},"finish_reason":"stop"}]}"#.utf8) + Data("\n\ndata: [DONE]\n\n".utf8)
+        let line = try line(answer: answer, named: "Studio")
+        let store = ComputerStore(home.appending(path: UUID().uuidString), keys: Drawer().box)
+        let pairing = try store.meets("c-1", key: "key-1", typed: false)
+        try store.connected("c-1", pairing, line.its, now: Self.now)
+        let shelf = ComputerShelf(store, line: { _, _ in line }); shelf.load()
+        let desk = shelf.desk("c-1")
+        let app = try fresh()
+        var gateway = Settings(); gateway.servers = [ModelServer(url: "https://gateway.example", name: "Gateway")]; gateway = gateway.choosing(.chat, "coder", on: ModelServer.first)
+        app.settings = ComputerAsServer.chosen(gateway, "c-1", "Studio")
+        let stale = Server(url: ComputerAsServer.url("c-1"), key: "", name: "Studio", desks: { _ in desk })
+        func signed() async throws -> String? {
+            var by: String?
+            for try await e in stale.chat(ChatRequest(model: "answers", messages: hallo, session: "chat-1", maxOut: nil, intent: "interactive")) { if case .done(_, let m) = e { by = m } }
+            return by
+        }
+        let old = Entry(order: 0, role: .assistant, text: "Yes."); old.asked = "answers"; old.model = try await signed()
+        #expect(old.model == "Studio")
+        line.its = ComputerHello(contract: line.its.contract, app: line.its.app, computer: "c-1", name: "Workshop", language: line.its.language, standing: .in, can: line.its.can)
+        #expect(try await signed() == "Workshop")
+        #expect((try store.book["c-1"])?.name == "Workshop")
+        #expect(desk.view.computer?.name == "Workshop")
+        app.settleComputers(shelf, on: true)
+        #expect(app.settings.of(.chat).name == "Workshop")
+        #expect(old.model == "Studio")
+        line.its = ComputerHello(contract: line.its.contract, app: line.its.app, computer: "c-1", name: nil, language: line.its.language, standing: .in, can: line.its.can)
+        #expect(try await signed() == "Home computer")
+        #expect((try store.book["c-1"])?.name == nil)
+        #expect(desk.view.computer?.name == nil)
+        app.settleComputers(shelf, on: true)
+        #expect(app.settings.of(.chat).name == "Home computer")
         #expect(old.model == "Studio")
     }
 

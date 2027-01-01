@@ -69,11 +69,12 @@ class ComputerChatTest {
         private val cuts = ArrayDeque(cuts)
         val answered = mutableListOf<String>(); val bodies = mutableListOf<String>(); val uses = mutableListOf<AskFor>(); val let = CompletableDeferred<String>(); var stays = false; var deaf = false; val begun = CompletableDeferred<Unit>()
         var now = state
+        var helloNow: ComputerHello = hello
         /** What it says of an answer that it did not keep. */ var kept: ComputerWhy? = null
         override suspend fun changed() = Unit
         /** What the computer says of itself while the line is open. */ var news = emptyList<ComputerLive>(); val told = CompletableDeferred<Unit>()
         override suspend fun live(contract: Int, after: Long, heard: suspend (ComputerLive) -> Unit) { news.forEach { heard(it) }; if (news.isNotEmpty()) told.complete(Unit) }
-        override suspend fun hello() = hello
+        override suspend fun hello() = helloNow
         override suspend fun state(contract: Int) = now
         override suspend fun call(contract: Int, call: ComputerCall, id: String) = ComputerCallResult.Done
         override suspend fun lets(contract: Int, question: ComputerId) { let.complete(question) }
@@ -224,6 +225,34 @@ class ComputerChatTest {
         assertEquals("Studio", old.model)
         store.change("c-1", pairing) { it.hears("c-1", hello.copy(name = null), 1_798_051_322L) }
         assertEquals("Home computer", signed())
+        assertEquals("Studio", old.model)
+    }
+
+    /** A rename received in line.hello() updates the stored name, view, and answer signing without watch() or refresh(). */
+    @Test fun aRenameHeardOnHelloSignsNewAnswersAndUpdatesStore() = soon {
+        val store = ComputerStore(File(tmp.newFolder(), "computer"), PlainBox())
+        val pairing = store.meets("c-1", "key-1", typed = false)
+        store.connected("c-1", pairing, hello.copy(name = "Studio"), 1_798_051_320L)
+        val line = Keeping(answer = "data: {\"model\":\"answers\",\"choices\":[{\"delta\":{\"content\":\"Yes.\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".toByteArray())
+        val desk = ComputerDesk(store, "c-1", { _, _ -> line }, kept = 200.milliseconds) { 1_798_051_320L }
+        ComputerAsServer.desk = { desk }
+        val stale = Rh(sv)
+        suspend fun signed(): String? {
+            var by: String? = null
+            stale.chat("answers", messages, null, "chat-1") { if (it is ChatEvent.Done) by = it.model }
+            return by
+        }
+        val old = Message(conversationId = "c", role = "assistant", content = "Yes.", createdAt = 1, mediaPath = AnswerTag.by("answers"), model = signed())
+        assertEquals("Studio", old.model)
+        line.helloNow = hello.copy(name = "Workshop")
+        assertEquals("Workshop", signed())
+        assertEquals("Workshop", store.book["c-1"]?.name)
+        assertEquals("Workshop", desk.view.value.computer?.name)
+        assertEquals("Studio", old.model)
+        line.helloNow = hello.copy(name = null)
+        assertEquals("Home computer", signed())
+        assertNull(store.book["c-1"]?.name)
+        assertNull(desk.view.value.computer?.name)
         assertEquals("Studio", old.model)
     }
 

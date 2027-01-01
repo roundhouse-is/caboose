@@ -350,10 +350,11 @@ extension AppModel {
         }
     }
     /// A computer that is not connected any more is no server either. A file that does not open now says nothing about that.
-    func settleComputers() {
+    func settleComputers(_ shelf: ComputerShelf = .shared, on: Bool = ComputerSwitch.on) {
         // A file that cannot be read or was damaged says nothing about who is connected.
-        guard settings.servers.contains(where: { $0.computer != nil }), !ComputerSwitch.on || ComputerShelf.shared.connected != nil else { return }
-        let new = ComputerAsServer.settled(settings, ComputerSwitch.on ? ComputerShelf.shared.connected ?? [] : [])
+        guard settings.servers.contains(where: { $0.computer != nil }), !on || shelf.connected != nil else { return }
+        let names = on ? ComputerAsServer.names(shelf.liveComputers) : [:]
+        let new = ComputerAsServer.settled(settings, on ? shelf.connected ?? [] : [], names: names)
         if new != settings { settings = new }
     }
 

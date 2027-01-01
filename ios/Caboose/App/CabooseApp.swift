@@ -983,7 +983,7 @@ struct RootView: View {
         .onChange(of: app.link) { if app.link == .ok { router.readPeople(); app.shop.waiting.kick(); app.shop.resumeWatches(); Task { await router.timetable.wake(); await app.backups.wake() }; app.folders.wake(back: true) } }
         .onChange(of: app.research.up) { if app.research.up { app.research.wake() } }
         .onChange(of: app.mail.all.filter { !app.mail.works($0) }.map(\.id)) { app.folders.wake() }
-        .onChange(of: ComputerShelf.shared.computers?.map(\.id)) { app.settleComputers() }
+        .onChange(of: ComputerShelf.shared.computers.map { _ in ComputerAsServer.names(ComputerShelf.shared.liveComputers) }) { app.settleComputers() }
         .onChange(of: phase) { _, now in
             if now == .active { router.receive(); Bell.clear(); Task { await app.phone.look(); await app.near.look(); await router.askNoticesIfDue(); await app.shop.waiting.resume() } }
             if now == .active { app.reopen(); app.shop.waiting.kick(); app.shop.resumeWatches() }

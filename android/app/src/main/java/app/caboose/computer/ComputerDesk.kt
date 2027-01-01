@@ -581,8 +581,20 @@ class ComputerDesk(
             val hello = bounded(within) { line.hello() } ?: return@withContext Said.Failed
             if (hello.computer != id) return@withContext Said.NotChecked
             val number = (ContractRules.common(ContractRules.SPEAKS, hello.contract) as? CommonContract.Use)?.number ?: return@withContext Said.Failed
+            recordHelloName(hello)
             go(line, number)
         } catch (_: ComputerNotVerified) { Said.NotChecked } catch (_: ComputerTooMuch) { Said.Later(null) } catch (_: ComputerRevoked) { Said.Removed } catch (e: ComputerRefused) { said(e.refusal.let { ComputerCallResult.Fault(ComputerFault(it.why, it.seconds, it.until)) }, true, null) } catch (_: ComputerUnreadable) { Said.Failed } catch (_: ComputerTooLarge) { Said.TooLarge } catch (_: IOException) { Said.NotReached }
+    }
+
+    private fun recordHelloName(hello: ComputerHello) {
+        try {
+            val stored = store.book[id] ?: return
+            if (stored.name == hello.name) return
+            val saved = store.change(id, stored.pairing) { it.hears(id, hello, now()) }[id] ?: return
+            views.update { if (it.computer?.pairing == stored.pairing) it.copy(computer = saved) else it }
+        } catch (_: PairingIsOver) {
+        } catch (_: IOException) {
+        }
     }
 
     companion object {

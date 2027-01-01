@@ -84,9 +84,14 @@ nonisolated protocol ComputerChanges: Sendable {
         desks[id] = desk
         return desk
     }
+    /// The connected computers with any newer state already heard on their desks.
+    var liveComputers: [KnownComputer] {
+        guard let computers else { return [] }
+        return computers.map { desk($0.id).view.computer ?? $0 }
+    }
     func name(_ id: ComputerId) -> String {
-        guard let i = computers?.firstIndex(where: { $0.id == id }), let computers else { return ComputerWords.name(nil) }
-        return ComputerPageWords.names(computers.map { desk($0.id).view.computer ?? $0 })[i]
+        guard let i = computers?.firstIndex(where: { $0.id == id }) else { return ComputerWords.name(nil) }
+        return ComputerPageWords.names(liveComputers)[i]
     }
 
     /// The row in Settings. Blank until the computer was asked.
@@ -761,6 +766,11 @@ nonisolated protocol ComputerChanges: Sendable {
             guard let hello = try await bounded(within: within, { try await line.hello() }) else { return .failed }
             guard hello.computer == id else { return .notChecked }
             guard case .use(let number) = ContractRules.common(phone: ContractRules.speaks, computer: hello.contract) else { return .failed }
+            if let stored = try? store.book[id], stored.name != hello.name,
+               let updated = try? store.change(id, stored.pairing, { $0.hears(id, hello, now: now()); return $0 }),
+               let computer = updated[id], view.computer?.pairing == stored.pairing {
+                view.computer = computer
+            }
             return try await go(line, number)
         } catch {
             if let e = error as? ComputerRefused { return Self.said(.fault(.init(why: e.refusal.why, seconds: e.refusal.seconds, until: e.refusal.until.map { Int64($0) })), inside: true, away: nil) }
