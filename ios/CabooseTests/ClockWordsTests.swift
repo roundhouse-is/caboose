@@ -14,11 +14,17 @@ struct ClockWordsTests {
     @Test func aHalfHourInWordsIsHeldAgainstTheCall() throws {
         let v = try vectors("clock-words")
         for c in try #require(v["cases"]?.items) {
-            let got = ClockWords.doubt(c["say"]?.text ?? "", minutes(c["at"]?.text ?? ""))
+            let got = ClockWords.doubt(c["say"]?.text ?? "", minutes(c["at"]?.text ?? ""), language: c["language"]?.text)
             if let w = c["words"]?.text { #expect(got?.hasPrefix("Not set yet: the user wrote \"\(w)\". On a clock that is \(c["time"]?.text ?? ""), and this call") == true, "\(c.encoded): \(got ?? "nothing")") }
             else { #expect(got == nil, "\(c.encoded)") }
         }
         #expect(ClockWords.doubt("Um halb acht abends", minutes("20:30")) == v["told"]?.text)
+    }
+    @Test func halfSixAndTenToSevenAreHeldWhenWrittenWithDigits() {
+        #expect(ClockWords.doubt("Wake me at half 6", minutes("05:30"))?.contains("06:30") == true)
+        #expect(ClockWords.doubt("Wake me at 10 to 7", minutes("10:00"))?.contains("06:50") == true)
+        #expect(ClockWords.doubt("Wake me ten to seven", minutes("10:00"))?.contains("06:50") == true)
+        #expect(ClockWords.doubt("Herinner me om half 6", minutes("05:30"), language: "nl") == nil)
     }
     @Test func aDayInWordsIsHeldAgainstTheReminder() throws {
         let v = try vectors("day-words")

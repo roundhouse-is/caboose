@@ -763,7 +763,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     return ok
                 }
                 // The person is asked about a time only once it is the one they wrote, or the model stays with it.
-                if (cut == null && !timed && userTexts.isNotEmpty() && !RunCheck.reads(def.name, RunCheck.op(c.args), def.reads == true, billed = false)) ClockWords.at(args)?.let { ClockWords.doubt(OwnWords.now().ifEmpty { userTexts.last() }, it) }?.let {
+                if (cut == null && !timed && userTexts.isNotEmpty() && !RunCheck.reads(def.name, RunCheck.op(c.args), def.reads == true, billed = false)) ClockWords.at(args)?.let { val words = OwnWords.now().ifEmpty { userTexts.last() }; ClockWords.doubt(words, it, app.caboose.audio.IcuNumbers.language(ctx, words)?.language) }?.let {
                     timed = true
                     return Used(step, it, t0, dropped = true)
                 }

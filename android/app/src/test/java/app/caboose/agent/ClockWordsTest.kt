@@ -12,10 +12,17 @@ class ClockWordsTest {
 
     @Test fun aHalfHourInWordsIsHeldAgainstTheCall() {
         for (c in v["cases"]!!.jsonArray.map { it.jsonObject }) {
-            val got = ClockWords.doubt(c.text("say"), minutes(c.text("at")))
+            val got = ClockWords.doubt(c.text("say"), minutes(c.text("at")), c.text("language").ifEmpty { null })
             if (c.text("words").isEmpty()) assertNull("$c", got) else assertTrue("$c: $got", got!!.startsWith("Not set yet: the user wrote \"${c.text("words")}\". On a clock that is ${c.text("time")}, and this call says ${c.text("at")}."))
         }
         assertEquals(v.text("told"), ClockWords.doubt("Um halb acht abends", minutes("20:30")))
+    }
+
+    @Test fun halfSixAndTenToSevenAreHeldWhenWrittenWithDigits() {
+        assertTrue(ClockWords.doubt("Wake me at half 6", minutes("05:30"))!!.contains("06:30"))
+        assertTrue(ClockWords.doubt("Wake me at 10 to 7", minutes("10:00"))!!.contains("06:50"))
+        assertTrue(ClockWords.doubt("Wake me ten to seven", minutes("10:00"))!!.contains("06:50"))
+        assertNull(ClockWords.doubt("Herinner me om half 6", minutes("05:30"), "nl"))
     }
 
     @Test fun theTimeOfACallIsFoundInItsArguments() {

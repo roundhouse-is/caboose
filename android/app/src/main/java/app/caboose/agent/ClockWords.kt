@@ -43,15 +43,15 @@ object ClockWords {
         val n = minutes[word] ?: word.toIntOrNull()?.takeIf { it in 5..25 } ?: return@mapNotNull null
         val hour = (english[h.lowercase()] ?: h.toInt().takeIf { it in 1..12 } ?: return@mapNotNull null) * 60
         val after = way.lowercase() in setOf("past", "after"); val digits = word[0].isDigit()
-        if (way.equals("of", true) && word != "quarter" || !after && digits && n <= 12) return@mapNotNull null
-        Said(m.value.removePrefix(at).trim(), listOf((hour + if (after) n else -n).mod(HALF_DAY)), if (after || at.isNotEmpty() || n > 12 || "minute" in m.value) null else n * 60, hour / 60 % 12)
+        if (way.equals("of", true) && word != "quarter" || !after && digits && n <= 12 && at.lowercase() !in setOf("at ", "by ", "about ", "around ")) return@mapNotNull null
+        Said(m.value.removePrefix(at).trim(), listOf((hour + if (after) n else -n).mod(HALF_DAY)), if (after || at.isNotEmpty() || n > 12 || n >= hour / 60 || "minute" in m.value.lowercase()) null else n * 60, hour / 60 % 12)
     }.toList()
 
-    private fun said(text: String): List<Said> = half.findAll(text.nfc()).mapNotNull { m ->
+    private fun said(text: String, dutch: Boolean): List<Said> = half.findAll(text.nfc()).mapNotNull { m ->
         val w = m.groupValues[1].lowercase(); val n = m.groupValues[2].lowercase(); val digit = n.toIntOrNull()?.takeIf { it in 1..12 }
-        val coming = (hours.getValue(w)[n] ?: digit)?.let { it * 60 - if (w == "dreiviertel") 15 else 30 }
-        // English begins the word as Dutch does. The hour tells them apart, and a digit does not.
-        val began = if (w == "half") (english[n] ?: digit)?.let { it * 60 + 30 } else null
+        val coming = (hours.getValue(w)[n] ?: digit?.takeIf { w != "half" || dutch })?.let { it * 60 - if (w == "dreiviertel") 15 else 30 }
+        // English begins the word as Dutch does. Written numbers tell them apart; digits follow the message language (English by default).
+        val began = if (w == "half") (english[n] ?: digit?.takeIf { !dutch })?.let { it * 60 + 30 } else null
         listOfNotNull(coming, began).map { it % HALF_DAY }.ifEmpty { null }?.let { Said(m.value, it) }
     }.toList()
 
@@ -71,8 +71,9 @@ object ClockWords {
     private fun near(m: Int, at: Int) = listOf(m, m + HALF_DAY).minBy { x -> abs(x - at).let { minOf(it, 2 * HALF_DAY - it) } }
 
     /** What the model is told when the person wrote [text] and the call says [at], or null when nothing speaks against it. */
-    fun doubt(text: String, at: Int): String? {
-        val here = text.nfc(); val beside = besides(here); val l = said(text) + beside; val now = at % HALF_DAY
+    fun doubt(text: String, at: Int, language: String? = null): String? {
+        val dutch = language?.lowercase()?.let { it == "nl" || it.startsWith("nl-") || it.startsWith("nl_") } == true
+        val here = text.nfc(); val beside = besides(here); val l = said(text, dutch) + beside; val now = at % HALF_DAY
         if (l.isEmpty() || l.any { now in it.at || now == it.also || it.also != null && now / 60 != it.hour }) return null
         val rest = this.beside.replace(here) { m -> if (besides(m.value).isEmpty()) m.value else " " }
         // With another time in the message, nobody but the person knows which of the two is for the call. Models that were right took the wrong one when told.

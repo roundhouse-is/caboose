@@ -39,18 +39,18 @@ nonisolated enum ClockWords {
             word = word.replacingOccurrences(of: " ", with: "-")
             guard let n = minutes[word] ?? Int(word).flatMap({ (5...25).contains($0) ? $0 : nil }), let hour = english[h] ?? Int(h).flatMap({ (1...12).contains($0) ? $0 : nil }) else { return nil }
             let after = ["past", "after"].contains(way), digits = word.first?.isNumber == true
-            if way == "of" && word != "quarter" || !after && digits && n <= 12 { return nil }
+            if way == "of" && word != "quarter" || !after && digits && n <= 12 && !["at ", "by ", "about ", "around "].contains(at.lowercased()) { return nil }
             return (place, String(all.dropFirst(at.count)).trimmingCharacters(in: .whitespaces), [(hour * 60 + (after ? n : -n) + halfDay) % halfDay],
-                    after || !at.isEmpty || n > 12 || all.lowercased().contains("minute") ? nil : n * 60, hour % 12)
+                    after || !at.isEmpty || n > 12 || n >= hour || all.lowercased().contains("minute") ? nil : n * 60, hour % 12)
         }
     }
     /// The words of each half hour with the minutes after 12 o'clock that they can mean.
-    private static func said(_ text: String) -> [(words: String, at: [Int])] {
+    private static func said(_ text: String, dutch: Bool) -> [(words: String, at: [Int])] {
         half.groups(text.precomposedStringWithCanonicalMapping).compactMap { g in
             let w = (g[1] ?? "").lowercased(), n = (g[2] ?? "").lowercased(), digit = Int(n).flatMap { (1...12).contains($0) ? $0 : nil }
-            let coming = (hours[w]?[n] ?? digit).map { $0 * 60 - (w == "dreiviertel" ? 15 : 30) }
-            // English begins the word as Dutch does. The hour tells them apart, and a digit does not.
-            let began = w == "half" ? (english[n] ?? digit).map { $0 * 60 + 30 } : nil
+            let coming = (hours[w]?[n] ?? digit.flatMap { w != "half" || dutch ? $0 : nil }).map { $0 * 60 - (w == "dreiviertel" ? 15 : 30) }
+            // English begins the word as Dutch does. Written numbers tell them apart; digits follow the message language (English by default).
+            let began = w == "half" ? (english[n] ?? digit.flatMap { dutch ? nil : $0 }).map { $0 * 60 + 30 } : nil
             let at = [coming, began].compactMap(\.self).map { $0 % halfDay }
             return at.isEmpty ? nil : (g[0] ?? "", at)
         }
@@ -78,8 +78,10 @@ nonisolated enum ClockWords {
     }
 
     /// What the model is told when the person wrote `text` and the call says `at`, or nil when nothing speaks against it.
-    static func doubt(_ text: String, _ at: Int) -> String? {
-        let here = text.precomposedStringWithCanonicalMapping, beside = besides(here), l = said(text) + beside.map { ($0.words, $0.at) }, now = at % halfDay
+    static func doubt(_ text: String, _ at: Int, language: String? = nil) -> String? {
+        let low = language?.lowercased() ?? ""
+        let dutch = low == "nl" || low.hasPrefix("nl-") || low.hasPrefix("nl_")
+        let here = text.precomposedStringWithCanonicalMapping, beside = besides(here), l = said(text, dutch: dutch) + beside.map { ($0.words, $0.at) }, now = at % halfDay
         guard let s = l.first, !l.contains(where: { $0.at.contains(now) }), !beside.contains(where: { $0.also != nil && ($0.also == now || now / 60 != $0.hour) }) else { return nil }
         let rest = NSMutableString(string: here)
         for b in beside.reversed() { rest.replaceCharacters(in: b.place, with: " ") }

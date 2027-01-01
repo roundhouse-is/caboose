@@ -597,7 +597,7 @@ struct Agent {
                 }
                 let changes = kit.find(c.name).map { !RunCheck.reads(c.name, op: RunCheck.op(c.arguments), marked: $0.reads == true, billed: false) } ?? false
                 // The person is asked about a time only once it is the one they wrote, or the model stays with it.
-                if !timed, changes, let at = JSON.parse(c.arguments).flatMap(ClockWords.at), let doubt = ClockWords.doubt(heard.isEmpty ? question : heard, at) {
+                if !timed, changes, let at = JSON.parse(c.arguments).flatMap(ClockWords.at), let doubt = ClockWords.doubt(heard.isEmpty ? question : heard, at, language: language(heard.isEmpty ? question : heard)) {
                     timed = true
                     answer(doubt)
                     continue
