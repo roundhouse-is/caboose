@@ -1479,7 +1479,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             save(j.copy(status = ResearchRun.PREP, stage = "Drafting the plan", startedAt = System.currentTimeMillis()))
             val words = j.question.lowercase().split(Regex("\\W+")).filter { it.length >= 4 }.toSet()
             val mems = if (s.aboutOff) emptyList() else runCatching { dao.memoriesOnce().filter { !it.never && !app.caboose.agent.AboutMe.packs(it) } }.getOrDefault(emptyList())
-            val relevant = mems.filter { mem -> words.any { w -> w in mem.text.lowercase() } }.ifEmpty { mems.take(2) }
+            val relevant = mems.filter { mem -> words.any { w -> w in mem.text.lowercase() } }
             val memNote = relevant.take(2).joinToString(", ") { it.text.trim().take(60) }.take(120)
             val d = ResearchPrep.draftDeep(s, ResearchJob.asked(j), memNote, given.pages, given.failed)
             val depth = if (j.depthChosen) j.parsedDepth else ResearchDepth.defaultFor(d.lines.size)

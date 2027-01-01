@@ -20,6 +20,7 @@ import app.caboose.agent.ResearchRun
 import app.caboose.agent.SupportVerdict
 import app.caboose.agent.Web
 import app.caboose.data.AppDb
+import app.caboose.data.Memory
 import app.caboose.data.Prefs
 import app.caboose.data.one
 import app.caboose.net.RhException
@@ -61,6 +62,7 @@ class ResearchChatAddressTest {
         Away.attach(app)
         AppDb.get(app).dao().clearMessages()
         AppDb.get(app).dao().clearConversations()
+        AppDb.get(app).dao().clearMemories()
         ResearchGiven.clear()
         oldHost = PageReading.host
     }
@@ -72,6 +74,7 @@ class ResearchChatAddressTest {
         runBlocking {
             AppDb.get(app).dao().clearMessages()
             AppDb.get(app).dao().clearConversations()
+            AppDb.get(app).dao().clearMemories()
         }
     }
 
@@ -235,5 +238,41 @@ class ResearchChatAddressTest {
         val second = waitCard(ResearchRun.PLAN, first.id)
         assertTrue(second.id != first.id)
         assertEquals("new preparation tried the failed page again", 2, fetched.size)
+    }
+
+    @Test fun unrelatedPersonalMemoriesAreExcludedFromResearchPlans() = MockWebServer().use { s ->
+        runBlocking {
+            AppDb.get(app).dao().insert(Memory(text = "Rides a blue Bergfex gravel bike", createdAt = 1L))
+            AppDb.get(app).dao().insert(Memory(text = "Likes baking rye bread", createdAt = 2L))
+        }
+        val plans = CopyOnWriteArrayList<String>()
+        model(s, plans)
+        val base = one(url = s.url("/").toString(), key = "k", chatModel = "m")
+        Prefs.get(app).update { it.copy(servers = base.servers, jobs = base.jobs, aboutOff = false) }
+        val chat = vm()
+        chat.planResearch("How do heat pumps work in winter?")
+        val message = waitCard(ResearchRun.PLAN)
+        val run = ResearchJob.decode(message.content)!!
+        assertEquals("", run.forYou)
+        assertTrue("planner prompt was sent", plans.isNotEmpty())
+        assertTrue("unrelated memories excluded: $plans", plans.all { "Bergfex" !in it && "gravel bike" !in it && "rye bread" !in it && "User context" !in it })
+    }
+
+    @Test fun matchingPersonalMemoryIsKeptInResearchPlans() = MockWebServer().use { s ->
+        runBlocking {
+            AppDb.get(app).dao().insert(Memory(text = "Rides a blue Bergfex gravel bike", createdAt = 1L))
+            AppDb.get(app).dao().insert(Memory(text = "Has a heat pump from Nordtherm", createdAt = 2L))
+        }
+        val plans = CopyOnWriteArrayList<String>()
+        model(s, plans)
+        val base = one(url = s.url("/").toString(), key = "k", chatModel = "m")
+        Prefs.get(app).update { it.copy(servers = base.servers, jobs = base.jobs, aboutOff = false) }
+        val chat = vm()
+        chat.planResearch("How do heat pumps work in winter?")
+        val message = waitCard(ResearchRun.PLAN)
+        val run = ResearchJob.decode(message.content)!!
+        assertTrue("matching memory kept: ${run.forYou}", "Nordtherm" in run.forYou)
+        assertTrue("unrelated memory excluded: ${run.forYou}", "Bergfex" !in run.forYou)
+        assertTrue("planner prompt keeps matching memory: $plans", plans.isNotEmpty() && plans.all { "Nordtherm" in it && "Bergfex" !in it })
     }
 }
