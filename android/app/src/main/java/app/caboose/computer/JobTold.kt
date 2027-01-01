@@ -15,7 +15,14 @@ object JobTold {
     private const val ONCE = "and nothing is done twice."
     private fun at(note: JobNote) = ComputerWords.name(note.name)
 
-    fun refused(note: JobNote, now: Long) = both(JobFace.of(note, null, here = true, paired = true, now).lines.joinToString(" "), if (note.refused == ComputerWhy.Unreachable) "The same call again asks for the same job, $ONCE" else "")
+    fun refused(note: JobNote, now: Long) = both(
+        JobFace.of(note, null, here = true, paired = true, now).lines.joinToString(" "),
+        when (note.refused) {
+            ComputerWhy.Unreachable -> "The same call again asks for the same job, $ONCE"
+            ComputerWhy.Unclear -> "It is not known whether it ran. Do not start it again without the user's say-so."
+            else -> ""
+        },
+    )
 
     fun goesOn(note: JobNote, here: Boolean) = both("It goes on at ${at(note)}" + if (here) "." else ", which cannot be reached now.", "It is work ${note.work}. The card in the chat shows how it ends. Do not start it again.")
 
@@ -28,7 +35,7 @@ object JobTold {
     /** [files] is the part with names of files, which is text from outside. [before]: it was done before this call. */
     fun over(note: JobNote, work: ComputerWork, before: Boolean, now: Long, files: String = "", put: String = "") =
         both(JobFace.of(note, work, here = true, paired = true, now).lines.joinToString(" ") + files,
-            "It is work ${note.work} at ${at(note)}.$put" + if (before) " It was done before this call and was not started again. If the user wants it once more all the same, make the same call again." else "")
+            "It is work ${note.work} at ${at(note)}.$put" + if (!before) "" else if ((work.state as? ComputerWorkState.Failed)?.content?.why == ComputerWhy.Unclear) " It was not started again. It is not known whether it ran. Do not start it again without the user's say-so." else " It was done before this call and was not started again. If the user wants it once more all the same, make the same call again.")
 
     /** What a computer has for this phone. [own] is what lies in Caboose's own folder, null when that could not be read. */
     fun look(name: String, here: Boolean, folders: List<SharedFolder>, own: ComputerOwnFolder?, inOwn: List<ComputerItem>?): String {

@@ -13,7 +13,12 @@ nonisolated enum JobTold {
     private static func at(_ note: JobNote) -> String { ComputerWords.name(note.name) }
 
     static func refused(_ note: JobNote, now: Int) -> String {
-        both(JobFace.of(note, nil, here: true, paired: true, now: now).lines.joined(separator: " "), note.refused == .unreachable ? "The same call again asks for the same job, \(once)" : "")
+        let model: String = switch note.refused {
+        case .unreachable?: "The same call again asks for the same job, \(once)"
+        case .unclear?: "It is not known whether it ran. Do not start it again without the user's say-so."
+        default: ""
+        }
+        return both(JobFace.of(note, nil, here: true, paired: true, now: now).lines.joined(separator: " "), model)
     }
 
     static func goesOn(_ note: JobNote, here: Bool) -> String {
@@ -32,8 +37,12 @@ nonisolated enum JobTold {
 
     /// `files` is the part with names of files, which is text from outside. `before`: it was done before this call.
     static func over(_ note: JobNote, _ work: ComputerWork, before: Bool, now: Int, files: String = "", put: String = "") -> String {
-        both(JobFace.of(note, work, here: true, paired: true, now: now).lines.joined(separator: " ") + files,
-             "It is work \(note.work) at \(at(note)).\(put)" + (before ? " It was done before this call and was not started again. If the user wants it once more all the same, make the same call again." : ""))
+        let again: String
+        if !before { again = "" }
+        else if case .failed(let f) = work.state, f.why == .unclear { again = " It was not started again. It is not known whether it ran. Do not start it again without the user's say-so." }
+        else { again = " It was done before this call and was not started again. If the user wants it once more all the same, make the same call again." }
+        return both(JobFace.of(note, work, here: true, paired: true, now: now).lines.joined(separator: " ") + files,
+                    "It is work \(note.work) at \(at(note)).\(put)\(again)")
     }
 
     /// What a computer has for this phone. `inOwn` is what lies in Caboose's own folder, nil when that could not be read.

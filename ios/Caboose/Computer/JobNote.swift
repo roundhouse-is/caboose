@@ -61,15 +61,15 @@ nonisolated struct JobFace: Equatable, Sendable {
     static let kept = 8 * Since.day
 
     /// `work` is the newest that is known, nil when nothing is. `here`: the computer is reached now, so that a tap can do something. `paired`: it
-    /// is still a computer of this phone.
-    static func of(_ note: JobNote, _ work: ComputerWork?, here: Bool, paired: Bool, now: Int) -> JobFace {
+    /// is still a computer of this phone. `loaded`: the computer's current state has loaded (`.here`, not `.asking`).
+    static func of(_ note: JobNote, _ work: ComputerWork?, here: Bool, paired: Bool, now: Int, loaded: Bool = false) -> JobFace {
         let at = ComputerWords.name(note.name)
         func face(_ tone: Tone, _ lines: [String], _ taps: [JobTap] = [], _ rows: [String] = []) -> JobFace {
             JobFace(title: JobWords.title(note), tone: tone, lines: lines.filter { !$0.isEmpty }, taps: paired && here ? taps : [], rows: rows)
         }
         let away = !paired ? ComputerWords.notConnected(note.name) : !here ? "\(at) cannot be reached now." : ""
         let there = away.isEmpty ? "" : "\(away) It goes on there."
-        guard let known = work ?? note.last else {
+        guard var known = work ?? note.last else {
             if note.refused == .unreachable { return face(.bad, ["\(at) did not answer. It is not known whether it began."], [.tryAgain]) }
             if let why = note.refused {
                 let unclear = why == .unclear
@@ -79,6 +79,12 @@ nonisolated struct JobFace: Equatable, Sendable {
             return face(paired && here ? .going : .over, [!paired ? away : !here ? there : "It starts at \(at)."])
         }
         if !WorkRules.isOver(known), Int(known.started) + kept < now { return face(.over, ["How it ended is not known any more."]) }
+        if work == nil, loaded, here, paired, !WorkRules.isOver(known) {
+            if case .needsOk(let card) = known.state, Int(card.until) <= now, note.yes != true {
+                return face(.over, ["Nobody answered in time, so nothing was done."])
+            }
+            known = JobRun.unclear(note, now: now)
+        }
         let lost = JobWords.loses(note), wentOn = note.wentOn == true
         let undone = JobWords.undone(note)
         let undo: [JobTap] = note.undone == nil && WorkRules.undo(known) != nil && now < Int(known.started) + undoFor ? [.undo] : []

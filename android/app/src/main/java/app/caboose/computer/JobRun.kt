@@ -93,12 +93,26 @@ class JobRun(
                 val card = card(work)!!
                 answered += card.ok
                 val said = rule.to(note.work, card)
-                if (said != null) { write { it.copy(yes = true, byRule = true, answered = card.ok) }; continue }
+                if (said != null) {
+                    if (isUnclear(said)) {
+                        val failed = unclear(note, now())
+                        write { it.copy(yes = true, byRule = true, answered = card.ok, last = failed) }
+                        return@coroutineScope End.Over(note, failed)
+                    }
+                    write { it.copy(yes = true, byRule = true, answered = card.ok) }
+                    continue
+                }
                 lost = rule.lost
                 val yes = person(note, card, ::card) ?: return@coroutineScope if (desk.work(note.work).let { it == null || card(it)?.ok == card.ok }) End.Waits(note, card, lost) else continue
                 write { it.copy(yes = yes, byRule = false, answered = card.ok) }
+                val answer = answers.answer(note.work, card, null, yes, byItself = false)
                 // One that did not reach the computer is asked again by the card, which stays open there.
-                if (answers.answer(note.work, card, null, yes, byItself = false) == null) return@coroutineScope End.Waits(note, card, lost = yes || lost)
+                if (answer == null) return@coroutineScope End.Waits(note, card, lost = yes || lost)
+                if (yes && isUnclear(answer)) {
+                    val failed = unclear(note, now())
+                    write { it.copy(last = failed) }
+                    return@coroutineScope End.Over(note, failed)
+                }
             }
             @Suppress("UNREACHABLE_CODE") End.GoesOn(note, true)
         } finally { watch.cancel() }
@@ -135,7 +149,11 @@ class JobRun(
                 val w = work(n.work) ?: n.last
                 when {
                     n.undone != null -> null
-                    w == null -> if (n.refused == null || n.refused == ComputerWhy.Unreachable) Before(n, Then.Same, null) else null
+                    w == null -> when (n.refused) {
+                        null, ComputerWhy.Unreachable -> Before(n, Then.Same, null)
+                        ComputerWhy.Unclear -> Before(n, Then.Over, unclear(n, now))
+                        else -> null
+                    }
                     WorkRules.isOver(w) -> if (n.yes == false || !did(w)) null else Before(n, Then.Over, w)
                     w.started + JobFace.KEPT < now -> null
                     // An answer that got lost may have counted, so that one is asked about.
@@ -150,7 +168,27 @@ class JobRun(
             notes.filter { it.press?.label == press.label && it.press.website == press.website }.firstNotNullOfOrNull { n -> before(listOf(n), null, computer, now, work) { false } }
 
         /** A press went out, unless it never began or was said no to. Of any other nobody here can say that the page is as it was. */
-        fun wentOut(end: End): Boolean = when (end) { is End.Refused -> false; is End.Over -> did(end.work); is End.GoesOn, is End.Waits -> true }
+        fun wentOut(end: End): Boolean = when (end) { is End.Refused -> end.note.refused == ComputerWhy.Unclear; is End.Over -> did(end.work); is End.GoesOn, is End.Waits -> true }
+
+        /** Whether a computer answer says the outcome is unknown (for example after a restart). */
+        fun isUnclear(result: ComputerCallResult?): Boolean =
+            (result as? ComputerCallResult.Fault)?.content?.why == ComputerWhy.Unclear
+
+        /** A terminal unclear record for a work whose outcome is unknown (for example after a restart). */
+        fun unclear(note: JobNote, now: Long): ComputerWork =
+            note.last?.copy(state = ComputerWorkState.Failed(ComputerFault(ComputerWhy.Unclear)))
+                ?: ComputerWork(
+                    work = note.work,
+                    kind = when {
+                        note.press != null -> ComputerWorkKind.Act
+                        note.what is ComputerWhat.Put -> ComputerWorkKind.Put
+                        note.what is ComputerWhat.Sort -> ComputerWorkKind.Sort
+                        else -> ComputerWorkKind.Job
+                    },
+                    place = note.press?.website ?: note.folder,
+                    started = now,
+                    state = ComputerWorkState.Failed(ComputerFault(ComputerWhy.Unclear)),
+                )
 
         /**
          * [press] with the mark that a typed password waits ([typed], kept by [hold]): it is forgotten before the press begins, because a run that is

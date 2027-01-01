@@ -65,9 +65,9 @@ data class JobFace(val title: String, val tone: Tone, val lines: List<String>, v
 
         /**
          * [work] is the newest that is known, null when nothing is. [here]: the computer is reached now, so that a tap can do something. [paired]:
-         * it is still a computer of this phone.
+         * it is still a computer of this phone. [loaded]: the computer's current state has loaded (`Reach.Here`, not `Asking`).
          */
-        fun of(note: JobNote, work: ComputerWork?, here: Boolean, paired: Boolean, now: Long): JobFace {
+        fun of(note: JobNote, work: ComputerWork?, here: Boolean, paired: Boolean, now: Long, loaded: Boolean = false): JobFace {
             val at = ComputerWords.name(note.name)
             val known = work ?: note.last
             fun face(tone: Tone, lines: List<String>, taps: List<JobTap> = emptyList(), rows: List<String> = emptyList()) =
@@ -81,8 +81,14 @@ data class JobFace(val title: String, val tone: Tone, val lines: List<String>, v
             }
             if (known == null) return face(if (paired && here) Tone.Going else Tone.Over, listOf(if (!paired) away else if (!here) "$away It goes on there." else "It starts at $at."))
             if (!WorkRules.isOver(known) && known.started + KEPT < now) return face(Tone.Over, listOf("How it ended is not known any more."))
+            val shown = if (work == null && loaded && here && paired && !WorkRules.isOver(known)) {
+                if ((known.state as? ComputerWorkState.NeedsOk)?.content?.let { it.until <= now && note.yes != true } == true) {
+                    return face(Tone.Over, listOf("Nobody answered in time, so nothing was done."))
+                }
+                JobRun.unclear(note, now)
+            } else known
             val lost = JobWords.loses(note)
-            return when (val s = known.state) {
+            return when (val s = shown.state) {
                 is ComputerWorkState.Waiting -> face(Tone.Going, listOf(if (s.content.place <= 1) "It is next at $at." else "It waits at $at. ${s.content.place - 1} before it.", lost, goesOn(away)), listOf(JobTap.Stop))
                 ComputerWorkState.Going -> face(Tone.Going, listOf(JobWords.going(at), lost, goesOn(away)), listOf(JobTap.Stop))
                 is ComputerWorkState.NeedsOk -> {
@@ -92,18 +98,18 @@ data class JobFace(val title: String, val tone: Tone, val lines: List<String>, v
                     JobFace(q.title, Tone.Asks, listOf(if (note.yes == true && note.answered != null && note.answered != card.ok) JobWords.CHANGED else "").filter { it.isNotEmpty() } + q.lines + listOf(away).filter { it.isNotEmpty() }, if (!paired || !here) emptyList() else listOfNotNull(JobTap.ShowList.takeIf { card.deed != ComputerDeed.Press && card.count != q.rows.size }, JobTap.No, JobTap.Yes), q.rows, q.at)
                 }
                 is ComputerWorkState.Stopped -> {
-                    val go = if (note.wentOn || note.yes == false) emptyList() else listOfNotNull(JobTap.GoOn.takeIf { note.what?.let { WorkRules.next(known, it) } != null })
-                    face(Tone.Over, listOf(JobWords.stopped(note, s.content, at), if (s.content.ending == true) "One file is still on its way." else "", JobWords.left(s.content.leftBehind)) + undone(note), undo(note, known, now) + go)
+                    val go = if (note.wentOn || note.yes == false) emptyList() else listOfNotNull(JobTap.GoOn.takeIf { note.what?.let { WorkRules.next(shown, it) } != null })
+                    face(Tone.Over, listOf(JobWords.stopped(note, s.content, at), if (s.content.ending == true) "One file is still on its way." else "", JobWords.left(s.content.leftBehind)) + undone(note), undo(note, shown, now) + go)
                 }
                 is ComputerWorkState.Ended -> face(if (note.undone != null || note.yes == false) Tone.Over else Tone.Done,
-                    listOf(JobWords.ended(known, note, s.content, at), JobWords.tried(known), JobWords.left(s.content.leftBehind), auto(note)) + undone(note),
-                    undo(note, known, now) + again(note, known), if (note.undone == null) JobWords.notDone(known.tried) + JobWords.names(s.content.files, s.content.count) else emptyList())
+                    listOf(JobWords.ended(shown, note, s.content, at), JobWords.tried(shown), JobWords.left(s.content.leftBehind), auto(note)) + undone(note),
+                    undo(note, shown, now) + again(note, shown), if (note.undone == null) JobWords.notDone(shown.tried) + JobWords.names(s.content.files, s.content.count) else emptyList())
                 is ComputerWorkState.Failed -> {
                     val unclear = s.content.why == ComputerWhy.Unclear
-                    val isWebsite = note.press != null || known.kind == ComputerWorkKind.Act
-                    val isFiles = !isWebsite && (note.what != null || known.kind in setOf(ComputerWorkKind.Job, ComputerWorkKind.Put, ComputerWorkKind.Sort))
-                    val taps = (if (unclear) listOfNotNull(JobTap.TryAgainWarned.takeIf { !note.wentOn && note.what != null }) else again(note, known)) + without(note, known)
-                    face(Tone.Bad, listOf(JobWords.why(s.content.why, at, website = isWebsite, files = isFiles), JobWords.tried(known), if (unclear) "" else JobWords.nothing(note)), taps, JobWords.notDone(known.tried))
+                    val isWebsite = note.press != null || shown.kind == ComputerWorkKind.Act
+                    val isFiles = !isWebsite && (note.what != null || shown.kind in setOf(ComputerWorkKind.Job, ComputerWorkKind.Put, ComputerWorkKind.Sort))
+                    val taps = (if (unclear) listOfNotNull(JobTap.TryAgainWarned.takeIf { !note.wentOn && note.what != null }) else again(note, shown)) + without(note, shown)
+                    face(Tone.Bad, listOf(JobWords.why(s.content.why, at, website = isWebsite, files = isFiles), JobWords.tried(shown), if (unclear) "" else JobWords.nothing(note)), taps, JobWords.notDone(shown.tried))
                 }
             }
         }

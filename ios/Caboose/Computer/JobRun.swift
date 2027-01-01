@@ -71,7 +71,13 @@ struct JobRun {
     static func before(_ notes: [JobNote], _ what: ComputerWhat, _ computer: ComputerId, now: Int, work: (ComputerId) -> ComputerWork?, got: (JobNote) -> Bool) -> Before? {
         let all = notes.filter { $0.computer == computer && $0.what == what }.compactMap { n -> Before? in
             if n.undone != nil { return nil }
-            guard let w = work(n.work) ?? n.last else { return n.refused == nil || n.refused == .unreachable ? Before(note: n, then: .same) : nil }
+            guard let w = work(n.work) ?? n.last else {
+                switch n.refused {
+                case nil, .unreachable?: return Before(note: n, then: .same)
+                case .unclear?: return Before(note: n, then: .over(unclear(n, now: now)))
+                default: return nil
+                }
+            }
             if WorkRules.isOver(w) { return n.yes == false || !did(w) ? nil : Before(note: n, then: .over(w)) }
             if Int(w.started) + JobFace.kept < now { return nil }
             // An answer that got lost may have counted, so that one is asked about.
@@ -83,7 +89,23 @@ struct JobRun {
     }
     /// A press went out, unless it never began or was said no to. Of any other nobody here can say that the page is as it was.
     static func wentOut(_ end: End) -> Bool {
-        switch end { case .refused: false; case .over(_, let work): did(work); case .goesOn, .waits: true }
+        switch end { case .refused(let n): n.refused == .unclear; case .over(_, let work): did(work); case .goesOn, .waits: true }
+    }
+    /// Whether a computer answer says the outcome is unknown (for example after a restart).
+    nonisolated static func isUnclear(_ result: ComputerCallResult?) -> Bool {
+        if case .fault(let f)? = result { f.why == .unclear } else { false }
+    }
+    /// A terminal unclear record for a work whose outcome is unknown (for example after a restart).
+    nonisolated static func unclear(_ note: JobNote, now: Int) -> ComputerWork {
+        if let last = note.last {
+            return ComputerWork(work: last.work, kind: last.kind, place: last.place, started: last.started, doing: last.doing, state: .failed(.init(why: .unclear)), tried: last.tried)
+        }
+        let kind: ComputerWorkKind
+        if note.press != nil { kind = .act }
+        else if case .put? = note.what { kind = .put }
+        else if case .sort? = note.what { kind = .sort }
+        else { kind = .job }
+        return ComputerWork(work: note.work, kind: kind, place: note.press?.website ?? note.folder ?? "", started: Int64(now), state: .failed(.init(why: .unclear)))
     }
     /// `press` with the mark that a typed password waits (`typed`, kept by `hold`): it is forgotten before the press begins, because a run that is
     /// stopped in the middle never comes back here and the press may have gone out. It is put back only where the press never began or was said no to.
@@ -132,7 +154,15 @@ struct JobRun {
             if WorkRules.isOver(work) { return .over(note, work) }
             guard let card = Self.card(work) else { continue }
             answered.insert(card.ok)
-            if try await rule.to(id, card, lost: &lost) != nil { write { $0.yes = true; $0.byRule = true; $0.answered = card.ok }; continue }
+            if let said = try await rule.to(id, card, lost: &lost) {
+                if Self.isUnclear(said) {
+                    let failed = Self.unclear(note, now: now())
+                    write { $0.yes = true; $0.byRule = true; $0.answered = card.ok; $0.last = failed }
+                    return .over(note, failed)
+                }
+                write { $0.yes = true; $0.byRule = true; $0.answered = card.ok }
+                continue
+            }
             guard let yes = await person(note, card) else {
                 try Task.checkCancellation()
                 if let now = Self.card(desk.work(id)), now.ok != card.ok { continue }
@@ -141,7 +171,12 @@ struct JobRun {
             }
             write { $0.yes = yes; $0.byRule = nil; $0.answered = card.ok }
             // One that did not reach the computer is asked again by the card, which stays open there.
-            if try await answers.answer(id, card, nil, yes: yes, byItself: false) == nil { return .waits(note, lost: yes || lost) }
+            guard let answer = try await answers.answer(id, card, nil, yes: yes, byItself: false) else { return .waits(note, lost: yes || lost) }
+            if yes, Self.isUnclear(answer) {
+                let failed = Self.unclear(note, now: now())
+                write { $0.last = failed }
+                return .over(note, failed)
+            }
         }
     }
 

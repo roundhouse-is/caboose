@@ -15,7 +15,10 @@ struct JobCardRow: View {
         let left = work == nil && kept.last == nil && kept.refused == nil && desk.view.reach == .here && !JobRun.starts.contains(kept.work)
         let note: JobNote = if left { { var n = kept; n.refused = .unreachable; return n }() } else { kept }
         let card: ComputerOkCard? = if case .needsOk(let c)? = (work ?? note.last)?.state { c } else { nil }
-        let face = JobFace.of(note, work, here: desk.view.reach == .here || desk.view.reach == .asking, paired: desk.view.computer?.access == .in, now: now)
+        let paired = desk.view.computer?.access == .in
+        let here = desk.view.reach == .here || desk.view.reach == .asking
+        let loaded = desk.view.reach == .here && desk.view.computer?.state != nil && paired && !JobRun.starts.contains(note.work)
+        let face = JobFace.of(note, work, here: here, paired: paired, now: now, loaded: loaded)
         let open = desk.view.computer != nil && (face.tone == .going || face.tone == .asks || note.refused != nil && work == nil)
         let gate = JobNotes.waiting(note.work)?.approval
         let mine = list?.ok == card?.ok ? list : nil
@@ -40,7 +43,11 @@ struct JobCardRow: View {
             try? await Task.sleep(for: .seconds(Int(until) - now + 1))
             now = Int(Date().timeIntervalSince1970)
         }
-        .onChange(of: work, initial: true) { if let work, work != note.last, let c = entry.modelContext { JobNotes.change(c, note.work) { $0.last = work } } }
+        .onChange(of: work, initial: true) {
+            if let work, work != note.last, note.last.map(WorkRules.isOver) != true || WorkRules.isOver(work), let c = entry.modelContext {
+                JobNotes.change(c, note.work) { $0.last = work }
+            }
+        }
     }
 }
 

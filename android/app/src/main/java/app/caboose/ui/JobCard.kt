@@ -57,6 +57,7 @@ import app.caboose.computer.JobNotes
 import app.caboose.computer.JobRun
 import app.caboose.computer.JobTap
 import app.caboose.computer.SignInNote
+import app.caboose.computer.WorkRules
 import app.caboose.computer.BrowserLinks
 import app.caboose.data.Message
 import kotlinx.coroutines.delay
@@ -131,11 +132,13 @@ fun JobCardRow(m: Message) {
     val until = ((work ?: note.last)?.state as? ComputerWorkState.NeedsOk)?.content?.until
     var now by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
     LaunchedEffect(until) { now = System.currentTimeMillis() / 1000; until?.let { delay(maxOf(0, it - now) * 1000 + 1000); now = System.currentTimeMillis() / 1000 } }
+    val paired = view.computer?.access == ComputerStanding.In
     val here = view.reach == ComputerDesk.Reach.Here || view.reach == ComputerDesk.Reach.Asking
-    val face = JobFace.of(note, work, here, view.computer?.access == ComputerStanding.In, now)
+    val loaded = view.reach == ComputerDesk.Reach.Here && view.computer?.state != null && paired && note.work !in JobRun.starts
+    val face = JobFace.of(note, work, here, paired, now, loaded = loaded)
     val open = face.tone == JobFace.Tone.Going || face.tone == JobFace.Tone.Asks || note.refused != null && work == null
     if (open && view.computer != null) LaunchedEffect(desk) { desk.watch() }
-    LaunchedEffect(work) { if (work != null && work != note.last) JobNotes.change(ctx, note.work) { it.copy(last = work) } }
+    LaunchedEffect(work) { if (work != null && work != note.last && (note.last?.let(WorkRules::isOver) != true || WorkRules.isOver(work))) JobNotes.change(ctx, note.work) { it.copy(last = work) } }
 
     val uiMap by JobCardState.flow().collectAsState()
     val ui = uiMap[note.work] ?: JobCardUi()

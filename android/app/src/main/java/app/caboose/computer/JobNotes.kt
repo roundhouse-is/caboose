@@ -27,6 +27,22 @@ object JobNotes {
         if (next != note) dao.update(row.copy(content = next.encode()))
     } }
 
+    /** Applies an `Allow` answer onto [note], recording terminal `Failed(Unclear)` when a yes is unclear. */
+    internal fun afterAllow(note: JobNote, ok: ComputerId, yes: Boolean, result: ComputerCallResult, now: Long): JobNote {
+        val updated = note.copy(yes = yes, byRule = false, answered = ok)
+        return if (yes && JobRun.isUnclear(result)) updated.copy(last = JobRun.unclear(updated, now)) else updated
+    }
+
+    /** What [JobTap.TryAgainWarned] sends: narrows to timed-out files only when every file in the job is accounted for. */
+    internal fun retryWarned(note: JobNote, work: ComputerWork?): ComputerWhat? {
+        val job = (note.what as? ComputerWhat.Job)?.content
+        val tried = work?.tried
+        val accounted = tried != null && tried.worked >= 0 && tried.failed >= 0 && tried.more == null &&
+            tried.worked.toLong() + tried.failed.toLong() == tried.asked.toLong()
+        val retry = if (work != null && job != null && accounted) WorkRules.toTryAgain(work).takeIf { it.isNotEmpty() }?.let { ComputerWhat.Job(job.copy(from = it)) } else null
+        return retry ?: note.what
+    }
+
     suspend fun ended(ctx: Context, work: ComputerId, end: ComputerWork) = change(ctx, work) { it.copy(last = end) }
 
     /** Null when it was done. */
@@ -62,9 +78,12 @@ object JobNotes {
                 if (open != null && list == null && Gates.resolve(open.id, yes, prefs = Prefs.get(ctx))) return null
                 val result = desk.answers()?.answer(note.work, card, list, yes, byItself = false)
                 if (result == null) return ComputerDesk.Said.NotReached
-                change(ctx, note.work) { it.copy(yes = yes, byRule = false, answered = card.ok) }
+                val unclear = yes && JobRun.isUnclear(result)
+                val now = System.currentTimeMillis() / 1000
+                change(ctx, note.work) { afterAllow(it, card.ok, yes, result, now) }
                 app.caboose.actions.ActionsStore.runAnswered(AppDb.get(ctx), m.conversationId)
-                (result as? ComputerCallResult.Fault)?.takeIf { it.content.why != ComputerWhy.Changed && it.content.why != ComputerWhy.Expired }?.let { ComputerDesk.said(it, inside = true, away = null) }.also { desk.refresh() }
+                desk.refresh()
+                if (unclear) null else (result as? ComputerCallResult.Fault)?.takeIf { it.content.why != ComputerWhy.Changed && it.content.why != ComputerWhy.Expired }?.let { ComputerDesk.said(it, inside = true, away = null) }
             }
             JobTap.ShowList -> null
             JobTap.Stop -> bad(hear(ComputerCall.Stop(ComputerCallStopInner(note.work)))).also { desk.refresh() }
@@ -82,10 +101,7 @@ object JobNotes {
                 change(ctx, note.work) { it.copy(last = began, refused = if (began != null) null else (heard.result as? ComputerCallResult.Fault)?.content?.why ?: it.refused) }
                 bad(heard)
             } else anew(ComputerWhat.Job(job!!.copy(from = WorkRules.toTryAgain(work))))
-            JobTap.TryAgainWarned -> {
-                val retry = if (work != null && job != null) WorkRules.toTryAgain(work).takeIf { it.isNotEmpty() }?.let { ComputerWhat.Job(job.copy(from = it)) } else null
-                anew(retry ?: note.what ?: return null)
-            }
+            JobTap.TryAgainWarned -> anew(retryWarned(note, work) ?: return null)
             JobTap.Without -> anew(ComputerWhat.Job(job!!.copy(from = WorkRules.withoutThoseInTheWay(work ?: return null, job))))
         }
     }

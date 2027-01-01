@@ -34,6 +34,21 @@ enum JobNotes {
         chat.resolve(.no)
     }
 
+    /// Applies an `Allow` answer onto `note`, recording terminal `Failed(unclear)` when a yes is unclear.
+    nonisolated static func afterAllow(_ note: inout JobNote, ok: ComputerId, yes: Bool, result: ComputerCallResult, now: Int) {
+        note.yes = yes; note.byRule = nil; note.answered = ok
+        if yes, JobRun.isUnclear(result) { note.last = JobRun.unclear(note, now: now) }
+    }
+
+    /// What `JobTap.tryAgainWarned` sends: narrows to timed-out files only when every file in the job is accounted for.
+    nonisolated static func retryWarned(_ note: JobNote, _ work: ComputerWork?) -> ComputerWhat? {
+        guard case .job(let job)? = note.what, let work, let tried = work.tried,
+              tried.worked >= 0, tried.failed >= 0, tried.more == nil,
+              Int64(tried.worked) + Int64(tried.failed) == Int64(tried.asked) else { return note.what }
+        let files = WorkRules.toTryAgain(work)
+        return files.isEmpty ? note.what : .job(.init(job: job.job, from: files))
+    }
+
     /// Nil when it was done.
     static func tap(_ entry: Entry, _ note: JobNote, _ tap: JobTap, _ list: CardList? = nil) async -> ComputerDesk.Said? {
         guard let context = entry.modelContext else { return .failed }
@@ -66,9 +81,12 @@ enum JobNotes {
             // The chat that waits for the answer hears it first, and says it to the computer.
             if list == nil, let chat = waiting(note.work) { chat.resolve(yes ? .once : .no); return nil }
             guard let result = try? await desk.answers()?.answer(note.work, card, list, yes: yes, byItself: false) else { return .notReached }
-            change { $0.yes = yes; $0.byRule = nil; $0.answered = card.ok }
+            let unclear = yes && JobRun.isUnclear(result)
+            let now = Int(Date().timeIntervalSince1970)
+            change { JobNotes.afterAllow(&$0, ok: card.ok, yes: yes, result: result, now: now) }
             if let chat = entry.chat?.id { AutomationRun.answered(chat, context) }
             await desk.refresh()
+            if unclear { return nil }
             if case .fault(let f) = result, f.why != .changed, f.why != .expired { return ComputerDesk.said(result, inside: true, away: nil) }
             return nil
         case .showList: return nil
@@ -102,12 +120,7 @@ enum JobNotes {
             }
             return bad(heard)
         case .tryAgainWarned:
-            var retry: ComputerWhat?
-            if let work, let job {
-                let files = WorkRules.toTryAgain(work)
-                if !files.isEmpty { retry = .job(.init(job: job.job, from: files)) }
-            }
-            guard let what = retry ?? note.what else { return nil }
+            guard let what = JobNotes.retryWarned(note, work) else { return nil }
             return await anew(what)
         case .without:
             guard let work, let job else { return nil }
