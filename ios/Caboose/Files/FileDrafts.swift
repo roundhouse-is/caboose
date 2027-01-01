@@ -10,6 +10,8 @@ import UIKit
         var pdf: Data?
         /// The Message-ID of a picked mail: two mailboxes can have the same one.
         var from = ""
+        /// Owner decision 4: per-attachment Redact toggle, default OFF.
+        var redact = false
         /// As it goes to a chat model that `sees` or not. Another one can be chosen until it is sent.
         func seen(_ sees: Bool) -> Draft { var d = self; if !sees { d.text.shown = []; d.pictures = [] }; return d }
     }
@@ -134,6 +136,11 @@ import UIKit
     }
     func stop() { work?.cancel() }
     func remove(_ d: Draft) { all.removeAll { $0.id == d.id } }
+    /// Sets the per-attachment Redact toggle (owner decision 4: default OFF).
+    func setRedact(_ id: UUID, _ on: Bool) {
+        guard let i = all.firstIndex(where: { $0.id == id }) else { return }
+        all[i].redact = on
+    }
     /// Replaces the waiting files with a restored draft.
     func replace(_ drafts: [Draft]) { all = drafts; problem = nil }
     /// The files for a message that goes out. Nothing stays.

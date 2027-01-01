@@ -144,6 +144,10 @@ struct ToolContext {
     var lookupSnapshot: (@MainActor @Sendable () async throws -> LookupSources.Snapshot)? = nil
     /// Whether this chat is temporary, set from the chat's own flag.
     var temporary = false
+    /// Whether third-party reader fallbacks may run for `web_fetch`. False by default in temporary chats (#483).
+    var allowReaderFallbacks = true
+    /// Whether outgoing network requests should include ephemeral/no-log headers (#483).
+    var ephemeral = false
     /// Mail for `calendar_read` when the calendar and folders are empty.
     var lookupMail: @MainActor @Sendable (Day, Day, String) async -> DayLookup.Mail = { _, _, _ in .notSearched("No mail account is connected.") }
     /// Stands in for EventKit in tests and seeded chats. Nil reads the phone's calendars.
@@ -331,7 +335,7 @@ enum Tools {
             let url = Web.whole(a.text("url")), first = a.text("search").isEmpty && a.text("parts").isEmpty
             if PageKinds.isResults(url) { return WebPages.results }
             do {
-                return try await WebPages.read(url, search: a.text("search"), parts: a.text("parts"), room: c.room, onRead: { c.onRead($0) }, onPage: { p in
+                return try await WebPages.read(url, search: a.text("search"), parts: a.text("parts"), room: c.room, allowReaderFallbacks: c.allowReaderFallbacks, ephemeral: c.ephemeral, onRead: { c.onRead($0) }, onPage: { p in
                     if first, !url.isEmpty {
                         c.onReadPage(ReadPageCard.done(p, readBy: PageReading.sourceLine(p.readBy), privateTask: c.privateByDefault))
                     }
@@ -497,9 +501,9 @@ enum Tools {
 
     /// What a chat carries. It follows the server and the user's switches and never the message, so it is the same on every turn. `mail` is
     /// what the mailboxes allow.
-    static func offered(_ caps: Caps, _ level: (Tool) -> Permission, mail: Set<String> = [], temporary: Bool, calendar: Bool = true, calendarWrite: Bool = true, contacts: Bool = true) -> [Tool] {
+    static func offered(_ caps: Caps, _ level: (Tool) -> Permission, mail: Set<String> = [], temporary: Bool, calendar: Bool = true, calendarWrite: Bool = true, contacts: Bool = true, privacy: TempPrivacyState? = nil, localModelAvailable: Bool = false) -> [Tool] {
         guard caps.tools else { return [] }
-        return all.filter {
+        let base = all.filter {
             level($0) != .off && caps.offers($0.name)
                 && (!MailTools.names.contains($0.name) || mail.contains($0.name))
                 && !(temporary && saved.contains($0.name))
@@ -507,6 +511,8 @@ enum Tools {
                 && (![EventPlan.name, CalendarChange.name].contains($0.name) || calendarWrite)
                 && ($0.name != ContactsRead.name || contacts)
         }
+        guard temporary, let privacy else { return base }
+        return TempPrivacyRules.filterTools(base, state: privacy, localModelAvailable: localModelAvailable)
     }
 
     /// Built-in tools shown in Settings, What Caboose may do.

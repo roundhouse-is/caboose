@@ -11,6 +11,8 @@ nonisolated struct ChatRequest: Sendable {
     /// Only so that a computer has read the beginning before the person asks.
     static let warm = "warm"
     var timeout: TimeInterval? = nil
+    /// Adds ephemeral/no-log headers where supported (temporary chat or Private mode).
+    var ephemeral = false
 
     var body: String { body(marks: false) }
     /// `marks` asks the prompt cache of a Claude model to keep what the next turn sends again.
@@ -197,7 +199,7 @@ nonisolated struct Server: ChatBackend, Sendable {
         return URLSession(configuration: c, delegate: NoRedirect(), delegateQueue: nil)
     }()
 
-    private func request(_ path: String, intent: String = "interactive", timeout: TimeInterval? = nil) throws -> URLRequest {
+    private func request(_ path: String, intent: String = "interactive", timeout: TimeInterval? = nil, ephemeral: Bool = false) throws -> URLRequest {
         if computer != nil { throw ServerError(kind: .refused, message: "\(name.isEmpty ? "The computer" : name) does not do this yet.", again: true) }
         guard let u = URL(string: url + path) else { throw ServerError(kind: .unreachable, message: "The server address is not valid. Check it in Settings.") }
         if shut { throw ServerError(kind: .refused, code: 401, message: KeyShut.words("key")).by(name) }
@@ -206,6 +208,7 @@ nonisolated struct Server: ChatBackend, Sendable {
         if let timeout { r.timeoutInterval = timeout }
         if !key.isEmpty { r.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
         if roundhouse { r.setValue(intent, forHTTPHeaderField: "x-roundhouse-intent") }
+        if ephemeral { EphemeralHeaders.apply(to: &r, roundhouse: roundhouse) }
         r.setValue(Self.agent, forHTTPHeaderField: "User-Agent")
         // A chat puts its own id here.
         if let h = service?.session { r.setValue(Self.noChat, forHTTPHeaderField: h) }
@@ -545,6 +548,7 @@ nonisolated struct Server: ChatBackend, Sendable {
             var r = $0
             r.url = r.url?.appending(path: ResponsesBody.path); r.httpMethod = "POST"; r.httpBody = body
             r.setValue("application/json", forHTTPHeaderField: "Content-Type"); r.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+            if ask.ephemeral { EphemeralHeaders.apply(to: &r, roundhouse: false) }
             return r
         }
         let request = http.value(forHTTPHeaderField: "x-request-id")
@@ -568,7 +572,7 @@ nonisolated struct Server: ChatBackend, Sendable {
 
     /// `once` for a model that its server's list says it serves only in the Responses format, with a key.
     private func answers(_ ask: ChatRequest, _ emit: (ChatEvent) throws -> Void) async throws {
-        var r = try request(service?.responses ?? path(.chat).replacing(/chat\/completions$/, with: "responses"), intent: ask.intent)
+        var r = try request(service?.responses ?? path(.chat).replacing(/chat\/completions$/, with: "responses"), intent: ask.intent, ephemeral: ask.ephemeral)
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.setValue("text/event-stream", forHTTPHeaderField: "Accept")
@@ -600,7 +604,7 @@ nonisolated struct Server: ChatBackend, Sendable {
 
     private func once(_ ask: ChatRequest, _ emit: (ChatEvent) throws -> Void) async throws {
         if ask.model.isEmpty { throw Job.chat.unnamed }
-        var r = try request(path(.chat), intent: ask.intent, timeout: ask.timeout)
+        var r = try request(path(.chat), intent: ask.intent, timeout: ask.timeout, ephemeral: ask.ephemeral)
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.setValue("text/event-stream", forHTTPHeaderField: "Accept")

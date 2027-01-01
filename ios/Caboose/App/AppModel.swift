@@ -96,6 +96,31 @@ nonisolated struct Settings: Codable, Equatable {
     var onDeviceFormTranslation = true
     /// Language keys where the user tapped Not now on the one-time language pack prompt.
     var declinedFormPacks: Set<String> = []
+    /// Owner decision 1: temporary chat web search starts ON and remembers the last choice.
+    var tempWebSearch = true
+    /// True after the user applies the "Use Private mode" preset for new ordinary chats (#479, #483).
+    var privateMode = false
+    /// Automatic redaction default for new ordinary chats (false unless Private mode is applied).
+    var defaultRedactNewChats = false
+
+    /// Applies safe Private mode defaults to new ordinary chats without altering existing chats.
+    mutating func applyPrivateMode() -> PrivateModeResult {
+        privateMode = true
+        privateBrowser = true
+        aboutOff = true
+        searchFreeFallback = false
+        mem.sync = false
+        defaultRedactNewChats = true
+        return PrivateModeResult(
+            applied: true,
+            privateBrowser: privateBrowser,
+            aboutOff: aboutOff,
+            searchFreeFallback: searchFreeFallback,
+            memSyncOff: !mem.sync,
+            defaultRedactNewChats: defaultRedactNewChats,
+            note: TempPrivacyCopy.privateModeNote
+        )
+    }
 
     func formParallelism(server: ModelServer, model: String, program: HomeProgram?) -> Int {
         if let modelLimit = formModelConcurrency["\(server.id)|\(model)"], (1...5).contains(modelLimit) {
@@ -150,6 +175,9 @@ nonisolated struct Settings: Codable, Equatable {
         formRoleModels = read(.formRoleModels, usual.formRoleModels)
         onDeviceFormTranslation = read(.onDeviceFormTranslation, usual.onDeviceFormTranslation)
         declinedFormPacks = read(.declinedFormPacks, usual.declinedFormPacks)
+        tempWebSearch = read(.tempWebSearch, usual.tempWebSearch)
+        privateMode = read(.privateMode, usual.privateMode)
+        defaultRedactNewChats = read(.defaultRedactNewChats, usual.defaultRedactNewChats)
         if servers.isEmpty { try adopt(decoder) }
     }
     private enum Old: CodingKey { case url, models, lastURL }
@@ -254,10 +282,24 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     var kagiStartSpike = false
     #endif
     /// The built-in search. A test puts its own here, so it does not reach the web.
-    @ObservationIgnored var search: @MainActor (String) async throws -> String = { try await Web.search($0) }
+    @ObservationIgnored private var customSearch = false
+    @ObservationIgnored var search: @MainActor (String) async throws -> String = { try await Web.search($0) } {
+        didSet { customSearch = true }
+    }
     /// The same search and the pages for research.
-    @ObservationIgnored var find: @MainActor (String) async throws -> WebFound = { try await Web.find($0) }
-    @ObservationIgnored var page: @MainActor (String) async throws -> Web.Page = { try await Web.page($0) }
+    @ObservationIgnored private var customFind = false
+    @ObservationIgnored var find: @MainActor (String) async throws -> WebFound = { try await Web.find($0) } {
+        didSet { customFind = true }
+    }
+    @ObservationIgnored private var customPage = false
+    @ObservationIgnored var page: @MainActor (String) async throws -> Web.Page = { try await Web.page($0) } {
+        didSet { customPage = true }
+    }
+    /// Reads a page honoring temp chat reader-fallback and ephemeral-header controls, while respecting test mocks.
+    func readPage(_ url: String, allowReaderFallbacks: Bool, ephemeral: Bool) async throws -> Web.Page {
+        if customPage { return try await page(url) }
+        return try await PageReading.read(url, nil, allowReaderFallbacks: allowReaderFallbacks, ephemeral: ephemeral)
+    }
     /// A page read as it is for a listing, without the judge of its main content.
     @ObservationIgnored var plainPage: @MainActor (String) async throws -> Web.Page = { try await Web.page($0) }
     @ObservationIgnored private(set) lazy var research = ResearchDesk(self)
@@ -374,18 +416,79 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         lock.reset()
     }
 
-    func searchWeb(_ q: String) async -> SearchOutcome { await runSearch(q) }
+    /// True only when an on-device chat model is actually ready on this iPhone.
+    /// Hidden from temporary chat switches when false (Invariant 2).
+    @ObservationIgnored var onDeviceModelAvailable: () -> Bool = { false }
 
-    private func runSearch(_ q: String) async -> SearchOutcome {
+    func searchWeb(_ q: String, ephemeral: Bool = false) async -> SearchOutcome { await runSearch(q, ephemeral: ephemeral) }
+
+    private func runSearch(_ q: String, ephemeral: Bool = false) async -> SearchOutcome {
         let kagiBearer: (@MainActor @Sendable () -> Bearer?)? = { @MainActor @Sendable [weak self] in self?.kagi.bearerIfSignedIn() }
         let engine = SearchEngine(settings: settings, login: { k in
             let l = self.searchLogin(k)
             return SearchLoginValue(url: l.url, key: l.key, shut: self.keyShut(k))
-        }, kagiBearer: kagiBearer)
+        }, kagiBearer: kagiBearer, ephemeral: ephemeral)
         let out = await engine.run(q)
         settings.searchRests = out.rests; settings.searchLast = out.last
         lastSearchTrace = out.trace
         return out
+    }
+
+    /// Applies the one-tap "Use Private mode" preset for new ordinary chats (#479, #483).
+    @discardableResult func applyPrivateMode() -> PrivateModeResult {
+        settings.applyPrivateMode()
+    }
+
+    /// Builds provider retention, reader fallback, and proxy/IP facts for the Privacy sheet and search card (#483).
+    func networkPrivacyCard(for state: TempPrivacyState) -> NetworkPrivacyCard {
+        let localReady = onDeviceModelAvailable()
+        return NetworkPrivacyCard.build(
+            webSearchOn: state.allowWebSearch(localModelAvailable: localReady),
+            searchKind: settings.search,
+            server: settings.of(.chat),
+            roundhouse: list?.roundhouse ?? false,
+            readerFallbacksOn: state.allowReaderFallbacks(localModelAvailable: localReady),
+            ephemeralHeadersEnabled: true
+        )
+    }
+
+    /// Safe summary of ordinary-chat memory only; never reads temporary chat stores (#484).
+    func memorySummary() -> MemorySummary {
+        let rows = (try? store.context.fetch(FetchDescriptor<Memory>())) ?? []
+        let liveFacts = rows.count { !$0.never }
+        let pastSearchOn = Tools.named(PastChats.name).map { settings.level($0) != .off } ?? false
+        return MemorySummary.build(
+            aboutOff: settings.aboutOff,
+            aboutCount: settings.aboutCount,
+            liveFacts: liveFacts,
+            totalFacts: rows.count,
+            nowledgeMemOn: settings.mem.active,
+            nowledgeMemSyncOn: settings.mem.syncs,
+            pastChatSearchOn: pastSearchOn
+        )
+    }
+
+    /// Sets About me to Nothing and deletes all saved facts on this phone together (#484).
+    /// Never touches Chats, Nowledge Mem, or temporary chat stores.
+    @discardableResult func resetMemory() -> MemoryResetResult {
+        settings.aboutOff = true
+        settings.aboutGone = [:]
+        let rows = (try? store.context.fetch(FetchDescriptor<Memory>())) ?? []
+        let memoryKind = Subject.Kind.memory.rawValue
+        let meaningRows = (try? store.context.fetch(FetchDescriptor<Meaning>(predicate: #Predicate { $0.kindName == memoryKind }))) ?? []
+        for row in meaningRows { store.context.delete(row) }
+        for row in rows { store.context.delete(row) }
+        try? store.context.save()
+        return MemoryResetResult(
+            deletedFacts: rows.count,
+            clearedMeaningRows: meaningRows.count,
+            aboutMeNowOff: settings.aboutOff,
+            chatsUntouched: true,
+            nowledgeMemUntouched: true,
+            temporaryChatsUntouched: true,
+            providerLimitNote: MemorySummary.providerLimitNote,
+            summary: memorySummary()
+        )
     }
     private func save(_ value: some Encodable, _ name: String) { defaults.set(try? JSONEncoder().encode(value), forKey: name) }
     /// For a part of the app that keeps a value of its own.
@@ -753,13 +856,29 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         settings.searchRests = [:]; settings.searchLast = [:]; searchProblem = nil; resetSearchStatus()
     }
     /// The searches of one answer.
-    func searching() -> WebSearches {
+    func searching(ephemeral: Bool = false) -> WebSearches {
         let k = settings.search, login = searchLogin(k)
         let trace = { [weak self] in self?.lastSearchTrace }
-        guard k != .builtIn else { return WebSearches(k.label, chosen: nil, usual: search, find: find, readTrace: trace) }
+        let usualSearch: (String) async throws -> String = ephemeral && !customSearch ? { [weak self] q in
+            guard let self else { return "" }
+            let out = await self.runSearch(q, ephemeral: true)
+            if let p = out.problem { self.searchProblem = p; self.recordSearch(.failed); return "The web search does not answer right now. \(Web.stillReads)" }
+            self.searchProblem = nil
+            self.recordSearch(.ok)
+            let f = WebFound(hits: out.hits, wikipedia: out.wikipedia)
+            return (f.wikipedia ? "\(Web.refusedNote), so only Wikipedia was searched. If these results answer the question, answer from them. If not: \(Web.stillReads)\n" : "") + Web.list(f.hits)
+        } : search
+        let usualFind: (String) async throws -> WebFound = ephemeral && !customFind ? { [weak self] q in
+            guard let self else { throw SearchRefused() }
+            let out = await self.runSearch(q, ephemeral: true)
+            if let p = out.problem { self.searchProblem = p; throw SearchRefused(problem: p) }
+            self.searchProblem = nil
+            return WebFound(hits: out.hits, wikipedia: out.wikipedia)
+        } : find
+        guard k != .builtIn else { return WebSearches(k.label, chosen: nil, usual: usualSearch, find: usualFind, readTrace: trace) }
         let kagiBearer: (@MainActor @Sendable () -> Bearer?)? = k == .kagi ? { @MainActor @Sendable [weak self] in self?.kagi.bearerIfSignedIn() } : nil
-        let service = SearchProvider(k, url: login.url, key: login.key, kagiBearer: kagiBearer, shut: keyShut(k))
-        return WebSearches(k.label, chosen: { try await service.hits($0, language: self.settings.language) }, usual: search, find: find, readTrace: trace, allowFree: { [weak self] in self?.settings.searchFreeFallback ?? true }) { [weak self] s in
+        let service = SearchProvider(k, url: login.url, key: login.key, kagiBearer: kagiBearer, shut: keyShut(k), ephemeral: ephemeral)
+        return WebSearches(k.label, chosen: { try await service.hits($0, language: self.settings.language) }, usual: usualSearch, find: usualFind, readTrace: trace, allowFree: { [weak self] in self?.settings.searchFreeFallback ?? true }) { [weak self] s in
             Task { @MainActor in self?.recordSearch(s) }
         }
     }

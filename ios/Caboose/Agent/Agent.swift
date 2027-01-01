@@ -184,6 +184,8 @@ struct Agent {
     /// The acts that went back because a day or a time did not fit, each once, with the round that sent them.
     let sentBack = SentBack()
     final class SentBack { var keys: [String: Int] = [:], round = 0 }
+    /// Whether outgoing requests carry ephemeral/no-log headers (temporary chat or Private mode).
+    var ephemeral = false
     /// The addresses that real sources gave in this chat, with these steps and calls of the turn that runs.
     var found: @MainActor @Sendable ([Step], [KeptCall]) async -> FoundLinks.Known = { FoundLinks.Known(FoundLinks.of($0, $1, person: [], papers: [])) }
     let context: (@escaping @MainActor (UUID) -> Void) -> ToolContext
@@ -398,7 +400,7 @@ struct Agent {
             var penned: String?
             said.round(); links.drop(); _ = unmarked.end(); documents?.next(); firstWords?.task?.cancel(); firstWords = nil
             let tapped = round == 1 ? made : nil, strictly = strict && !spec.isEmpty && tapped == nil
-            let ask = ChatRequest(model: model, messages: messages, tools: strictly ? StrictTools.of(spec) : spec, session: routing, maxOut: budget.maxOut)
+            let ask = ChatRequest(model: model, messages: messages, tools: strictly ? StrictTools.of(spec) : spec, session: routing, maxOut: budget.maxOut, ephemeral: ephemeral)
             if !counted { est = ToolRoom.counted(ask.messages, ask.tools) }
             do {
                 for try await e in tapped.map(Self.only) ?? backend.chat(ask) {
@@ -774,7 +776,7 @@ struct Agent {
     /// The tools stay in this request, because they sit at the head of the prompt and the server would read the whole chat again without them.
     private func close(_ messages: [JSON], _ spec: [JSON], _ steps: [Step], _ routing: String, _ sameSignTried: Bool, _ said: inout Said, _ links: AnswerLinks, _ emit: (AgentEvent) -> Void) async throws -> (finish: String?, model: String?, spoke: Bool) {
         var text = "", finish: String?, model: String?
-        let ask = ChatRequest(model: self.model, messages: messages + [Prompt.message(.user, Prompt.closing)], tools: spec, toolChoice: "none", session: routing, maxOut: budget.maxOut)
+        let ask = ChatRequest(model: self.model, messages: messages + [Prompt.message(.user, Prompt.closing)], tools: spec, toolChoice: "none", session: routing, maxOut: budget.maxOut, ephemeral: ephemeral)
         do {
             for try await e in backend.chat(ask) {
                 switch e {

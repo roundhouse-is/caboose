@@ -147,6 +147,10 @@ import SwiftData
     var formProgress: FormTranslateProgress?
     /// Injectable on-device translator for forms (Apple Translation in production, fake in unit tests).
     @ObservationIgnored var formTranslator: any FormOnDeviceTranslating = AppleFormTranslator()
+    /// In-memory per-chat privacy overrides for a temporary chat (#479, #483). Never persisted.
+    var tempPrivacy: TempPrivacyState
+    /// RAM-only placeholder mapping for this chat (#480). Never written to disk, logs, or backups.
+    @ObservationIgnored let redactionVault = RedactionVault()
     /// The messages that were read for Your people or still are, see `peopleTail`.
     @ObservationIgnored var peopleReads: [UUID: Task<PeopleRead, Never>] = [:]
     /// How many of them still are.
@@ -155,6 +159,7 @@ import SwiftData
     init(_ app: AppModel, store: Store? = nil, chat: Chat? = nil) {
         let store = store ?? app.store
         self.app = app; self.store = store; self.chat = chat
+        self.tempPrivacy = TempPrivacyState.defaults(webSearch: app.settings.tempWebSearch)
         removal = Removal { store.delete($0) }
         entries = chat?.ordered ?? []
         about = FolderChats.of(chat?.id, app.links)
@@ -162,6 +167,70 @@ import SwiftData
         queue = chat?.waiting.sorted { $0.typed < $1.typed } ?? []
         files.onChange = { [weak self] in self?.saveDraft() }
         app.research.opened(self)
+    }
+
+    var effectiveTempPrivacy: TempPrivacyState {
+        tempPrivacy.effective(localModelAvailable: app.onDeviceModelAvailable())
+    }
+
+    var isEphemeral: Bool { temporary || app.settings.privateMode }
+
+    private var redactsOutgoingText: Bool {
+        temporary ? effectiveTempPrivacy.redactText : app.settings.defaultRedactNewChats
+    }
+
+    /// Glance status line for the temporary chat header (#478, #479).
+    var tempStatusLine: String {
+        let provider = app.settings.search == .builtIn ? "" : app.settings.search.label
+        return effectiveTempPrivacy.statusLine(searchProviderLabel: provider, localModelAvailable: app.onDeviceModelAvailable())
+    }
+
+    var networkPrivacyCard: NetworkPrivacyCard {
+        app.networkPrivacyCard(for: effectiveTempPrivacy)
+    }
+
+    /// Updates web search for this temporary chat and remembers the last choice (owner decision 1).
+    func setTempWebSearch(_ on: Bool) {
+        tempPrivacy.webSearch = on
+        if temporary { app.settings.tempWebSearch = on }
+    }
+    func setTempPageReading(_ on: Bool) { tempPrivacy.pageReading = on }
+    func setTempReaderFallbacks(_ on: Bool) { tempPrivacy.readerFallbacks = on }
+    func setTempResearchAndTools(_ on: Bool) { tempPrivacy.researchAndTools = on }
+    func setTempLocalOnly(_ on: Bool) { tempPrivacy.localOnly = on && app.onDeviceModelAvailable() }
+    func setTempRedactText(_ on: Bool) { tempPrivacy.redactText = on }
+
+    /// Applies safe Private mode defaults to new ordinary chats without altering existing chats (#479, #483).
+    @discardableResult func applyPrivateMode() -> PrivateModeResult {
+        app.applyPrivateMode()
+    }
+
+    /// Display text for thread bubbles: user bubbles stay redacted; assistant replies restore locally in RAM (#480).
+    func displayText(for entry: Entry) -> String {
+        entry.role == .assistant ? redactionVault.restore(entry.text) : entry.text
+    }
+
+    /// Streamed assistant text with local RAM placeholder restoration (#480).
+    var displayStreaming: String { redactionVault.restore(streaming) }
+
+    /// Builds a calm pre-send review payload for outgoing text and any opted-in attachments (#480, Choice 4).
+    func prepareRedactionReview(
+        for text: String? = nil,
+        files: [FileDrafts.Draft]? = nil,
+        useSystemNameTagger: Bool = true,
+        modelDetect: RedactionPipeline.ModelDetector? = nil
+    ) async -> RedactionReview {
+        let outgoing = (text ?? draft).trimmingCharacters(in: .whitespacesAndNewlines)
+        let list = files ?? self.files.all
+        let payload = list.map { (id: $0.id, name: $0.name, text: $0.text, redact: $0.redact) }
+        return await RedactionPipeline.prepare(
+            text: outgoing,
+            attachments: payload,
+            vault: redactionVault,
+            redactText: redactsOutgoingText,
+            useSystemNameTagger: useSystemNameTagger,
+            modelDetect: modelDetect
+        )
     }
 
     private var draftProtected: Bool { app.lock.covers(chatId: chat?.id, about: about, person: secret, store: store, links: app.links) }
@@ -237,6 +306,15 @@ import SwiftData
     // MARK: Sending
 
     func send() {
+        sendMessage(reviewed: nil)
+    }
+
+    /// Sends the current draft after applying the user's pre-send redaction review (#480).
+    func send(reviewed: RedactionReview) {
+        sendMessage(reviewed: reviewed)
+    }
+
+    private func sendMessage(reviewed: RedactionReview?) {
         guard canSend else { return }
         if waits(mode), app.store.waiting >= Self.mostWaiting { hint = Self.full; return }
         if mode == .research, app.research.taken(chat) { hint = ResearchDesk.busy; return }
@@ -250,7 +328,7 @@ import SwiftData
         }
         saveDraft(immediate: true)
         defer { many = 1; self.turned = nil }
-        submit(text, part: part, photos: photos, files: taken, mode: mode)
+        submit(text, part: part, photos: photos, files: taken, mode: mode, redactionReview: reviewed)
     }
 
     func attach(_ urls: [URL], mine: Bool = false) { hint = nil; files.add(urls, mine: mine, sees: app.caps.vision, eye: app.pageEye(), taken: chat?.files.map(\.name) ?? []) }
@@ -403,7 +481,7 @@ import SwiftData
         let had = carried, extra = had + given(tools, budget).filter { !had.contains($0) }
         let block = ToolKit.of(tools, budget, extra: extra, reserve: app.overhead(model)).next()
         let front = chat.map { !$0.system.isEmpty } == true ? sent : system("")
-        return ChatRequest(model: model, messages: [Prompt.message(.system, front), Prompt.message(.user, ".")], tools: caps.strict ? StrictTools.of(block) : block, session: session, maxOut: 1)
+        return ChatRequest(model: model, messages: [Prompt.message(.system, front), Prompt.message(.user, ".")], tools: caps.strict ? StrictTools.of(block) : block, session: session, maxOut: 1, ephemeral: isEphemeral)
     }
     /// What a chat with these tools carries whatever is asked. A small connected service in the base is among them, so it keeps its place when
     /// the window shrinks if it still fits.
@@ -448,23 +526,55 @@ import SwiftData
     }
 
     /// `waits` is false for what somebody is waiting for aloud. `look` is a picture of the camera in Live. `spoken` is a loop Live turn, whose words came from speech recognition.
-    func submit(_ text: String, part: String = "", photos: [String] = [], files: [FileDrafts.Draft] = [], mode: Mode = .text, waits: Bool = true, look: Data? = nil, spoken: Bool = false, plans: Day? = nil) {
+    func submit(_ text: String, part: String = "", photos: [String] = [], files: [FileDrafts.Draft] = [], mode: Mode = .text, waits: Bool = true, look: Data? = nil, spoken: Bool = false, plans: Day? = nil, redactionReview: RedactionReview? = nil) {
         guard !busy else { return }
         seeing = look
+        let shouldRedact = redactsOutgoingText
+        let outgoingText: String
+        let outgoingPart: String
+        let preparedFiles: [FileDrafts.Draft]
+        if let redactionReview {
+            outgoingText = redactionVault.commit(redactionReview.message)
+            outgoingPart = shouldRedact ? redactionVault.redact(part, enabled: true) : part
+            let byId = Dictionary(uniqueKeysWithValues: redactionReview.attachments.map { ($0.id, $0) })
+            preparedFiles = files.map { f in
+                guard f.redact, let review = byId[f.id] else { return f }
+                var copy = f
+                copy.text = RedactionPipeline.apply(review, to: f.text, vault: redactionVault)
+                return copy
+            }
+        } else if shouldRedact {
+            outgoingText = redactionVault.redact(text, enabled: true)
+            outgoingPart = redactionVault.redact(part, enabled: true)
+            preparedFiles = files.map { f in
+                guard f.redact else { return f }
+                var copy = f
+                let redactedParts = f.text.parts.map { redactionVault.redact($0, enabled: true) }
+                var next = FileText(unit: f.text.unit, parts: redactedParts, total: f.text.total)
+                next.pasted = f.text.pasted; next.shown = f.text.shown; next.by = f.text.by; next.mail = f.text.mail
+                copy.text = next
+                return copy
+            }
+        } else {
+            outgoingText = text
+            outgoingPart = part
+            preparedFiles = files
+        }
         // An address in a mail is not one that the person typed, so writing to it is asked about.
-        for f in files where f.text.mail != nil { f.text.parts.forEach { app.mail.found.note($0) } }
+        for f in preparedFiles where f.text.mail != nil { f.text.parts.forEach { app.mail.found.note($0) } }
         let later = waits && self.waits(mode)
         if later, app.store.waiting >= Self.mostWaiting { hint = Self.full; return }
-        begin(!text.isEmpty ? text : files.first?.name ?? (photos.isEmpty ? text : photos.count == 1 ? "Photo" : "Photos"))
-        if later { return hold(Waiting(text: text, part: part, photos: photos, search: mode == .search, plans: plans?.iso), kept(files)) }
+        begin(!outgoingText.isEmpty ? outgoingText : preparedFiles.first?.name ?? (photos.isEmpty ? outgoingText : photos.count == 1 ? "Photo" : "Photos"))
+        if later { return hold(Waiting(text: outgoingText, part: outgoingPart, photos: photos, search: mode == .search, plans: plans?.iso), kept(preparedFiles)) }
         typed = waits && !alone(mode) ? (.now, false) : nil
-        put(LiveLook.stored(text, look != nil), part: part, photos: photos, search: mode == .search, files: kept(files), draws: mode == .image, plans: plans)
-        if mode == .research { return research(text) }
+        put(LiveLook.stored(outgoingText, look != nil), part: outgoingPart, photos: photos, search: mode == .search, files: kept(preparedFiles), draws: mode == .image, plans: plans)
+        if mode == .research { return research(outgoingText) }
         // Nobody waits for a decision that is asked aloud, and what is picked on a card is an answer.
         start(mode, wishes: waits || run != nil || spoken, spoken: spoken)
     }
     /// Adds the card of research, which plans it. No answer of the model comes with it.
     private func research(_ question: String) {
+        guard !temporary else { return }
         let e = app.research.card(question)
         add(e); app.research.plan(e)
     }
@@ -984,6 +1094,9 @@ import SwiftData
         var statusCards: [String: String] = [:], loading: Task<Void, Never>?
         defer { loading?.cancel() }
         do {
+            if temporary, !TempPrivacyRules.permitsRemoteRequest(state: tempPrivacy, localModelAvailable: app.onDeviceModelAvailable(), isOnDevice: false) {
+                throw ToolFault("Local-only mode is on. Choose an on-device model to send without leaving this iPhone.")
+            }
             if model.isEmpty { throw Job.chat.unnamed }
             let before = app.budget.tier
             // One that only reads ahead gives way to the question.
@@ -1059,7 +1172,7 @@ import SwiftData
                 try Task.checkCancellation()
                 let own = temporary || matches != nil ? AboutDesk.Tail() : await app.about.tail(question, start: sent, ends: live.filter { $0.role == .user && $0 != asked }.map(\.tail).joined(separator: "\n"), room: budget.memories)
                 try Task.checkCancellation()
-                let here = self.run == nil ? await app.townLine(chat: chat.id, about: about) : ""
+                let here = self.run == nil && (!temporary || effectiveTempPrivacy.allowTownHint(localModelAvailable: app.onDeviceModelAvailable())) ? await app.townLine(chat: chat.id, about: about) : ""
                 try Task.checkCancellation()
                 let explainTail = ExplainTailStore.shared.take(self.id.uuidString, language: app.settings.spoken)
                 explained = explainTail
@@ -1103,7 +1216,7 @@ import SwiftData
                 return [Prompt.message(.system, caps.native || words.isEmpty ? system : system + "\n\n" + words)] + Prompt.replay(turns, calls: calls, keepImages: photos) { [store, seeing] file in photos ? (file == LiveLook.marker ? seeing : store.data(file))?.base64EncodedString() : nil }
             }
             let goesOn = asked?.text == Self.goOn
-            let searching = app.searching(), earlier = entries[..<at].last { $0.role == .assistant && !$0.text.isEmpty }?.text
+            let searching = app.searching(ephemeral: isEphemeral), earlier = entries[..<at].last { $0.role == .assistant && !$0.text.isEmpty }?.text
             let markedTools = Set(chat.markedTools.split(separator: ",").map(String.init))
             // The cards of the last answer may still be open.
             let lastUsed = Set(entries[..<at].last { $0.role == .assistant && !$0.steps.isEmpty }?.steps.map(\.tool) ?? [])
@@ -1112,7 +1225,17 @@ import SwiftData
             var agent = Agent(
                 backend: app.chatBackend(of: model, on: on), model: model, session: another == nil ? id : "\(id).think", budget: budget, tools: tools, extra: carried, picked: picked, marked: markedTools, pending: pendingTools, needed: lastUsed, reserve: reserve, once: another != nil, strict: caps.strict, inWords: !caps.native, words: words, question: question, decide: { [app] in await app.decide($0, $1, seconds: $2) }, documents: documents,
                 context: { [unowned self] alarm in
-                    var c = ToolContext(about: temporary ? nil : app.about, draw: { try await self.draw(for: $0, $1) }, alarm: alarm, search: { try await searching.text($0) }, searchNotice: { (searching.lastTrace, searching.lastProblem ?? self.app.searchProblem) }, room: budget.pageChars,
+                    var c = ToolContext(about: temporary ? nil : app.about, draw: { try await self.draw(for: $0, $1) }, alarm: alarm, search: { [weak self] q in
+                        guard let self else { return Self.closed }
+                        let localReady = self.app.onDeviceModelAvailable()
+                        if self.temporary, !self.effectiveTempPrivacy.allowWebSearch(localModelAvailable: localReady) {
+                            return "Web search is turned off for this temporary chat."
+                        }
+                        let outgoing = self.temporary && self.effectiveTempPrivacy.redactText
+                            ? self.redactionVault.redactSearchQuery(q, enabled: true)
+                            : q
+                        return try await searching.text(outgoing)
+                    }, searchNotice: { (searching.lastTrace, searching.lastProblem ?? self.app.searchProblem) }, room: budget.pageChars,
                         chats: { [app, store, secret, about] words, from, to in
                             // A model often gives a single word. What the user asked says more about what it should be.
                             let like = words.isBlank ? nil : await app.asked(question.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500) + "\n" + words)
@@ -1158,7 +1281,9 @@ import SwiftData
                     c.mayQuietRead = Tools.named(WebPages.name).map { app.settings.level($0) == .auto } ?? true
                     c.privateByDefault = temporary || app.settings.privateBrowser
                     c.calendarAccess = app.calendarAccess
-                    c.quietPage = { [app] in try await app.page($0) }
+                    c.allowReaderFallbacks = temporary ? effectiveTempPrivacy.allowReaderFallbacks(localModelAvailable: app.onDeviceModelAvailable()) : true
+                    c.ephemeral = isEphemeral
+                    c.quietPage = { [app, allowFallbacks = c.allowReaderFallbacks, ephem = c.ephemeral] in try await app.readPage($0, allowReaderFallbacks: allowFallbacks, ephemeral: ephem) }
                     c.knowsCookies = { host in await BrowserStore.shared.hasCookies(host) }
                     c.browserInUse = { [weak self] in self?.browserTask != nil }
                     c.reply = replyToken
@@ -1235,7 +1360,7 @@ import SwiftData
                         model: helperModel, backend: app.chatBackend(of: helperModel, on: on), offered: tools, carries: Set(carried),
                         perm: { [app] in app.settings.level($0) }, on: { [app] in app.settings.level($0) != .off },
                         temporary: temporary, skills: app.skilled(temporary), resultChars: budget.resultChars,
-                        budget: app.budget(of: helperModel, on: on), home: on == nil && app.program(of: helperModel) != nil)
+                        budget: app.budget(of: helperModel, on: on), home: on == nil && app.program(of: helperModel) != nil, ephemeral: isEphemeral)
                     if has(SkillTool.name), !temporary {
                         let helperTurn = SkillTurn(app.skills, window: app.window(of: model, on: on), sent: [], tools: tools, others: app.mem.usable, fetch: { [app] in await app.mem.read($0) }) { [app] in app.settings.level($0) }
                         helperTurn.helper = true
@@ -1244,6 +1369,7 @@ import SwiftData
                     return c
                 },
                 level: { [app] in app.settings.level($0) }, autoMode: { [app] in app.settings.autoMode }, ask: { [weak self] in await self?.ask($0) ?? .stopped })
+            agent.ephemeral = isEphemeral
             let sources = TurnSources(self, read: [folders, explained, asked?.tail ?? ""])
             agent.found = { await sources.with($0, $1) }
             agent.texts = { [weak self] now in
@@ -1726,9 +1852,12 @@ import SwiftData
 
     /// The tools that this chat could have now.
     func offered(_ caps: Caps, _ id: String, another: Bool = false) async throws -> [Tool] {
-        let others = caps.tools ? try await app.connections.offered(id).filter { app.settings.level($0) != .off } : []
+        let localReady = app.onDeviceModelAvailable()
+        let tempState = temporary ? effectiveTempPrivacy : nil
+        let allowsExternal = tempState.map { !$0.localOnly && $0.researchAndTools } ?? true
+        let others = caps.tools && allowsExternal ? try await app.connections.offered(id).filter { app.settings.level($0) != .off } : []
         let cal = app.calendarOffer
-        var base = Tools.offered(caps, app.settings.level, mail: app.folders.tools, temporary: temporary, calendar: cal.read, calendarWrite: cal.write, contacts: app.contactsOffer)
+        var base = Tools.offered(caps, app.settings.level, mail: app.folders.tools, temporary: temporary, calendar: cal.read, calendarWrite: cal.write, contacts: app.contactsOffer, privacy: tempState, localModelAvailable: localReady)
         let hasHealth = app.store.folders.contains { $0.isHealth }
         let web = DoctorTool.searchOn(app)
         if !temporary, DoctorTool.available(hasHealthFolder: hasHealth, hasWebSearch: web, carried: GaveWay.had(DoctorTool.name, carried)) {
@@ -1775,7 +1904,7 @@ import SwiftData
         for new in Summary.portions(all[..<at].map { Prompt.saidOn($0.entry.created) + Summary.said($0.turn) }, app.window(of: model) / 2) {
             var said = ""
             do {
-                for try await e in app.server.chat(ChatRequest(model: model, messages: [Prompt.message(.user, Summary.request(budget.summaryWords, soFar: text, new))], session: session, maxOut: budget.maxOut, intent: "background")) { said.collect(e) }
+                for try await e in app.server.chat(ChatRequest(model: model, messages: [Prompt.message(.user, Summary.request(budget.summaryWords, soFar: text, new))], session: session, maxOut: budget.maxOut, intent: "background", ephemeral: isEphemeral)) { said.collect(e) }
             } catch { return false }
             text = said.trimmingCharacters(in: .whitespacesAndNewlines)
             // The chat can be gone by now.
@@ -2244,6 +2373,7 @@ import SwiftData
     /// A temporary chat is gone with this. `keepsTalk`: Live goes on in another one.
     func close(keepsTalk: Bool = false) {
         if keepsTalk { talking = nil } else { talking?.finish() }
+        redactionVault.clear()
         resolve(.stopped); stop(); store.discard()
         browserTask?.finish()
         if let t = browserTask, Browser.shared.shown !== t { Browser.shared.drop(t) }

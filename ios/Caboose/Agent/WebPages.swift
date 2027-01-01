@@ -24,7 +24,7 @@ enum WebPages {
         return b.steps(of: b.pageChars)
     }
 
-    static func read(_ address: String, search: String, parts: String, room: Int, host: PageReadingHost? = nil, onRead: (String) -> Void = { _ in }, onPage: (Web.Page) -> Void = { _ in }) async throws -> String {
+    static func read(_ address: String, search: String, parts: String, room: Int, host: PageReadingHost? = nil, allowReaderFallbacks: Bool? = nil, ephemeral: Bool? = nil, onRead: (String) -> Void = { _ in }, onPage: (Web.Page) -> Void = { _ in }) async throws -> String {
         // What stands after the mark is a place on the page, which on a map is all there is.
         let url = MapPlaces.isMap(address) ? address : String(address.prefix { $0 != "#" })
         // Without a place to look for, the page is wanted as it is now.
@@ -32,7 +32,7 @@ enum WebPages {
             if !had.page.readBy.isEmpty { onRead(PageReading.sourceLine(had.page.readBy)) }
             return await withLooks(had.page, search, parts, room, host: host)
         }
-        let p = try await PageReading.read(url, host)
+        let p = try await PageReading.read(url, host, allowReaderFallbacks: allowReaderFallbacks, ephemeral: ephemeral)
         keep(url, p)
         if !p.readBy.isEmpty { onRead(PageReading.sourceLine(p.readBy)) }
         onPage(p)

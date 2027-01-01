@@ -11,12 +11,12 @@ import Foundation
 
     static func reset() { picks = [:] }
 
-    static func read(_ kind: SearchKind, url: String, key: String, target: String) async throws -> String {
+    static func read(_ kind: SearchKind, url: String, key: String, target: String, ephemeral: Bool = false) async throws -> String {
         let text: String, key = ServerKey.clean(key)
         guard ServerKey.fits(key) else { throw SearchFault(why: ServerKey.badWhy, refused: true, kind: .keyRefused) }
         switch kind {
         case .parallel, .exa: text = try await mcp(kind, url, key, target)
-        case .firecrawl: text = try await firecrawl(url, key, target)
+        case .firecrawl: text = try await firecrawl(url, key, target, ephemeral: ephemeral)
         default: throw SearchFault(why: "it cannot read pages", kind: .other)
         }
         try Task.checkCancellation()
@@ -60,7 +60,7 @@ import Foundation
         }
     }
 
-    private static func firecrawl(_ base: String, _ key: String, _ target: String) async throws -> String {
+    private static func firecrawl(_ base: String, _ key: String, _ target: String, ephemeral: Bool) async throws -> String {
         let endpoint = (base.isEmpty ? SearchKind.firecrawl.base : base).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         guard let at = URL(string: endpoint + "/v2/scrape") else { throw SearchFault(why: "its address is not valid", kind: .other) }
         var r = URLRequest(url: at)
@@ -68,6 +68,7 @@ import Foundation
         r.setValue(Web.appAgent, forHTTPHeaderField: "User-Agent")
         r.setValue("application/json", forHTTPHeaderField: "Accept")
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if ephemeral { EphemeralHeaders.apply(to: &r) }
         if !key.isEmpty { r.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
         r.httpBody = Data(JSON.obj(("url", .string(target)), ("formats", .array([.string("markdown")]))).encoded.utf8)
         let data: Data, resp: URLResponse

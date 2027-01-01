@@ -485,9 +485,9 @@ nonisolated struct SubBudget: Equatable, Sendable {
         }
     }
 
-    private static func ask(_ backend: ChatBackend, model: String, messages: [JSON], tools: [JSON]?, session: String, intent: String, maxOut: Int, tally: Tally) async throws -> (String, [ToolCall]) {
+    private static func ask(_ backend: ChatBackend, model: String, messages: [JSON], tools: [JSON]?, session: String, intent: String, maxOut: Int, tally: Tally, ephemeral: Bool = false) async throws -> (String, [ToolCall]) {
         var said = "", calls: [ToolCall] = [], used: Usage?
-        for try await e in backend.chat(ChatRequest(model: model, messages: messages, tools: tools ?? [], session: session, maxOut: maxOut, intent: intent)) {
+        for try await e in backend.chat(ChatRequest(model: model, messages: messages, tools: tools ?? [], session: session, maxOut: maxOut, intent: intent, ephemeral: ephemeral)) {
             if case .calls(let c) = e { calls = c; continue }
             if case .usage(let u) = e { used = u; continue }
             said.collect(e)
@@ -517,6 +517,7 @@ nonisolated struct SubBudget: Equatable, Sendable {
 
     /// Runs one part to a short answer. Only cancellation is thrown.
     static func run(backend: ChatBackend, model: String, intent: String, task: String, tools: [Tool], b: SubBudget, session: String, tally: Tally,
+                    ephemeral: Bool = false,
                     doing: @escaping @MainActor (String) async -> Void = { _ in }, lane: PartLane? = nil,
                     pause: @escaping @MainActor (Double) async throws -> Void = { try await Task.sleep(for: .seconds($0)) },
                     call: @escaping @MainActor (Tool, Arguments) async throws -> String) async throws -> PartEnd {
@@ -536,7 +537,7 @@ nonisolated struct SubBudget: Equatable, Sendable {
                 let last = round == most || tally.exceeded || fixed + Budget.tokens(JSON.array(msgs).encoded) > b.window
                 if last && round > 1 { msgs.append(Prompt.message(.user, end)) }
                 let send: @MainActor () async throws -> (String, [ToolCall]) = {
-                    try await ask(backend, model: model, messages: msgs, tools: last ? nil : spec, session: session, intent: intent, maxOut: b.maxOut, tally: tally)
+                    try await ask(backend, model: model, messages: msgs, tools: last ? nil : spec, session: session, intent: intent, maxOut: b.maxOut, tally: tally, ephemeral: ephemeral)
                 }
                 let (text, calls) = try await steady(say: doing, pause: pause) {
                     if let lane { return try await lane.ask(send) }
@@ -592,6 +593,7 @@ struct DelegateSetup {
     var budget: Budget
     var home: Bool
     var intent = "background"
+    var ephemeral = false
     var pause: @MainActor (Double) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
     var now: Date = .now
 }
@@ -687,7 +689,7 @@ struct DelegateSetup {
             pc.adds = { _ in }
             pc.onCard = { _ in }
             return try await SubAgent.run(backend: setup.backend, model: setup.model, intent: setup.intent, task: tasks[i] + day, tools: tools, b: b,
-                                          session: "sub-\(lane.key)", tally: Tally(b.tokens), lane: lane, pause: setup.pause) { d, x in try await mine.of(d.name, x) { try await d.run(x, pc) } }
+                                          session: "sub-\(lane.key)", tally: Tally(b.tokens), ephemeral: setup.ephemeral, lane: lane, pause: setup.pause) { d, x in try await mine.of(d.name, x) { try await d.run(x, pc) } }
         }
         // One that was stopped or failed gives the chat no answer, and so no address either.
         let left = ends.indices.filter { ends[$0].state == Part.done }.flatMap { finds[$0].left(ends[$0].text) }

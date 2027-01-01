@@ -103,25 +103,25 @@ nonisolated enum Web {
     // MARK: Search
 
     static func search(_ query: String) async throws -> String { try await search(query, language: "") }
-    static func search(_ query: String, language: String) async throws -> String {
+    static func search(_ query: String, language: String, ephemeral: Bool = false) async throws -> String {
         do {
-            let found = try await find(query, language: language, rest: rest)
+            let found = try await find(query, language: language, rest: rest, ephemeral: ephemeral)
             return (found.wikipedia ? "\(refusedNote), so only Wikipedia was searched. If these results answer the question, answer from them. If not: \(stillReads)\n" : "") + list(found.hits)
         } catch is SearchRefused { return "\(refusedNote). Try again later. \(stillReads)" }
     }
     @concurrent static func find(_ query: String) async throws -> WebFound { try await find(query, language: "", rest: rest) }
     @concurrent static func find(_ query: String, language: String) async throws -> WebFound { try await find(query, language: language, rest: rest) }
-    @concurrent static func find(_ query: String, language: String, rest: Rest) async throws -> WebFound {
+    @concurrent static func find(_ query: String, language: String, rest: Rest, ephemeral: Bool = false) async throws -> WebFound {
         let q = String(query.prefix(400))
         guard !q.isEmpty else { throw ToolFault("There was nothing to search for.") }
         if rest.away { throw SearchRefused() }
         rest.begin()
-        let (code, html) = try await duckPage(q, where: .now(language))
+        let (code, html) = try await duckPage(q, where: .now(language), ephemeral: ephemeral)
         if code >= 500 { throw ToolFault("The search does not answer now (\(code)). Try again later.") }
         if !refused(code, html) { return WebFound(hits: results(html)) }
         rest.refused()
         let wiki: [WebHit]
-        do { wiki = try await wikipedia(q, language: wikiLanguage(language)) } catch {
+        do { wiki = try await wikipedia(q, language: wikiLanguage(language), ephemeral: ephemeral) } catch {
             try Task.checkCancellation()
             throw SearchRefused()
         }
@@ -131,17 +131,18 @@ nonisolated enum Web {
     }
 
     /// One DuckDuckGo HTML search, asked as Caboose. A refusal is the status code the caller reads with `refused`.
-    @concurrent static func duckPage(_ q: String, where w: SearchWhere) async throws -> (code: Int, html: String) {
-        let (data, resp) = try await fetch(duckRequest(q, where: w))
+    @concurrent static func duckPage(_ q: String, where w: SearchWhere, ephemeral: Bool = false) async throws -> (code: Int, html: String) {
+        let (data, resp) = try await fetch(duckRequest(q, where: w, ephemeral: ephemeral))
         return (resp.statusCode, String(decoding: data, as: UTF8.self))
     }
 
     /// The region of `w` in DuckDuckGo's own spelling; none when it has no such region.
-    static func duckRequest(_ q: String, where w: SearchWhere) -> URLRequest {
+    static func duckRequest(_ q: String, where w: SearchWhere, ephemeral: Bool = false) -> URLRequest {
         var r = URLRequest(url: URL(string: "https://html.duckduckgo.com/html/")!)
         r.httpMethod = "POST"
         r.setValue(appAgent, forHTTPHeaderField: "User-Agent")
         r.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        if ephemeral { EphemeralHeaders.apply(to: &r) }
         let kl = SearchParams.duck(w)
         r.httpBody = Data(("q=\(escape(q))" + (kl.isEmpty ? "" : "&kl=\(kl)")).utf8)
         return r
@@ -169,10 +170,11 @@ nonisolated enum Web {
         }.filter { !PageKinds.isAd($0.url) }.prefix(6).map(\.self)
     }
 
-    static func wikipedia(_ q: String, language: String) async throws -> [WebHit] {
+    static func wikipedia(_ q: String, language: String, ephemeral: Bool = false) async throws -> [WebHit] {
         var r = URLRequest(url: URL(string: "https://\(language).wikipedia.org/w/api.php?action=query&list=search&format=json&formatversion=2&srlimit=6&srsearch=\(escape(String(q.prefix(300))))")!)
         // The address rules of Wikipedia ask an app to name itself.
         r.setValue(appAgent, forHTTPHeaderField: "User-Agent")
+        if ephemeral { EphemeralHeaders.apply(to: &r) }
         return encyclopedia(try await fetch(r).0, language: language)
     }
 
@@ -219,13 +221,14 @@ nonisolated enum Web {
 
     /// Takes any http or https address, also one in the home network: the phone is the user's own. `WebPages` is the tool around it. A page
     /// without a word in its markup is opened by `DrawnPage`.
-    @concurrent static func page(_ address: String) async throws -> Page {
+    @concurrent static func page(_ address: String, ephemeral: Bool = false) async throws -> Page {
         guard let url = URL(string: whole(address)), ["http", "https"].contains(url.scheme?.lowercased()), url.host != nil else {
             throw ToolFault("Only web addresses can be opened.")
         }
         var r = URLRequest(url: url)
         r.setValue(agent, forHTTPHeaderField: "User-Agent")
         r.setValue("text/html,text/plain;q=0.9,*/*;q=0.5", forHTTPHeaderField: "Accept")
+        if ephemeral { EphemeralHeaders.apply(to: &r) }
         let redirects = RedirectLog()
         redirects.add(url.absoluteString)
         let (data, resp) = try await fetch(r, delegate: redirects)

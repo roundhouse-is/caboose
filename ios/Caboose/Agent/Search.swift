@@ -274,6 +274,8 @@ nonisolated struct SearchProvider: Sendable {
     let kagiBearer: (@MainActor @Sendable () -> Bearer?)?
     /// There is a key, and it does not open now. The service is not asked without it.
     let shut: Bool
+    /// Adds ephemeral/no-log headers when supported (temporary chat or Private mode).
+    let ephemeral: Bool
     private static let most = 6
     private static let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
@@ -281,8 +283,8 @@ nonisolated struct SearchProvider: Sendable {
         return URLSession(configuration: c, delegate: NoRedirect(), delegateQueue: nil)
     }()
 
-    init(_ kind: SearchKind, url: String = "", key: String = "", kagiMcpURL: String = "", kagiBearer: (@MainActor @Sendable () -> Bearer?)? = nil, shut: Bool = false) {
-        self.shut = shut; self.kind = kind
+    init(_ kind: SearchKind, url: String = "", key: String = "", kagiMcpURL: String = "", kagiBearer: (@MainActor @Sendable () -> Bearer?)? = nil, shut: Bool = false, ephemeral: Bool = false) {
+        self.shut = shut; self.kind = kind; self.ephemeral = ephemeral
         self.url = url.trimmingCharacters(in: .whitespacesAndNewlines)
         self.key = ServerKey.clean(key)
         self.kagiMcpURL = kagiMcpURL.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -322,7 +324,7 @@ nonisolated struct SearchProvider: Sendable {
 
     private func duck(_ q: String, _ w: SearchWhere) async throws -> [WebHit] {
         do {
-            let (code, html) = try await Web.duckPage(q, where: w)
+            let (code, html) = try await Web.duckPage(q, where: w, ephemeral: ephemeral)
             if code >= 500 { throw SearchFault(why: "it has a fault of its own (\(code))", kind: .fault) }
             if Web.refused(code, html) || code == 202 || (400..<500).contains(code) { throw SearchFault(why: "it turned the phone away", kind: .turnedAway) }
             return Web.results(html).map { WebHit(title: $0.title, url: $0.url, snippet: $0.snippet, date: "", service: SearchKind.duckduckgo.label) }
@@ -335,7 +337,7 @@ nonisolated struct SearchProvider: Sendable {
 
     private func wiki(_ q: String, language: String) async throws -> [WebHit] {
         do {
-            return try await Web.wikipedia(String(q.prefix(300)), language: Web.wikiLanguage(language)).map {
+            return try await Web.wikipedia(String(q.prefix(300)), language: Web.wikiLanguage(language), ephemeral: ephemeral).map {
                 WebHit(title: $0.title, url: $0.url, snippet: $0.snippet, date: $0.date, service: SearchKind.wikipedia.label)
             }
         } catch let e as SearchFault { throw e
@@ -380,6 +382,7 @@ nonisolated struct SearchProvider: Sendable {
         }
         r.setValue("application/json", forHTTPHeaderField: "Accept")
         r.setValue(Web.appAgent, forHTTPHeaderField: "User-Agent")
+        if ephemeral { EphemeralHeaders.apply(to: &r) }
         if !key.isEmpty { r.setValue(kind == .brave ? key : "Bearer \(key)", forHTTPHeaderField: kind == .brave ? "X-Subscription-Token" : "Authorization") }
         if kind == .tavily && key.isEmpty { r.setValue("keyless", forHTTPHeaderField: "X-Tavily-Access-Mode") }
         return r
@@ -717,16 +720,18 @@ nonisolated struct SearchEngine {
     let settings: Settings
     let login: (SearchKind) -> SearchLoginValue
     let now: () -> Date
+    let ephemeral: Bool
     /// kind, login, query, language
     let call: (SearchKind, SearchLoginValue, String, String) async throws -> [WebHit]
 
     init(settings: Settings, login: @escaping (SearchKind) -> SearchLoginValue, now: @escaping () -> Date = { .now },
          kagiBearer: (@MainActor @Sendable () -> Bearer?)? = nil,
          kagiMcpURL: String = "",
+         ephemeral: Bool = false,
          call: ((SearchKind, SearchLoginValue, String, String) async throws -> [WebHit])? = nil) {
-        self.settings = settings; self.login = login; self.now = now
+        self.settings = settings; self.login = login; self.now = now; self.ephemeral = ephemeral
         self.call = call ?? { k, l, q, lang in
-            try await SearchProvider(k, url: l.url, key: l.key, kagiMcpURL: kagiMcpURL, kagiBearer: k == .kagi ? kagiBearer : nil, shut: l.shut).hits(q, language: lang)
+            try await SearchProvider(k, url: l.url, key: l.key, kagiMcpURL: kagiMcpURL, kagiBearer: k == .kagi ? kagiBearer : nil, shut: l.shut, ephemeral: ephemeral).hits(q, language: lang)
         }
     }
 

@@ -44,7 +44,11 @@ nonisolated enum BrowserOutcome: Sendable {
     func kagiSignedIn() -> Bool
     func kagiRead(_ url: String) async -> String?
     func freeRead(_ kind: SearchKind, _ url: String) async throws -> String?
+    func freeRead(_ kind: SearchKind, _ url: String, ephemeral: Bool) async throws -> String?
     func phone(_ url: String) async throws -> Web.Page
+    func phone(_ url: String, ephemeral: Bool) async throws -> Web.Page
+    var allowReaderFallbacks: Bool { get }
+    var ephemeral: Bool { get }
     /// The address of a point on a map, from the iPhone.
     func near(_ spot: Spot) async -> Place?
     func browser(_ url: String) async throws -> BrowserOutcome
@@ -69,6 +73,16 @@ extension PageReadingHost {
         let l = PageReading.login(kind, settings)
         return try await PageReaders.read(kind, url: l.url, key: l.key, target: url)
     }
+    func freeRead(_ kind: SearchKind, _ url: String, ephemeral: Bool) async throws -> String? {
+        guard ephemeral else { return try await freeRead(kind, url) }
+        let l = PageReading.login(kind, settings)
+        return try await PageReaders.read(kind, url: l.url, key: l.key, target: url, ephemeral: true)
+    }
+    func phone(_ url: String, ephemeral: Bool) async throws -> Web.Page {
+        try await phone(url)
+    }
+    var allowReaderFallbacks: Bool { true }
+    var ephemeral: Bool { false }
     func browser(_ url: String) async throws -> BrowserOutcome { .nothing(why: "") }
     func isPublic(_ url: String) -> Bool { PageReading.isPublic(url) }
     func article(_ url: String, _ title: String, _ text: String) async -> Bool { true }
@@ -260,9 +274,11 @@ extension PageReadingHost {
     /// Whether the decision model says the words are the article, and a yes when it gave no answer.
     nonisolated static func article(_ said: Scored) -> Bool { (said.chance("article") ?? 1) >= articleAt }
 
-    static func read(_ url: String, _ h: PageReadingHost? = nil, judge: Bool = true) async throws -> Web.Page {
+    static func read(_ url: String, _ h: PageReadingHost? = nil, judge: Bool = true, allowReaderFallbacks: Bool? = nil, ephemeral: Bool? = nil) async throws -> Web.Page {
         if let p = await MapPlaces.page(url, near: { await (h ?? host)?.near($0) }) { return p }
-        guard let host = h ?? host else { return try await Web.page(url) }
+        guard let host = h ?? host else { return try await Web.page(url, ephemeral: ephemeral ?? false) }
+        let allowFallbacks = allowReaderFallbacks ?? host.allowReaderFallbacks
+        let isEphemeral = ephemeral ?? host.ephemeral
         var refusal: PageAnswered?
         var emptyPage: Web.Page?
         var rejected = false
@@ -296,7 +312,7 @@ extension PageReadingHost {
         }
         func spent() -> Bool { judge && judgeCalls >= 2 }
         do {
-            let p = try await host.phone(url)
+            let p = try await host.phone(url, ephemeral: isEphemeral)
             note(p)
             if Web.hasWords(p.text) || p.cut {
                 wordsSeen = true
@@ -341,13 +357,14 @@ extension PageReadingHost {
         if spent() { return try end() }
         if let clean = withoutQuery(url) {
             do {
-                let p = try await host.phone(clean)
+                let p = try await host.phone(clean, ephemeral: isEphemeral)
                 note(p)
                 if Web.hasWords(p.text) || p.cut, await judged(p) { return p }
             } catch is CancellationError { throw CancellationError() }
             catch { }
             return try end()
         }
+        guard allowFallbacks else { return try end() }
         let s = host.settings, now = host.now
         var rests = s.searchRests.filter { $0.value.until > now }
         var last = s.searchLast
@@ -362,7 +379,7 @@ extension PageReadingHost {
             if s.searchOff.contains(kind.id) { continue }
             if let r = rests[kind.id], r.until > now { continue }
             do {
-                guard let text = try await host.freeRead(kind, url), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                guard let text = try await host.freeRead(kind, url, ephemeral: isEphemeral), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     throw SearchFault(why: "its answer had no words", kind: .fault)
                 }
                 rests[kind.id] = nil; last[kind.id] = .now
@@ -552,6 +569,7 @@ nonisolated struct PageUnread: Error, Told {
     func refusedPhoto(_ model: String) { app?.refusedPhoto(model) }
     func image(_ url: String) async -> Data? { try? await WebPicture.fetch(url, most: PagePictures.maxBytes) }
     func phone(_ url: String) async throws -> Web.Page { try await Web.page(url) }
+    func phone(_ url: String, ephemeral: Bool) async throws -> Web.Page { try await Web.page(url, ephemeral: ephemeral) }
     /// The page as the app's own browser draws it, after its scripts run. Tests put their own here.
     var draw: @MainActor (String) async throws -> BrowserOutcome = { url in
         guard let u = URL(string: url) else { return .didNotRun(why: "bad address") }
