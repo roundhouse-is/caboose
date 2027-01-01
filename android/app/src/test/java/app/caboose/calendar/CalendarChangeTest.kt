@@ -349,4 +349,20 @@ class CalendarChangeTest {
         phone.insert(CalendarContract.Attendees.CONTENT_URI, ContentValues().apply { put("event_id", e); put("attendeeName", "Priya Nair"); put("attendeeEmail", "priya@example.test") })
         assertTrue(CalendarAdd.tells(app, CalendarAdd.NAME, a)); assertFalse(CalendarAdd.tells(app, CalendarAdd.NAME, args("""{"events":[{"title":"Planning","start":"2027-01-14T11:00"}]}""")))
     }
+
+    @Test fun removeWithNewFieldsIsRejectedAndEchoedOldFieldsStillDelete() = runBlocking {
+        phone.event(1, "Dentist", ms("2027-01-07T15:00"), ms("2027-01-07T16:00"))
+        val badStart = change("""{"id":"${id("Dentist")}","remove":true,"start":"2027-01-08T10:00"}""")
+        val msg = assertThrows(RhException::class.java) { runBlocking { go(badStart) } }.message!!
+        assertTrue(msg, "calendar_add" in msg && "remove: true" in msg)
+        val badTitle = change("""{"id":"${id("Dentist")}","remove":true,"title":"Haircut"}""")
+        assertThrows(RhException::class.java) { runBlocking { go(badTitle) } }
+        assertEquals(listOf("Dentist 2027-01-07T15:00"), days())
+        val echoed = change("""{"id":"${id("Dentist")}","remove":true,"title":"Dentist","start":"2027-01-07T15:00"}""")
+        assertTrue(go(echoed).startsWith("Took 1 event out of the calendar."))
+        assertTrue(days().isEmpty())
+        assertTrue("from/to" in CalendarChange.DESCRIPTION && "contacts" in CalendarChange.DESCRIPTION)
+        val readDesc = app.caboose.agent.Builtins.all.first { it.name == CalendarRead.NAME }.description
+        assertTrue("without from or to" in readDesc)
+    }
 }

@@ -300,6 +300,19 @@ private nonisolated final class Halves: ChatBackend, @unchecked Sendable {
         #expect(try await CalendarChange.steps(change(#"{"id":"\#(id)","title":"Dentist"}"#), reach, berlin).isEmpty, "nothing new is no change")
     }
 
+    @Test func removeWithNewFieldsIsRejectedAndEchoedOldFieldsStillDelete() async throws {
+        let o = Occurrence(title: "Dentist", begin: ms("2027-01-07T15:00"), end: ms("2027-01-07T16:00"), event: .init(id: "d1", facts: EventFacts()))
+        let r = CalendarChange.Reach(desk: nil, phone: { _, _ in [o] })
+        let eid = EventId.of(o)
+        await #expect(throws: ToolFault.self) { try await CalendarChange.steps(change(#"{"id":"\#(eid)","remove":true,"start":"2027-01-08T10:00"}"#), r, berlin) }
+        await #expect(throws: ToolFault.self) { try await CalendarChange.steps(change(#"{"id":"\#(eid)","remove":true,"title":"Haircut"}"#), r, berlin) }
+        let echoed = try await CalendarChange.steps(change(#"{"id":"\#(eid)","remove":true,"title":"Dentist","start":"2027-01-07T15:00"}"#), r, berlin)
+        #expect(echoed.count == 1 && echoed[0].now == nil)
+        #expect(CalendarChange.description.contains("from/to") && CalendarChange.description.contains("contacts"))
+        let readDesc = Tools.all.first { $0.name == CalendarRead.name }?.description ?? ""
+        #expect(readDesc.contains("without from or to"))
+    }
+
     @Test func aCalendarThatCanOnlyBeReadSaysSo() async throws {
         let o = Occurrence(title: "Epiphany", begin: ms("2027-01-06T10:00"), end: ms("2027-01-06T11:00"), calendar: "Holidays", event: .init(id: "h1"))
         let r = CalendarChange.Reach(desk: nil, phone: { _, _ in [o] })

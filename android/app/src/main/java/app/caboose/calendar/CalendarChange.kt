@@ -47,6 +47,7 @@ object CalendarChange {
     const val NAME = "calendar_change"
     const val LABEL = "calendar.change"
     private const val UNKNOWN = "There is no such event now: it was changed, or the id is not one that calendar_read shows. Read the calendar and use the id it gives. Do not ask the user for an id."
+    private const val MIXED_REMOVE = "Nothing was changed. Do not combine remove: true with a different title, start, end, location or notes. To move or edit an event, omit remove. To delete it and add another event, pass id with remove: true alone and call calendar_add for the new event."
     private const val FAILED = "The calendar did not take it. Nothing was changed."
     internal const val NO_ANSWER = "The calendar server did not answer. Nothing was changed."
     private const val UNSURE = "I could not confirm it. The connection was lost, so the event may be changed or not. Do not say that it was changed or that it failed. Read the calendar again."
@@ -77,7 +78,11 @@ object CalendarChange {
             val o = find(ctx, e.id) ?: EventId.now(e.id).takeIf { it != e.id }?.let { find(ctx, it) } ?: throw RhException(UNKNOWN)
             val f = facts(ctx, o) ?: run { closed += o; return@mapNotNull null }
             val all = e.series && f.repeats
-            if (e.remove) return@mapNotNull EventStep(o, null, f, all)
+            if (e.remove) {
+                val hasEdits = e.title.isNotEmpty() || e.start.isNotEmpty() || e.end.isNotEmpty() || e.place.isNotEmpty() || e.notes.isNotEmpty()
+                if (hasEdits && runCatching { EventEdits.after(o, e, here) }.getOrNull() != o) throw RhException(MIXED_REMOVE)
+                return@mapNotNull EventStep(o, null, f, all)
+            }
             val now = EventEdits.after(o, e, here)
             if (all && !EventEdits.movable(o, now, f) { Instant.ofEpochMilli(it).atZone(here).toLocalDate() }) throw RhException(EventEdits.FIXED)
             if (now == o) null else EventStep(o, now, f, all)
@@ -454,9 +459,9 @@ object CalendarChange {
                 putJsonObject("items") {
                     put("type", "object")
                     putJsonObject("properties") {
-                        put("id", p("As calendar_read shows it")); if (!lean) put("title", p()); put("start", p("Local, like 2026-12-19T21:40")); put("end", p()); put("location", p())
+                        put("id", p("As calendar_read shows it")); if (!lean) put("title", p("New title to rename. Omit when remove is true")); put("start", p("New local start to move or edit, like 2026-12-19T21:40. Omit when remove is true")); put("end", p("New local end to move or edit. Omit when remove is true")); put("location", p("New place. Omit when remove is true"))
                         if (!lean) put("notes", p("Goes below the notes that are there"))
-                        putJsonObject("remove") { put("type", "boolean"); if (!lean) put("description", "Take it out") }
+                        putJsonObject("remove") { put("type", "boolean"); if (!lean) put("description", "True only to delete this event; omit title, start, end and location. To move it, omit remove and set start") }
                         if (!lean) put("series", p("all: every day of an event that repeats, else only this one"))
                     }
                     put("required", JsonArray(listOf(JsonPrimitive("id"))))
@@ -465,6 +470,6 @@ object CalendarChange {
         }
         put("required", JsonArray(listOf(JsonPrimitive("changes"))))
     }
-    const val DESCRIPTION = "Change, move or remove events of the user's calendar, all in one call, by the id from calendar_read. Never ask the user for an id."
+    const val DESCRIPTION = "Change, move or remove events of the user's calendar by the id from calendar_read (pass words without from/to if no day is named). To move an event, set id and start without remove. When remove is true, omit title, start, end and location; use calendar_add for a different event. Never ask for an id or look up contacts for a name in an event title."
     val def = ToolDef(NAME, LABEL, DESCRIPTION, schema, "phone", "ask", "Phone", lean = lean) { a, env -> run(a, env) }
 }

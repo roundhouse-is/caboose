@@ -89,6 +89,7 @@ nonisolated enum EventLook: Equatable, Sendable {
 enum CalendarChange {
     nonisolated static let name = "calendar_change"
     nonisolated private static let unknown = ToolFault("There is no such event now: it was changed, or the id is not one that calendar_read shows. Read the calendar and use the id it gives. Do not ask the user for an id.")
+    nonisolated private static let mixedRemove = ToolFault("Nothing was changed. Do not combine remove: true with a different title, start, end, location or notes. To move or edit an event, omit remove. To delete it and add another event, pass id with remove: true alone and call calendar_add for the new event.")
     nonisolated private static let failed = ToolFault("The calendar did not take it. Nothing was changed.")
     nonisolated static let unsure = ToolFault("I could not confirm it. The calendar of this iPhone did not answer in time, so it may be changed or not. Do not say that it was changed or that it failed. Read the calendar again.")
     nonisolated private static func quoted(_ o: Occurrence) -> String { let t = CalendarRead.flat(o.title, 80); return "\"\(t.isEmpty ? "an event" : t)\"" }
@@ -139,7 +140,11 @@ enum CalendarChange {
             guard var f = o.event.facts else { closed.append(o); continue }
             let all = e.series && f.repeats
             if all, !o.event.id.isEmpty { f.changed = await alone(o) }
-            if e.remove { out.append(EventStep(was: o, now: nil, facts: f, all: all)); continue }
+            if e.remove {
+                let hasEdits = !e.title.isEmpty || !e.start.isEmpty || !e.end.isEmpty || !e.place.isEmpty || !e.notes.isEmpty
+                if hasEdits, (try? EventEdits.after(o, e, calendar)) != o { throw mixedRemove }
+                out.append(EventStep(was: o, now: nil, facts: f, all: all)); continue
+            }
             let now = try EventEdits.after(o, e, calendar)
             if all, !EventEdits.movable(o, now, f, calendar) { throw EventEdits.fixed }
             if now != o { out.append(EventStep(was: o, now: now, facts: f, all: all)) }
@@ -487,17 +492,17 @@ enum CalendarChange {
 
     // MARK: The tool
 
-    nonisolated static let description = "Change, move or remove events of the user's calendar, all in one call, by the id from calendar_read. Never ask the user for an id."
+    nonisolated static let description = "Change, move or remove events of the user's calendar by the id from calendar_read (pass words without from/to if no day is named). To move an event, set id and start without remove. When remove is true, omit title, start, end and location; use calendar_add for a different event. Never ask for an id or look up contacts for a name in an event title."
     nonisolated static let schema = schema(lean: false)
     /// For a small window.
     nonisolated static let lean = schema(lean: true)
     nonisolated private static func schema(lean: Bool) -> JSON {
         func p(_ type: String, _ words: String = "") -> JSON { lean || words.isEmpty ? .obj(("type", .string(type))) : .obj(("type", .string(type)), ("description", .string(words))) }
         var fields: [JSON.Field] = [.init("id", p("string", "As calendar_read shows it"))]
-        if !lean { fields.append(.init("title", p("string"))) }
-        fields += [.init("start", p("string", "Local, like 2026-12-19T21:40")), .init("end", p("string")), .init("location", p("string"))]
+        if !lean { fields.append(.init("title", p("string", "New title to rename. Omit when remove is true"))) }
+        fields += [.init("start", p("string", "New local start to move or edit, like 2026-12-19T21:40. Omit when remove is true")), .init("end", p("string", "New local end to move or edit. Omit when remove is true")), .init("location", p("string", "New place. Omit when remove is true"))]
         if !lean { fields.append(.init("notes", p("string", "Goes below the notes that are there"))) }
-        fields.append(.init("remove", p("boolean", "Take it out")))
+        fields.append(.init("remove", p("boolean", "True only to delete this event; omit title, start, end and location. To move it, omit remove and set start")))
         if !lean { fields.append(.init("series", p("string", "all: every day of an event that repeats, else only this one"))) }
         let item = JSON.obj(("type", .string("object")), ("properties", .object(fields)), ("required", .array([.string("id")])))
         return .obj(("type", .string("object")), ("properties", .obj(("changes", .obj(("type", .string("array")), ("items", item))))), ("required", .array([.string("changes")])))
