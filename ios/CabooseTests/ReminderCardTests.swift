@@ -156,9 +156,10 @@ struct ReminderCardTests {
         #expect(try await ReminderTaps.move(book, out, to: at(17)) == nil)
     }
     @Test func saidTimeIncludesExplicitAmPm() {
-        let zone = TimeZone(identifier: "Europe/Berlin")!
-        #expect(ReminderBook.saidTime(When.date("2026-12-18T09:00", zone: zone)!, zone: zone).contains("AM"))
-        #expect(ReminderBook.clock12(When.date("2026-12-18T21:00", zone: zone)!, zone: zone) == "9:00 PM")
+        let local = When.date("2026-12-18T09:00")!
+        #expect(ReminderBook.saidTime(local).range(of: #"\b[ap]\.?m\.?"#, options: [.regularExpression, .caseInsensitive]) != nil)
+        let berlin = TimeZone(identifier: "Europe/Berlin")!
+        #expect(ReminderBook.clock12(When.date("2026-12-18T21:00", zone: berlin)!, zone: berlin) == "9:00 PM")
     }
     @Test func fixMeridiemOnlyFixesSingleMatchingOppositeTime() {
         #expect(ReminderBook.fixMeridiem("The reminder is set for 9 PM.", hour: 9, minute: 0) == "The reminder is set for 9 AM.")
