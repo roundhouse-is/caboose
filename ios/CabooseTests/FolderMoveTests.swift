@@ -253,4 +253,120 @@ import Testing
         #expect(many.subtitle == "Moving 3 mails")
         #expect(many.movedLine("Dryer claim", isHealth: false) == "Moved 3 mails to Dryer claim")
     }
+
+    @Test func decideResolvesGroupedWaitingSiblingsAndUndoRestoresThem() async throws {
+        let store = try Store.temporary()
+        let shopping = folder("Your shopping")
+        func row(_ id: Int, from: String, msgId: String, place: FolderMail.Place, why: FolderMail.Why) -> FolderMail {
+            var m = mail(id, from: from, subject: msgId, messageId: msgId, at: day.addingTimeInterval(Double(id)))
+            m.place = place; m.why = why; m.fits = .unsure; m.read = false; m.readAt = nil
+            return m
+        }
+        let rep = row(1, from: "npm@registry.example", msgId: "<1@wait.example>", place: .waits, why: .unsure)
+        let sib1 = row(2, from: "info@registry.example", msgId: "<2@wait.example>", place: .out, why: .grouped("unsure"))
+        let sib2 = row(3, from: "alerts@registry.example", msgId: "<3@wait.example>", place: .out, why: .grouped("unsure"))
+        let otherWhy = row(4, from: "npm@registry.example", msgId: "<4@wait.example>", place: .waits, why: .failed)
+        let single = row(5, from: "orders@solo.example", msgId: "<5@solo.example>", place: .waits, why: .unsure)
+        add(shopping, store, mails: [rep, sib1, sib2, otherWhy, single])
+        store.context.insert(ShopPage(folderId: shopping.id, role: "shopping"))
+        try store.context.save()
+
+        let w = work(store)
+        let oldOut = w.decide(shopping, 1, belongs: false)
+        let afterOut = Dictionary(uniqueKeysWithValues: shopping.mails.map { ($0.id, $0) })
+        for id in [1, 2, 3] {
+            #expect(afterOut[id]?.place == .out && afterOut[id]?.why == nil && afterOut[id]?.byPerson == true)
+        }
+        #expect(afterOut[4]?.place == .waits && afterOut[4]?.why == .failed)
+        #expect(afterOut[5]?.place == .waits && afterOut[5]?.why == .unsure)
+
+        await w.undo(shopping, mails: oldOut)
+        let restored = Dictionary(uniqueKeysWithValues: shopping.mails.map { ($0.id, $0) })
+        #expect(restored[1]?.place == .waits && restored[1]?.why == .unsure && restored[1]?.byPerson == false)
+        #expect(restored[2]?.place == .out && restored[2]?.why == .grouped("unsure") && restored[2]?.byPerson == false)
+        #expect(restored[3]?.place == .out && restored[3]?.why == .grouped("unsure") && restored[3]?.byPerson == false)
+
+        let oldIn = w.decide(shopping, 1, belongs: true)
+        let afterIn = Dictionary(uniqueKeysWithValues: shopping.mails.map { ($0.id, $0) })
+        for id in [1, 2, 3] {
+            #expect(afterIn[id]?.place == .inside && afterIn[id]?.why == nil && afterIn[id]?.byPerson == true)
+        }
+        #expect(afterIn[4]?.place == .waits && afterIn[4]?.why == .failed)
+        #expect(afterIn[5]?.place == .waits && afterIn[5]?.why == .unsure)
+
+        await w.undo(shopping, mails: oldIn)
+        let restoredAgain = Dictionary(uniqueKeysWithValues: shopping.mails.map { ($0.id, $0) })
+        #expect(restoredAgain[1]?.place == .waits && restoredAgain[1]?.why == .unsure)
+        #expect(restoredAgain[2]?.place == .out && restoredAgain[2]?.why == .grouped("unsure"))
+        #expect(restoredAgain[3]?.place == .out && restoredAgain[3]?.why == .grouped("unsure"))
+    }
+
+    @Test func moveAndAddMailPromoteOldestGroupedSiblingAndUndoRestoresHiddenState() async throws {
+        let store = try Store.temporary()
+        let shopping = folder("Your shopping"), other = folder("Other")
+        func row(_ id: Int, from: String, msgId: String, place: FolderMail.Place, why: FolderMail.Why) -> FolderMail {
+            var m = mail(id, from: from, subject: msgId, messageId: msgId, at: day.addingTimeInterval(Double(id)))
+            m.place = place; m.why = why; m.fits = .unsure; m.read = false; m.readAt = nil
+            return m
+        }
+        let rep = row(1, from: "npm@registry.example", msgId: "<1@wait.example>", place: .waits, why: .unsure)
+        let sib1 = row(2, from: "info@registry.example", msgId: "<2@wait.example>", place: .out, why: .grouped("unsure"))
+        let sib2 = row(3, from: "alerts@registry.example", msgId: "<3@wait.example>", place: .out, why: .grouped("unsure"))
+        add(shopping, store, mails: [rep, sib1, sib2])
+        add(other, store)
+        store.context.insert(ShopPage(folderId: shopping.id, role: "shopping"))
+        try store.context.save()
+
+        let w = work(store)
+        let receipt = try #require(w.move(from: shopping, mails: [1], to: other))
+        let afterMove = Dictionary(uniqueKeysWithValues: shopping.mails.map { ($0.id, $0) })
+        #expect(afterMove[1]?.place == .out && afterMove[1]?.byPerson == true)
+        #expect(afterMove[2]?.place == .waits && afterMove[2]?.why == .unsure && afterMove[2]?.byPerson == false)
+        #expect(afterMove[3]?.place == .out && afterMove[3]?.why == .grouped("unsure") && afterMove[3]?.byPerson == false)
+
+        w.undoMove(receipt)
+        let afterUndoMove = Dictionary(uniqueKeysWithValues: shopping.mails.map { ($0.id, $0) })
+        #expect(afterUndoMove[1]?.place == .waits && afterUndoMove[1]?.why == .unsure && afterUndoMove[1]?.byPerson == false)
+        #expect(afterUndoMove[2]?.place == .out && afterUndoMove[2]?.why == .grouped("unsure") && afterUndoMove[2]?.byPerson == false)
+        #expect(afterUndoMove[3]?.place == .out && afterUndoMove[3]?.why == .grouped("unsure") && afterUndoMove[3]?.byPerson == false)
+        #expect(other.mails.isEmpty)
+
+        let receipt2 = try #require(w.move(from: shopping, mails: [1], to: other))
+        let oldPromoted = w.decide(shopping, 2, belongs: true)
+        w.undoMove(receipt2)
+        let afterGuardedUndo = Dictionary(uniqueKeysWithValues: shopping.mails.map { ($0.id, $0) })
+        #expect(afterGuardedUndo[1]?.place == .waits && afterGuardedUndo[1]?.why == .unsure)
+        #expect(afterGuardedUndo[2]?.place == .inside && afterGuardedUndo[2]?.byPerson == true)
+        await w.undo(shopping, mails: oldPromoted)
+        shopping.mails = shopping.mails.map { m in
+            var m = m
+            if m.id == 2 { m.place = .out; m.why = .grouped("unsure"); m.byPerson = false }
+            return m
+        }
+
+        var box = Mailbox("mara@example.test", Provider(name: "Other", imap: "i", smtp: "s")); box.id = 1
+        let repFull = Mail(uid: 1, from: "npm@registry.example", name: "", to: "mara@example.test", subject: "<1@wait.example>", date: day.addingTimeInterval(1), id: "<1@wait.example>", unread: false, parsed: Parsed(text: "Published."))
+        let added = try await w.addMail(shopping, box, repFull)
+        #expect(added.status == .movedFromWaits)
+        let afterAdd = Dictionary(uniqueKeysWithValues: shopping.mails.map { ($0.id, $0) })
+        #expect(afterAdd[1]?.place == .inside && afterAdd[1]?.byPerson == true)
+        #expect(afterAdd[2]?.place == .waits && afterAdd[2]?.why == .unsure && afterAdd[2]?.byPerson == false)
+        #expect(afterAdd[3]?.place == .out && afterAdd[3]?.why == .grouped("unsure") && afterAdd[3]?.byPerson == false)
+
+        w.unadd(shopping, mailIds: [added.mail.id], oldMails: [try #require(added.oldMail)], entryIds: [])
+        let afterUnadd = Dictionary(uniqueKeysWithValues: shopping.mails.map { ($0.id, $0) })
+        #expect(afterUnadd[1]?.place == .waits && afterUnadd[1]?.why == .unsure && afterUnadd[1]?.byPerson == false)
+        #expect(afterUnadd[2]?.place == .out && afterUnadd[2]?.why == .grouped("unsure") && afterUnadd[2]?.byPerson == false)
+        #expect(afterUnadd[3]?.place == .out && afterUnadd[3]?.why == .grouped("unsure") && afterUnadd[3]?.byPerson == false)
+
+        // Regular folders keep separate waiting rows from the same sender intact on unadd().
+        let regular = folder("Work")
+        let reg1 = row(11, from: "info@acme.example", msgId: "<11@acme.example>", place: .waits, why: .unsure)
+        let reg2 = row(12, from: "info@acme.example", msgId: "<12@acme.example>", place: .waits, why: .unsure)
+        add(regular, store, mails: [reg1, reg2])
+        let regFull = Mail(uid: 11, from: "info@acme.example", name: "", to: "mara@example.test", subject: "<11@acme.example>", date: day.addingTimeInterval(11), id: "<11@acme.example>", unread: false, parsed: Parsed(text: "One."))
+        let regAdded = try await w.addMail(regular, box, regFull)
+        w.unadd(regular, mailIds: [regAdded.mail.id], oldMails: [try #require(regAdded.oldMail)], entryIds: [])
+        #expect(regular.mails.count == 2 && regular.mails.allSatisfy { $0.place == .waits && $0.why == .unsure })
+    }
 }

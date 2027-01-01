@@ -72,6 +72,12 @@ nonisolated enum ShopLook {
         }
         return .unsure(.unsure)
     }
+
+    /// True when `existing` already holds a waiting mail from the same sender with the same reason.
+    static func sameWaitingGroup(existing: FolderMail, mail: FolderMail, why: FolderMail.Why) -> Bool {
+        guard let g = FolderFit.waitingGroup(existing), g.why == why else { return false }
+        return g.sender == FolderFit.sender(mail.sender)
+    }
 }
 
 extension ShopDesk {
@@ -99,6 +105,7 @@ extension ShopDesk {
     }
 
     /// Re-evaluates existing waiting mails in Your shopping with `ShopPurchase`. A clear no stays hidden without setting `byPerson`.
+    /// When a hidden representative has collapsed siblings, checks them oldest-first, hiding clear no's and promoting the first non-hidden sibling.
     @discardableResult
     func recheckWaiting() async -> Int {
         guard lookPurchase != nil || app.tells,
@@ -106,7 +113,8 @@ extension ShopDesk {
               shopping.state == .kept else { return 0 }
         let model = app.list?.decider ?? ""
         let checked = lookPurchase == nil ? recheckedSet() : []
-        let waiting = shopping.mails.filter {
+        let snapshot = shopping.mails
+        let waiting = snapshot.filter {
             !$0.isPaper && !$0.byPerson && $0.place == .waits &&
                 ($0.why == .unsure || $0.why == .failed) &&
                 (lookPurchase != nil || !checked.contains("\(ShopPurchase.gateVersion):\(model):\(ShopMailKey.dealtKey($0))"))
@@ -114,24 +122,68 @@ extension ShopDesk {
         guard !waiting.isEmpty else { return 0 }
         var verdicts: [Int: ShopPurchase.Verdict] = [:]
         var keepKeys: [String] = []
-        for m in waiting {
-            let v = await purchaseVerdict(m)
-            verdicts[m.id] = v
+        for rep in waiting {
+            let v = await purchaseVerdict(rep)
+            verdicts[rep.id] = v
             if lookPurchase == nil, v == .keep {
-                keepKeys.append("\(ShopPurchase.gateVersion):\(model):\(ShopMailKey.dealtKey(m))")
+                keepKeys.append("\(ShopPurchase.gateVersion):\(model):\(ShopMailKey.dealtKey(rep))")
+            }
+            if v == .hide, let g = FolderFit.waitingGroup(rep) {
+                let siblings = snapshot
+                    .filter { FolderFit.isGroupedSibling($0, sender: g.sender, why: g.why) }
+                    .sorted { ($0.at, $0.id) < ($1.at, $1.id) }
+                for sib in siblings {
+                    let sv = await purchaseVerdict(sib)
+                    verdicts[sib.id] = sv
+                    if lookPurchase == nil, sv == .keep {
+                        keepKeys.append("\(ShopPurchase.gateVersion):\(model):\(ShopMailKey.dealtKey(sib))")
+                    }
+                    if sv != .hide { break }
+                }
             }
         }
         guard let cur = app.store.shoppingFolder()?.0, cur.id == shopping.id, cur.state == .kept else { return 0 }
+        let hidingIds = Set(waiting.filter { verdicts[$0.id] == .hide }.map(\.id))
         var hidden = 0
+        var changed = false
+        var handledSibs = Set<Int>()
         var next = cur.mails
-        for i in next.indices {
-            guard verdicts[next[i].id] == .hide, !next[i].byPerson, next[i].place == .waits,
-                  next[i].why == .unsure || next[i].why == .failed else { continue }
-            next[i].place = .out
-            next[i].why = nil
+        for rep in waiting where hidingIds.contains(rep.id) {
+            guard let repWhy = rep.why,
+                  let repIdx = next.firstIndex(where: { $0.id == rep.id }),
+                  !next[repIdx].byPerson, next[repIdx].place == .waits, next[repIdx].why == repWhy else { continue }
+            let repMail = next[repIdx]
+            next[repIdx].place = .out
+            next[repIdx].why = nil
             hidden += 1
+            changed = true
+            guard let g = FolderFit.waitingGroup(repMail) else { continue }
+            let hasOtherRep = next.contains {
+                !hidingIds.contains($0.id) && !$0.isPaper && $0.place == .waits &&
+                    $0.why == g.why && FolderFit.sender($0.sender) == g.sender
+            }
+            if hasOtherRep { continue }
+            let sibIndices = next.indices
+                .filter { !handledSibs.contains(next[$0].id) && FolderFit.isGroupedSibling(next[$0], sender: g.sender, why: g.why) }
+                .sorted { (next[$0].at, next[$0].id) < (next[$1].at, next[$1].id) }
+            var promoted = false
+            for idx in sibIndices {
+                guard let sv = verdicts[next[idx].id] else { continue }
+                handledSibs.insert(next[idx].id)
+                if sv == .hide {
+                    next[idx].place = .out
+                    next[idx].why = nil
+                    hidden += 1
+                    changed = true
+                } else if !promoted {
+                    next[idx].place = .waits
+                    next[idx].why = g.why
+                    promoted = true
+                    changed = true
+                }
+            }
         }
-        if hidden > 0 {
+        if changed {
             cur.mails = next
             try? app.store.context.save()
             bump()
@@ -325,10 +377,11 @@ extension ShopDesk {
         case .unsure(let why):
             let k = ShopMailKey.dealtKey(mail)
             if !k.isEmpty, shopping.mails.contains(where: { ShopMailKey.dealtKey($0) == k }) { return false }
+            let grouped = shopping.mails.contains { ShopLook.sameWaitingGroup(existing: $0, mail: mail, why: why) }
             var copy = mail
             copy.id = shopping.numbered()
-            copy.place = .waits
-            copy.why = why
+            copy.place = grouped ? .out : .waits
+            copy.why = grouped ? .grouped(why.rawValue) : why
             copy.fits = .unsure
             copy.byPerson = false
             copy.found = start

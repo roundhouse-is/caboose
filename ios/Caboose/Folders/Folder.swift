@@ -184,12 +184,15 @@ nonisolated struct FolderMail: Codable, Identifiable, Equatable, Sendable {
     /// `unreadable` is a mail that could not be read, and nothing in the folder comes from it.
     /// `other` is a booking of a place of the trip on other days than its frame, with the question for the person ("Another trip to Selvhaven,
     /// 4 to 8 May?"). It is kept as `other:` and the question, the text of the Android app, so a backup carries it to either.
+    /// `grouped` is a waiting mail hidden behind a representative row of the same sender and reason, kept as `grouped:` and the reason.
     enum Why: RawRepresentable, Codable, Hashable, Sendable {
-        case failed, sender, number, two, unsure, big, full, many, reading, unreadable, other(String)
+        case failed, sender, number, two, unsure, big, full, many, reading, unreadable, other(String), grouped(String)
         static let otherPrefix = "other:"
+        static let groupedPrefix = FolderFit.grouped
         private static let plain: [String: Why] = ["failed": .failed, "sender": .sender, "number": .number, "two": .two, "unsure": .unsure, "big": .big, "full": .full, "many": .many, "reading": .reading, "unreadable": .unreadable]
         init?(rawValue: String) {
             if rawValue.hasPrefix(Self.otherPrefix) { self = .other(String(rawValue.dropFirst(Self.otherPrefix.count))); return }
+            if rawValue.hasPrefix(Self.groupedPrefix) { self = .grouped(String(rawValue.dropFirst(Self.groupedPrefix.count))); return }
             guard let w = Self.plain[rawValue] else { return nil }
             self = w
         }
@@ -207,6 +210,7 @@ nonisolated struct FolderMail: Codable, Identifiable, Equatable, Sendable {
             case .reading: "reading"
             case .unreadable: "unreadable"
             case .other(let q): Self.otherPrefix + q
+            case .grouped(let w): Self.groupedPrefix + w
             }
         }
         init(from d: Decoder) throws {

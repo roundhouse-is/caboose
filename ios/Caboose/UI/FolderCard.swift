@@ -31,6 +31,7 @@ enum FolderWords {
         case .big, .full, .many: PaperWords.missing(m) ?? ""
         case .reading, .unreadable: unreadable
         case .other(let question): question
+        case .grouped: ""
         }
     }
     /// A mail that was too large or too strange to read.

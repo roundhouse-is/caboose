@@ -40,6 +40,25 @@ nonisolated struct FolderKey: Equatable, Sendable {
 
 /// Decides what belongs to a folder. The first rule that fits decides, as in the table of docs/architecture/folders.md.
 nonisolated enum FolderFit {
+    /// Sender and waiting reason key for collapsing duplicate waiting mails of one group.
+    struct WaitingGroup: Hashable, Sendable {
+        let sender: String
+        let why: FolderMail.Why
+    }
+    /// A waiting mail collapsed behind a representative row of the same sender and reason.
+    static let grouped = "grouped:"
+    /// Sender and reason for a non-paper waiting row that can own hidden grouped siblings.
+    static func waitingGroup(_ m: FolderMail) -> WaitingGroup? {
+        guard !m.isPaper, m.place == .waits, let why = m.why else { return nil }
+        if case .grouped = why { return nil }
+        let key = sender(m.sender)
+        return key.isEmpty ? nil : WaitingGroup(sender: key, why: why)
+    }
+    /// True when `m` is an untouched hidden sibling grouped behind `(sender, why)`.
+    static func isGroupedSibling(_ m: FolderMail, sender: String, why: FolderMail.Why) -> Bool {
+        !m.isPaper && !m.byPerson && m.place == .out && m.why == .grouped(why.rawValue) && Self.sender(m.sender) == sender
+    }
+
     private static let shared = Providers.all.reduce(into: Providers.microsoft) { $0.formUnion($1.domains) }.union([
         "gmx.de", "gmx.net", "gmx.at", "gmx.ch", "gmx.com", "web.de", "t-online.de", "freenet.de", "aol.com", "mail.com", "proton.me", "protonmail.com", "pm.me", "posteo.de", "mailbox.org",
         "tutanota.com", "zoho.com", "yandex.com", "mail.ru", "orange.fr", "free.fr", "laposte.net", "libero.it", "qq.com", "163.com", "naver.com", "yahoo.co.uk", "yahoo.de", "yahoo.fr", "hotmail.co.uk", "hotmail.de", "hotmail.fr",

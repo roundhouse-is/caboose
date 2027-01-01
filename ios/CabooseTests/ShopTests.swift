@@ -1957,6 +1957,90 @@ import Testing
         #expect(shopping.mails.count == 1)
         #expect(shopping.mails[0].messageId == "<12@ceramic.example>")
     }
+
+    @Test func applyLookMailGroupsDuplicateWaitingMailsBySenderAndReason() throws {
+        let (app, _) = try makeApp()
+        let shopping = app.shop.openOrCreateShopping()
+        let now = try localDate("2026-12-18T12:00")
+        let ans = OrderRead.Answer(kind: "order", shop: "Registry", step: "ordered", words: "Package ready.", items: [.init(name: "Package", qty: 1, amount: "")])
+        func add(_ uid: Int, messageId: String, sender: String, subject: String, failed: Bool = false) -> Bool {
+            var m = FolderMail(id: uid, box: 1, uid: uid, messageId: messageId, sender: sender, name: "Sender", subject: subject, at: now.addingTimeInterval(Double(uid)), text: "Package ready.")
+            m.failed = failed
+            let acc = OrderRead.accept(text: m.text, sender: m.sender, sentAt: m.at, answer: ans, mailId: uid)
+            return app.shop.applyLookMail(m, accepted: acc, answer: ans, start: now, purchase: .keep)
+        }
+
+        #expect(add(1, messageId: "<1@registry.example>", sender: "npm@registry.example", subject: "First unsure"))
+        #expect(add(2, messageId: "<2@registry.example>", sender: "info@registry.example", subject: "Second unsure"))
+        #expect(add(3, messageId: "<3@registry.example>", sender: "npm@registry.example", subject: "First failed", failed: true))
+        #expect(add(4, messageId: "<4@registry.example>", sender: "info@registry.example", subject: "Second failed", failed: true))
+        #expect(add(5, messageId: "<5@gmail.com>", sender: "alice@gmail.com", subject: "Gmail one"))
+        #expect(add(6, messageId: "<6@gmail.com>", sender: "bob@gmail.com", subject: "Gmail two"))
+        #expect(add(7, messageId: "<7@solo.example>", sender: "orders@solo.example", subject: "Single waiting"))
+
+        let byId = Dictionary(uniqueKeysWithValues: shopping.mails.map { ($0.messageId, $0) })
+        let m1 = try #require(byId["<1@registry.example>"])
+        let m2 = try #require(byId["<2@registry.example>"])
+        let m3 = try #require(byId["<3@registry.example>"])
+        let m4 = try #require(byId["<4@registry.example>"])
+        let m5 = try #require(byId["<5@gmail.com>"])
+        let m6 = try #require(byId["<6@gmail.com>"])
+        let m7 = try #require(byId["<7@solo.example>"])
+
+        #expect(m1.place == .waits && m1.why == .unsure && m1.fits == .unsure)
+        #expect(m2.place == .out && m2.why == .grouped("unsure") && m2.fits == .unsure && !m2.byPerson)
+        #expect(m3.place == .waits && m3.why == .failed && m3.fits == .unsure)
+        #expect(m4.place == .out && m4.why == .grouped("failed") && m4.fits == .unsure && !m4.byPerson)
+        #expect(m5.place == .waits && m5.why == .unsure)
+        #expect(m6.place == .waits && m6.why == .unsure)
+        #expect(m7.place == .waits && m7.why == .unsure)
+
+        #expect(FolderMail.Why(rawValue: "grouped:unsure") == .grouped("unsure"))
+        #expect(m2.why?.rawValue == "grouped:unsure")
+        let roundTrip = try JSONDecoder().decode(FolderMail.Why.self, from: JSONEncoder().encode(FolderMail.Why.grouped("failed")))
+        #expect(roundTrip == .grouped("failed"))
+        #expect(FolderWords.why(m2) == "")
+    }
+
+    @Test func recheckWaitingHidesGroupedNoisePromotesRealSiblingAndKeepsUnchanged() async throws {
+        let (app, _) = try makeApp()
+        let shopping = app.shop.openOrCreateShopping()
+        let now = try localDate("2026-12-18T12:00")
+        func row(_ id: Int, _ msgId: String, _ sender: String, _ place: FolderMail.Place, _ why: FolderMail.Why) -> FolderMail {
+            var m = FolderMail(id: id, box: 1, uid: id, messageId: msgId, sender: sender, name: "Shop", subject: msgId, at: now.addingTimeInterval(Double(id)), text: "Notice.")
+            m.place = place; m.why = why; m.fits = .unsure
+            return m
+        }
+
+        shopping.mails = [
+            row(1, "<1@noise.example>", "offers@noise.example", .waits, .unsure),
+            row(2, "<2@noise.example>", "news@noise.example", .out, .grouped("unsure")),
+            row(3, "<3@noise.example>", "promo@noise.example", .out, .grouped("unsure")),
+            row(4, "<4@mix.example>", "info@mix.example", .waits, .unsure),
+            row(5, "<5@mix.example>", "info@mix.example", .out, .grouped("unsure")),
+            row(6, "<6@mix.example>", "orders@mix.example", .out, .grouped("unsure")),
+            row(7, "<7@keep.example>", "orders@keep.example", .waits, .unsure),
+            row(8, "<8@keep.example>", "info@keep.example", .out, .grouped("unsure")),
+            row(9, "<9@solo.example>", "orders@solo.example", .waits, .unsure),
+        ]
+        try app.store.context.save()
+
+        app.shop.lookPurchase = { mail in
+            switch mail.messageId {
+            case "<1@noise.example>", "<2@noise.example>", "<3@noise.example>", "<4@mix.example>", "<5@mix.example>": .hide
+            default: .keep
+            }
+        }
+        #expect(await app.shop.recheckWaiting() == 5)
+        let byId = Dictionary(uniqueKeysWithValues: shopping.mails.map { ($0.messageId, $0) })
+        for id in ["<1@noise.example>", "<2@noise.example>", "<3@noise.example>", "<4@mix.example>", "<5@mix.example>"] {
+            #expect(byId[id]?.place == .out && byId[id]?.why == nil && byId[id]?.byPerson == false, Comment(rawValue: id))
+        }
+        #expect(byId["<6@mix.example>"]?.place == .waits && byId["<6@mix.example>"]?.why == .unsure && byId["<6@mix.example>"]?.byPerson == false)
+        #expect(byId["<7@keep.example>"]?.place == .waits && byId["<7@keep.example>"]?.why == .unsure)
+        #expect(byId["<8@keep.example>"]?.place == .out && byId["<8@keep.example>"]?.why == .grouped("unsure"))
+        #expect(byId["<9@solo.example>"]?.place == .waits && byId["<9@solo.example>"]?.why == .unsure)
+    }
 }
 
 private nonisolated final class ShopStubMode: @unchecked Sendable {

@@ -356,13 +356,28 @@ struct FolderWork {
         var threadMails: [FolderMail] = []
     }
 
+    /// Promotes the oldest untouched grouped sibling when a waiting representative leaves with no other visible row for its group.
+    private static func promoteGrouped(in mails: inout [FolderMail], leaving: Set<FolderFit.WaitingGroup>) {
+        for g in leaving {
+            if mails.contains(where: { !$0.isPaper && $0.place == .waits && $0.why == g.why && FolderFit.sender($0.sender) == g.sender }) { continue }
+            if let idx = mails.indices
+                .filter({ FolderFit.isGroupedSibling(mails[$0], sender: g.sender, why: g.why) })
+                .min(by: { (mails[$0].at, mails[$0].id) < (mails[$1].at, mails[$1].id) }) {
+                mails[idx].place = .waits
+                mails[idx].why = g.why
+            }
+        }
+    }
+
     /// Puts the mail `m` of the mailbox `box` into the folder `f` by the person's word. False when it was in it already.
     func put(_ f: Folder, _ box: Mailbox, _ m: Mail) -> Bool {
         if f.isPeople { return false }
         let r = Self.row(box, m), all = f.mails
         if let had = all.first(where: { !$0.isPaper && !$0.messageId.isEmpty && $0.messageId == r.messageId }) {
             if had.place == .inside { return false }
-            f.mails = all.map { o in var o = o; if o.id == had.id { o.place = .inside; o.why = nil; o.byPerson = true }; return o }
+            var next = all.map { o in var o = o; if o.id == had.id { o.place = .inside; o.why = nil; o.byPerson = true }; return o }
+            if let g = FolderFit.waitingGroup(had) { Self.promoteGrouped(in: &next, leaving: [g]) }
+            f.mails = next
         } else {
             var n = r
             n.id = f.numbered(); n.place = .inside; n.byPerson = true; n.fits = .yes; n.found = now()
@@ -392,7 +407,10 @@ struct FolderWork {
             if had.place == .inside { return AddMailResult(status: .already, mail: had) }
             var moved = had
             moved.place = .inside; moved.why = nil; moved.byPerson = true; moved.found = now()
-            f.mails = all.map { $0.id == had.id ? moved : $0 }
+            var next = all.map { $0.id == had.id ? moved : $0 }
+            // If a waiting representative leaves via manual add, promote one grouped sibling so it is never orphaned.
+            if let g = FolderFit.waitingGroup(had) { Self.promoteGrouped(in: &next, leaving: [g]) }
+            f.mails = next
             if had.read { settle(f) } else { save() }
             return AddMailResult(status: .movedFromWaits, mail: moved, oldMail: had)
         }
@@ -415,11 +433,22 @@ struct FolderWork {
     func unadd(_ f: Folder, mailIds: [Int], oldMails: [FolderMail], entryIds: [Int]) {
         let oldById = Dictionary(oldMails.map { ($0.id, $0) }) { a, _ in a }
         let restoredIds = Set(oldMails.map(\.id))
+        let restoredGroups = Set(oldMails.compactMap(FolderFit.waitingGroup))
+        let isShopping = store.shopPage(for: f.id)?.isShopping == true
         let dropMailIds = Set(mailIds.filter { !restoredIds.contains($0) }).union(f.mails.filter { m in m.part.map { mailIds.contains($0) && !restoredIds.contains($0) } == true }.map(\.id))
         let dropEntryIds = Set(entryIds).union(f.entries.filter { dropMailIds.contains($0.mail) }.map(\.id))
         f.mails = f.mails.compactMap { m in
             if let old = oldById[m.id] { return old }
-            return dropMailIds.contains(m.id) ? nil : m
+            if dropMailIds.contains(m.id) { return nil }
+            // Only shopping folders collapse waiting mails into grouped:, so regular folders keep separate waiting rows intact.
+            if isShopping, !restoredGroups.isEmpty, !m.byPerson,
+               let g = FolderFit.waitingGroup(m), restoredGroups.contains(g) {
+                var demoted = m
+                demoted.place = .out
+                demoted.why = .grouped(g.why.rawValue)
+                return demoted
+            }
+            return m
         }
         if !dropEntryIds.isEmpty { f.entries.removeAll { dropEntryIds.contains($0.id) } }
         settle(f)
@@ -824,9 +853,11 @@ struct FolderWork {
         let old = f.mails, picked = old.filter { ids.contains($0.id) }
         guard !picked.isEmpty else { return [] }
         let thread = Set(picked.flatMap(FolderFit.ids)).subtracting(FolderKey(old.filter { !ids.contains($0.id) }).ids)
+        let grouped = Set(picked.compactMap(FolderFit.waitingGroup))
         var all = old.map { o in
             var o = o
-            if ids.contains(o.id) { o.place = belongs ? .inside : .out; o.why = nil; o.byPerson = true }
+            let inGroup = grouped.contains { FolderFit.isGroupedSibling(o, sender: $0.sender, why: $0.why) }
+            if ids.contains(o.id) || inGroup { o.place = belongs ? .inside : .out; o.why = nil; o.byPerson = true }
             else if !belongs, o.place == .waits, FolderFit.ids(o).contains(where: thread.contains) { o.place = .out; o.byPerson = true }
             return o
         }
@@ -900,6 +931,8 @@ struct FolderWork {
         // What the person closed goes with its booking.
         movedEntriesAll.formUnion(Closing.along(fromEntries, movedEntriesAll))
 
+        // If a waiting representative leaves, promote one grouped sibling so it is never orphaned.
+        let leaving = Set(fromMails.filter { thread.contains($0.id) }.compactMap(FolderFit.waitingGroup))
         var oldMails = fromMails
         for i in oldMails.indices where !oldMails[i].isPaper && thread.contains(oldMails[i].id) {
             oldMails[i].place = .out; oldMails[i].byPerson = true; oldMails[i].why = nil
@@ -907,6 +940,7 @@ struct FolderWork {
         for i in oldMails.indices where oldMails[i].isPaper {
             if let part = oldMails[i].part, thread.contains(part) { oldMails[i].place = .out; oldMails[i].byPerson = true; oldMails[i].why = nil }
         }
+        Self.promoteGrouped(in: &oldMails, leaving: leaving)
         let hand = FolderPapers.handOff(oldMails), stays = Set(hand.handed.values), at = now()
         // The facts of a paper go with it, so a copy that stays keeps the words and is not read for them once more.
         oldMails = hand.rows.map { m in var m = m; if stays.contains(m.id), !m.text.isBlank, !m.read { m.read = true; m.readAt = at }; return m }
@@ -1215,7 +1249,14 @@ struct FolderWork {
         var copies: [Int: Int] = [:]
         for m in to?.mails ?? [] where oldTo?.mails.contains(where: { $0.id == m.id }) != true { if let o = oldFrom.mails.first(where: { same($0, m) }) { copies[m.id] = o.id } }
         let outs = from.mails.compactMap { m in oldFrom.mails.first { $0.id == m.id && m.place == .out && $0.place != .out && r.out?.contains(m.id) != false } }
-        let hand = FolderPapers.putBack(from.mails, outs), rows = Dictionary(hand.rows.map { ($0.id, $0) }) { a, _ in a }
+        let restoredGroups = Set(outs.compactMap(FolderFit.waitingGroup))
+        let demoted = restoredGroups.isEmpty ? [] : from.mails.compactMap { m -> FolderMail? in
+            guard !m.isPaper, !m.byPerson, m.place == .waits, let g = FolderFit.waitingGroup(m), restoredGroups.contains(g),
+                  let orig = oldFrom.mails.first(where: { $0.id == m.id }),
+                  FolderFit.isGroupedSibling(orig, sender: g.sender, why: g.why) else { return nil }
+            return orig
+        }
+        let hand = FolderPapers.putBack(from.mails, outs + demoted), rows = Dictionary(hand.rows.map { ($0.id, $0) }) { a, _ in a }
         from.mails = from.mails.map { m in
             guard var o = rows[m.id] else { return m }
             if let c = to?.mails.first(where: { copies[$0.id] == o.id }), c.read, !o.read { o.read = true; o.readAt = c.readAt; if o.text.isBlank { o.text = c.text; o.filed = c.filed } }
