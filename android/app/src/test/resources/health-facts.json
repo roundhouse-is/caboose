@@ -614,6 +614,50 @@
   [
    "Meine Gesundheit",
    true
+  ],
+  [
+   "Meine Nussallergie",
+   true
+  ],
+  [
+   "Meine Erdnussallergie",
+   true
+  ],
+  [
+   "Meine Laktoseintoleranz",
+   true
+  ],
+  [
+   "Mein Hausarzt",
+   true
+  ],
+  [
+   "Meine Schmerztabletten",
+   true
+  ],
+  [
+   "Meine Blutdruckmedikamente",
+   true
+  ],
+  [
+   "Meine Tagesdosis",
+   true
+  ],
+  [
+   "Meine Ärztin",
+   true
+  ],
+  [
+   "I have a nut allergy",
+   true
+  ],
+  [
+   "Do I have a penicillin allergy?",
+   true
+  ],
+  [
+   "Ich habe eine Nussallergie",
+   true
   ]
  ],
  "start": "This folder is kept on this phone. The letters and papers you add are read by Example AI, and the server of a chat gets what it needs from here to answer you.",
