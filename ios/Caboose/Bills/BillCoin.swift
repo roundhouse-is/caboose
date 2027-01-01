@@ -9,7 +9,7 @@ nonisolated enum BillCoin {
     private static let dollars = ["US": "USD", "A": "AUD", "AU": "AUD", "NZ": "NZD", "C": "CAD", "CA": "CAD", "S": "SGD", "HK": "HKD"]
     private static let signs = ["€": "EUR", "euro": "EUR", "euros": "EUR", "£": "GBP", "₹": "INR", "rs": "INR", "zł": "PLN", "kč": "CZK", "ft": "HUF", "fr": "CHF", "sfr": "CHF", "kr": "kr", "¥": "¥", "$": "$"]
     private static let printed = Finder(#"(?<![\p{L}\d])(US|AU?|NZ|CA?|S|HK)\$|[€£₹¥$]|(?<![\p{L}\d])(?:(?i:EUR|euros?|CHF|USD|GBP)|AUD|NZD|CAD|SGD|HKD|INR|JPY|CNY|CZK|PLN|SEK|NOK|DKK|HUF|RON|BGN|ISK|ZAR|BRL|MXN|AED)(?![\p{L}])|"#
-        + #"(?<![\p{L}])(?i:Rs)\.?(?=\s?\d)|(?<![\p{L}])(?i:kr)\.?(?=\s?\d)|(?<=\d|\d\s)(?i:kr|zł|Kč|Ft|S?Fr)(?![\p{L}])|(?<![\p{L}])S?Fr\.?(?=\s?\d[\d'\x{2019} ]*[.,](?:\d{2}(?![\d.])|-))"#)
+        + #"(?<![\p{L}])(?i:Rs)\.?(?=\s?\d)|(?<![\p{L}])(?i:kr)\.?(?=\s?\d)|(?<=\d|\d\s)(?i:kr|zł|Kč|Ft|S?Fr)(?![\p{L}])|(?<![\p{L}])S?Fr\.?(?=\s?\d[\d'\x{2019} ]*[.,](?:\d{2}(?![\d.])|[-\x{2013}]))"#)
 
     private static func once(_ l: [String]) -> [String] { l.reduce(into: []) { if !$0.contains($1) { $0.append($1) } } }
     private static func named(_ text: String) -> [String] {

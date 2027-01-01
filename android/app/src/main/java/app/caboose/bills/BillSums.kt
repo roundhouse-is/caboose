@@ -62,7 +62,7 @@ internal class BillSums(private val lines: List<String>, private val each: List<
             val r = eff[o]?.takeIf { it in 1..2 } ?: continue
             if (last(o).value <= 0) continue
             val run = runs(of(o)).firstOrNull { run ->
-                run.all { it.at < o && !LATER.containsMatchIn(words[it.at]) && !REST.containsMatchIn(words[it.at]) } &&
+                run.all { it.value > 0 && it.at < o && !LATER.containsMatchIn(words[it.at]) && !REST.containsMatchIn(words[it.at]) && !EARLY_IF.containsMatchIn(words[it.at]) && !EARLY.containsMatchIn(words[it.at]) } &&
                     run.any { eff[it.at]?.let { er -> er < r } == true }
             } ?: continue
             val top = run.mapNotNull { eff[it.at] }.filter { it < r }.minOrNull() ?: continue
@@ -81,9 +81,9 @@ internal class BillSums(private val lines: List<String>, private val each: List<
     /** True for a line with the tax of a total, also when it has a word of a total itself, such as "VAT amount". */
     fun tax(at: Int): Boolean = each[at].isNotEmpty() && TAXED.containsMatchIn(words[at]) && of(at) in taxes && all.any { n -> of(at) * 100 <= n.value * MOST_RATE && gross.any { Math.abs(n.value + of(at) - it) <= 2 } }
     private val afterTax = lines.indices.map { i -> said[i].takeUnless { it != null && (net(of(i)) || tax(i)) } }
-    private val allTotals = lines.indices.filter { afterTax[it] != null && afterTax[it]!! < 3 && last(it).value > 0 }.flatMap { i -> each[i].map(Math::abs) }.toSet()
+    private fun otherTotals(i: Int): Set<Long> = lines.indices.filter { j -> j != i && words[j] != words[i] && afterTax[j] != null && afterTax[j]!! < 3 && last(j).value > 0 }.flatMap { j -> each[j].map(Math::abs) }.toSet()
     private val earlyNamed = lines.indices.filter { afterTax[it] != null && last(it).value > 0 }.let { l -> val b = l.minOfOrNull { afterTax[it]!! }; l.filter { afterTax[it] == b } }
-    private val sooner = texts(lines.indices.filter { afterTax[it] != null && last(it).value > 0 && EARLY_IF.containsMatchIn(words[it]) && smallerIn(last(it).value, allTotals, earlyNamed) })
+    private val sooner = texts(lines.indices.filter { i -> afterTax[i] != null && last(i).value > 0 && EARLY_IF.containsMatchIn(words[i]) && smallerIn(last(i).value, otherTotals(i) + last(i).value, earlyNamed) })
     private val ranks = lines.indices.map { i -> afterTax[i].takeUnless { words[i] in sooner } }
     /** Each sum at the words of a total, of the first rank on the paper. */
     private val printed = lines.indices.filter { said[it] != null && words[it] !in sooner && last(it).value > 0 }.let { l -> l.filter { i -> said[i] == l.minOf { said[it]!! } } }.flatMap { i -> each[i].map(Math::abs) }.toSet()

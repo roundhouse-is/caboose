@@ -53,7 +53,7 @@ nonisolated struct BillSums {
         for o in lines.indices {
             guard let r = eff[o], (1...2).contains(r), last(o).value > 0 else { continue }
             guard let run = runs(of(o)).first(where: { run in
-                run.allSatisfy { $0.at < o && !Self.later.hit(words[$0.at]) && !Self.rest.hit(words[$0.at]) } &&
+                run.allSatisfy { $0.value > 0 && $0.at < o && !Self.later.hit(words[$0.at]) && !Self.rest.hit(words[$0.at]) && !Self.earlyIf.hit(words[$0.at]) && !Self.early.hit(words[$0.at]) } &&
                     run.contains { eff[$0.at].map { $0 < r } ?? false }
             }) else { continue }
             guard let top = run.compactMap({ eff[$0.at] }).filter({ $0 < r }).min() else { continue }
@@ -67,11 +67,11 @@ nonisolated struct BillSums {
         let part = all.filter { t in !off.contains(t.at) && t.value > 0 && Self.taxed.hit(words[t.at]) && gross.contains { t.value * 100 <= $0 * Self.mostTax } }.map(\.value)
         taxes = Set(part + [part.reduce(0, +)])
         let afterTax = lines.indices.map { said[$0] != nil && (net(of($0)) || tax($0)) ? nil : said[$0] }
-        let allTotals = Set(lines.indices.filter { afterTax[$0].map { $0 < 3 } == true && last($0).value > 0 }.flatMap { each[$0].map(abs) })
+        func otherTotals(_ i: Int) -> Set<Int> { Set(lines.indices.filter { j in j != i && words[j] != words[i] && afterTax[j].map { $0 < 3 } == true && last(j).value > 0 }.flatMap { each[$0].map(abs) }) }
         let earlySome = lines.indices.filter { afterTax[$0] != nil && last($0).value > 0 }
         let earlyBest = earlySome.compactMap { afterTax[$0] }.min()
         named = earlySome.filter { afterTax[$0] == earlyBest }
-        sooner = texts(lines.indices.filter { afterTax[$0] != nil && last($0).value > 0 && Self.earlyIf.hit(words[$0]) && smallerIn(last($0).value, allTotals) })
+        sooner = texts(lines.indices.filter { i in afterTax[i] != nil && last(i).value > 0 && Self.earlyIf.hit(words[i]) && smallerIn(last(i).value, otherTotals(i).union([last(i).value])) })
         ranks = lines.indices.map { sooner.contains(words[$0]) ? nil : afterTax[$0] }
         let total = lines.indices.filter { said[$0] != nil && !sooner.contains(words[$0]) && last($0).value > 0 }, top = total.compactMap { said[$0] }.min()
         printed = Set(total.filter { said[$0] == top }.flatMap { each[$0].map(abs) })

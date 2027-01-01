@@ -10,7 +10,7 @@ internal object BillCoin {
     private val SHARED = mapOf("kr" to listOf("SEK", "NOK", "DKK"), "¥" to listOf("JPY", "CNY"), "$" to listOf("USD", "CAD", "AUD", "NZD", "SGD", "HKD"))
     private val DOLLARS = mapOf("US" to "USD", "A" to "AUD", "AU" to "AUD", "NZ" to "NZD", "C" to "CAD", "CA" to "CAD", "S" to "SGD", "HK" to "HKD")
     private val PRINTED = Regex("(?<![\\p{L}\\d])(US|AU?|NZ|CA?|S|HK)\\$|[€£₹¥$]|(?<![\\p{L}\\d])(?:(?i:EUR|euros?|CHF|USD|GBP)|AUD|NZD|CAD|SGD|HKD|INR|JPY|CNY|CZK|PLN|SEK|NOK|DKK|HUF|RON|BGN|ISK|ZAR|BRL|MXN|AED)(?![\\p{L}])|" +
-        "(?<![\\p{L}])(?i:Rs)\\.?(?=\\s?\\d)|(?<![\\p{L}])(?i:kr)\\.?(?=\\s?\\d)|(?<=\\d|\\d\\s)(?i:kr|zł|Kč|Ft|S?Fr)(?![\\p{L}])|(?<![\\p{L}])S?Fr\\.?(?=\\s?\\d[\\d'’ ]*[.,](?:\\d{2}(?![\\d.])|-))")
+        "(?<![\\p{L}])(?i:Rs)\\.?(?=\\s?\\d)|(?<![\\p{L}])(?i:kr)\\.?(?=\\s?\\d)|(?<=\\d|\\d\\s)(?i:kr|zł|Kč|Ft|S?Fr)(?![\\p{L}])|(?<![\\p{L}])S?Fr\\.?(?=\\s?\\d[\\d'’ ]*[.,](?:\\d{2}(?![\\d.])|[-\\u2013]))")
 
     private fun printed(text: String): List<String> = PRINTED.findAll(text).map { m ->
         if (m.groupValues[1].isNotEmpty()) return@map DOLLARS.getValue(m.groupValues[1])
