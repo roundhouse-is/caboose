@@ -509,7 +509,7 @@ nonisolated struct WatchNoticeEvent: Equatable, Sendable {
 
     func serve() async {
         let task = Task { @MainActor in
-            await checkDue(background: true, batchSize: StandingWatchRules.defaultBackgroundBatchSize)
+            _ = await checkDue(background: true, batchSize: StandingWatchRules.defaultBackgroundBatchSize)
         }
         activeTask = task
         await task.value

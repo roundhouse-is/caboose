@@ -628,7 +628,8 @@ nonisolated enum WatchUiRules {
         case .quiet: "Quiet"
         }
         let shortFollow = followUp == .report ? "Report only" : "Look deeper"
-        return [cadence, externalEnabled ? "Official + external" : nil, shortNotify, shortFollow].compactMap(\.self).joined(separator: " · ")
+        let parts: [String?] = [cadence, externalEnabled ? "Official + external" : nil, shortNotify, shortFollow]
+        return parts.compactMap(\.self).joined(separator: " · ")
     }
 
     static func lampTone(for state: StandingWatchState) -> LampTone {
