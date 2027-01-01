@@ -49,6 +49,126 @@
      "subject": "",
      "day": ""
     }
+   },
+   {
+    "name": "a forwarded invoice with reply before forward prefix and quoted headers",
+    "subject": "Re: Fwd: Your invoice #INV-4092",
+    "text": "Can you check this invoice?\n\nOn Tue, 15 Dec 2026 18:00 Pat Partner wrote:\n> ---------- Forwarded message ---------\n> **From:** Billing Beispiel <billing@vendor-beispiel.example>\n> **Date:** Mon, 14 Dec 2026 08:05:00 +0100\n> **Subject:** Your invoice #INV-4092\n> **To:** Pat Partner <pat@family.example>\n>\n> Invoice #INV-4092\n> Amount due: 120.00 EUR\n",
+    "expect": {
+     "forwarded": true,
+     "sender": "billing@vendor-beispiel.example",
+     "name": "Billing Beispiel",
+     "subject": "Your invoice #INV-4092",
+     "day": "2026-12-14"
+    }
+   },
+   {
+    "name": "a forwarded newsletter with case and spacing variants",
+    "subject": "re :  fw : Weekly Digest #42",
+    "text": "Thought you might like this.\n\nBegin forwarded message:\n\nFrom: Example Digest <news@digest-beispiel.example>\nDate: 14 December 2026 at 08:05:00 CET\nSubject: Weekly Digest #42\n\nTop links this week.\nUnsubscribe: https://digest-beispiel.example/unsub\n",
+    "expect": {
+     "forwarded": true,
+     "sender": "news@digest-beispiel.example",
+     "name": "Example Digest",
+     "subject": "Weekly Digest #42",
+     "day": "2026-12-14"
+    }
+   },
+   {
+    "name": "a german AW WG nested forward chain",
+    "subject": "AW: WG: Ihre Rechnung RE-8841",
+    "text": "Bitte nochmal pruefen.\n\n-------- Weitergeleitete Nachricht --------\nVon: Pat Partner <pat@family.example>\nGesendet: Dienstag, 15. Dezember 2026 um 10:15 Uhr MEZ\nBetreff: WG: Ihre Rechnung RE-8841\nAn: Alex Example <alex@example.test>\n\nSchau mal bitte.\n\nAnfang der weitergeleiteten Nachricht:\n\nVon: Strom Beispiel <rechnung@strom-beispiel.example>\nDatum: Montag, 14. Dezember 2026 um 08:05 Uhr MEZ\nBetreff: Ihre Rechnung RE-8841\n\nRechnungsbetrag: 89.50 EUR\nBitte zahlen.\n",
+    "expect": {
+     "forwarded": true,
+     "sender": "rechnung@strom-beispiel.example",
+     "name": "Strom Beispiel",
+     "subject": "Ihre Rechnung RE-8841",
+     "day": "2026-12-14"
+    }
+   },
+   {
+    "name": "a markerless Outlook forward with Fw Re chain",
+    "subject": "Fw: Re: Invoice INV-771",
+    "text": "See below.\n\nFrom: Cloud Beispiel [mailto:billing@cloud-beispiel.example]\nSent: Monday, December 14, 2026 8:05 AM\nTo: Pat Partner <pat@family.example>\nSubject: Invoice INV-771\n\nTotal: 45.00 EUR\n",
+    "expect": {
+     "forwarded": true,
+     "sender": "billing@cloud-beispiel.example",
+     "name": "Cloud Beispiel",
+     "subject": "Invoice INV-771",
+     "day": "2026-12-14"
+    }
+   },
+   {
+    "name": "an Outlook underscore divider forward in German",
+    "subject": "WG: Rechnung RE-9902",
+    "text": "Hier die Rechnung.\n________________________________\nVon: Wasser Beispiel <billing@wasser-beispiel.example>\nGesendet: Mo., 14. Dez. 2026 um 08:05 Uhr\nAn: pat@family.example\nBetreff: Rechnung RE-9902\n\nBetrag: 32.00 EUR\n",
+    "expect": {
+     "forwarded": true,
+     "sender": "billing@wasser-beispiel.example",
+     "name": "Wasser Beispiel",
+     "subject": "Rechnung RE-9902",
+     "day": "2026-12-14"
+    }
+   },
+   {
+    "name": "a De header inside a quoted forward",
+    "subject": "Re: TR: Facture F-301",
+    "text": "Voici.\n> ---------- Forwarded message ---------\n> De: Energie Beispiel <billing@energie-beispiel.example>\n> Date: 14.12.2026 08:05\n> Subject: Facture F-301\n>\n> Total: 61.20 EUR\n",
+    "expect": {
+     "forwarded": true,
+     "sender": "billing@energie-beispiel.example",
+     "name": "Energie Beispiel",
+     "subject": "Facture F-301",
+     "day": "2026-12-14"
+    }
+   },
+   {
+    "name": "a forward with HTML-escaped brackets and uppercase address",
+    "subject": "Re: Fwd[2]: Invoice INV-500",
+    "text": "---------- Forwarded message ---------\nFrom: \"Konto, Beispiel\" &lt;Billing@Konto-Beispiel.Example&gt;\nDate: Mon, Dec 14, 2026 at 8:05\u202fAM\nSubject: Invoice INV-500\n\nPlease pay INV-500.\n",
+    "expect": {
+     "forwarded": true,
+     "sender": "billing@konto-beispiel.example",
+     "name": "Konto, Beispiel",
+     "subject": "Invoice INV-500",
+     "day": "2026-12-14"
+    }
+   },
+   {
+    "name": "a markerless forward without headers",
+    "subject": "AW: WG: Ihre Rechnung RE-404",
+    "text": "Habe nichts angehaengt.\n",
+    "expect": {
+     "forwarded": true,
+     "sender": "",
+     "name": "",
+     "subject": "",
+     "day": ""
+    }
+   },
+   {
+    "name": "a reply without forward prefix is not a forward",
+    "subject": "Re: Your invoice #INV-4092",
+    "text": "Thanks, got it.\n",
+    "expect": {
+     "forwarded": false,
+     "sender": "",
+     "name": "",
+     "subject": "",
+     "day": ""
+    }
+   },
+   {
+    "name": "a decorative underscore divider is not a forward",
+    "subject": "Weekly Digest #42",
+    "text": "Top story\n________________________________\nRead more at digest-beispiel.example\n",
+    "expect": {
+     "forwarded": false,
+     "sender": "",
+     "name": "",
+     "subject": "",
+     "day": ""
+    }
    }
   ]
  },
@@ -107,6 +227,158 @@
       }
      ]
     }
+   },
+   {
+    "name": "a forwarded invoice with Re Fwd keeps forwarder and original",
+    "raw": "From: Pat Partner <pat@family.example>\nTo: alex@example.test\nSubject: Re: Fwd: Your invoice #INV-4092\nDate: Tue, 15 Dec 2026 18:00:00 +0100\nContent-Type: text/plain; charset=utf-8\n\nCan you check this invoice?\n\n> ---------- Forwarded message ---------\n> **From:** Billing Beispiel <billing@vendor-beispiel.example>\n> **Date:** Mon, 14 Dec 2026 08:05:00 +0100\n> **Subject:** Your invoice #INV-4092\n> **To:** Pat Partner <pat@family.example>\n>\n> Invoice #INV-4092\n> Amount due: 120.00 EUR\n",
+    "expect": {
+     "sender": "pat@family.example",
+     "senderName": "Pat Partner",
+     "original": "billing@vendor-beispiel.example",
+     "originalName": "Billing Beispiel",
+     "subject": "Your invoice #INV-4092",
+     "day": "2026-12-14",
+     "textHas": "Amount due: 120.00 EUR",
+     "bookings": []
+    }
+   },
+   {
+    "name": "a forwarded invoice attached as message rfc822",
+    "raw": "From: Pat Partner <pat@family.example>\nTo: alex@example.test\nSubject: AW: WG: Ihre Rechnung RE-7102\nDate: Tue, 15 Dec 2026 18:00:00 +0100\nContent-Type: multipart/mixed; boundary=\"INV\"\n\n--INV\nContent-Type: text/plain; charset=utf-8\n\nBitte pruefen.\n\n--INV\nContent-Type: message/rfc822\nContent-Disposition: attachment\n\nFrom: Energie Beispiel <billing@energie-beispiel.example>\nTo: pat@family.example\nSubject: Ihre Rechnung RE-7102\nDate: Mon, 14 Dec 2026 09:00:00 +0100\nContent-Type: text/plain; charset=utf-8\n\nRechnungsbetrag: 89.50 EUR\nZahlbar bis: 2026-12-28\n\n--INV--\n",
+    "expect": {
+     "sender": "pat@family.example",
+     "senderName": "Pat Partner",
+     "original": "billing@energie-beispiel.example",
+     "originalName": "Energie Beispiel",
+     "subject": "Ihre Rechnung RE-7102",
+     "day": "2026-12-14",
+     "textHas": "Rechnungsbetrag: 89.50 EUR",
+     "bookings": []
+    }
+   },
+   {
+    "name": "a forwarded newsletter keeps forwarder and original",
+    "raw": "From: Pat Partner <pat@family.example>\nTo: alex@example.test\nSubject: Fwd: Weekly Digest #42\nDate: Tue, 15 Dec 2026 18:00:00 +0100\nContent-Type: text/plain; charset=utf-8\n\nThought you might like this.\n\nBegin forwarded message:\n\nFrom: Example Digest <news@digest-beispiel.example>\nDate: Mon, 14 Dec 2026 06:00:00 +0000\nSubject: Weekly Digest #42\n\nTop links this week.\nUnsubscribe: https://digest-beispiel.example/unsub\n",
+    "expect": {
+     "sender": "pat@family.example",
+     "senderName": "Pat Partner",
+     "original": "news@digest-beispiel.example",
+     "originalName": "Example Digest",
+     "subject": "Weekly Digest #42",
+     "day": "2026-12-14",
+     "textHas": "Top links this week.",
+     "bookings": []
+    }
+   },
+   {
+    "name": "a forward without headers keeps forwarder only",
+    "raw": "From: Pat Partner <pat@family.example>\nTo: alex@example.test\nSubject: Re: Fwd: Invoice copy\nDate: Tue, 15 Dec 2026 18:00:00 +0100\nContent-Type: text/plain; charset=utf-8\n\nForgot to include the original.\n",
+    "expect": {
+     "sender": "pat@family.example",
+     "senderName": "Pat Partner",
+     "original": "",
+     "originalName": "",
+     "subject": "Re: Fwd: Invoice copy",
+     "day": "2026-12-15",
+     "textHas": "Forgot to include the original.",
+     "bookings": []
+    }
+   }
+  ]
+ },
+ "bodies": {
+  "cases": [
+   {
+    "name": "direct mail body stays intact",
+    "subject": "Your invoice #1",
+    "text": "Amount due: 10.00 EUR\n",
+    "expect": "Amount due: 10.00 EUR\n"
+   },
+   {
+    "name": "quoted forward isolates original body",
+    "subject": "Re: Fwd: Your invoice #INV-4092",
+    "text": "Can you check this invoice?\n\n> ---------- Forwarded message ---------\n> **From:** Billing Beispiel <billing@vendor-beispiel.example>\n> **Date:** Mon, 14 Dec 2026 08:05:00 +0100\n> **Subject:** Your invoice #INV-4092\n> **To:** Pat Partner <pat@family.example>\n>\n> Invoice #INV-4092\n> Amount due: 120.00 EUR\n",
+    "expect": "Invoice #INV-4092\nAmount due: 120.00 EUR"
+   },
+   {
+    "name": "nested german chain isolates innermost body",
+    "subject": "AW: WG: Ihre Rechnung RE-8841",
+    "text": "Bitte nochmal pruefen.\n\n-------- Weitergeleitete Nachricht --------\nVon: Pat Partner <pat@family.example>\nGesendet: Dienstag, 15. Dezember 2026 um 10:15 Uhr MEZ\nBetreff: WG: Ihre Rechnung RE-8841\nAn: Alex Example <alex@example.test>\n\nSchau mal bitte.\n\nAnfang der weitergeleiteten Nachricht:\n\nVon: Strom Beispiel <rechnung@strom-beispiel.example>\nDatum: Montag, 14. Dezember 2026 um 08:05 Uhr MEZ\nBetreff: Ihre Rechnung RE-8841\n\nRechnungsbetrag: 89.50 EUR\nBitte zahlen.\n",
+    "expect": "Rechnungsbetrag: 89.50 EUR\nBitte zahlen."
+   },
+   {
+    "name": "markerless Outlook forward isolates body",
+    "subject": "Fw: Re: Invoice INV-771",
+    "text": "See below.\n\nFrom: Cloud Beispiel [mailto:billing@cloud-beispiel.example]\nSent: Monday, December 14, 2026 8:05 AM\nTo: Pat Partner <pat@family.example>\nSubject: Invoice INV-771\n\nTotal: 45.00 EUR\n",
+    "expect": "Total: 45.00 EUR"
+   },
+   {
+    "name": "forward without headers keeps text",
+    "subject": "Fwd: tickets",
+    "text": "See you there.\n",
+    "expect": "See you there.\n"
+   },
+   {
+    "name": "header with blank lines between fields stops at body",
+    "subject": "Fwd: Order 12",
+    "text": "---------- Forwarded message ---------\nFrom: Shop <orders@shop.example>\n\nSubject: Order 12\n\nDate: Mon, 14 Dec 2026 08:05:00 +0100\n\nHello,\nSubject: note in body",
+    "expect": "Hello,\nSubject: note in body"
+   },
+   {
+    "name": "forward with marker and empty body returns empty",
+    "subject": "Fwd: Empty",
+    "text": "FYI\n\n---------- Forwarded message ---------\nFrom: Shop <orders@shop.example>\nSubject: Empty\n\n",
+    "expect": ""
+   },
+   {
+    "name": "forward with marker and no From still drops marker",
+    "subject": "Fwd: Copied",
+    "text": "FYI\n\n---------- Forwarded message ---------\n\nInvoice #123\nAmount: 50.00 EUR\n",
+    "expect": "Invoice #123\nAmount: 50.00 EUR"
+   }
+  ]
+ },
+ "times": {
+  "cases": [
+   {
+    "name": "german full date with MEZ",
+    "time": "Montag, 14. Dezember 2026 um 08:05 Uhr MEZ",
+    "expect": "2026-12-14T07:05:00Z"
+   },
+   {
+    "name": "german short date with umlaut month in uppercase",
+    "time": "Mo., 16. MÄRZ 2026 um 09:30 Uhr",
+    "expect": "2026-03-16T09:30:00Z"
+   },
+   {
+    "name": "apple mail english with CET",
+    "time": "14 December 2026 at 08:05:00 CET",
+    "expect": "2026-12-14T07:05:00Z"
+   },
+   {
+    "name": "outlook english with GMT offset",
+    "time": "Mon, Dec 14, 2026 at 8:05 AM GMT+1",
+    "expect": "2026-12-14T07:05:00Z"
+   },
+   {
+    "name": "gmail narrow no-break space before PM",
+    "time": "Mon, Dec 14, 2026 at 8:05\u202fPM",
+    "expect": "2026-12-14T20:05:00Z"
+   },
+   {
+    "name": "german numeric date with time",
+    "time": "14.12.2026, 08:05:12",
+    "expect": "2026-12-14T08:05:12Z"
+   },
+   {
+    "name": "german date without time stays empty",
+    "time": "14. Dezember 2026",
+    "expect": ""
+   },
+   {
+    "name": "invalid calendar date stays empty",
+    "time": "30 Feb 2026 08:05",
+    "expect": ""
    }
   ]
  },

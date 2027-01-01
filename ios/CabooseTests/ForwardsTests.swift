@@ -10,6 +10,12 @@ struct ForwardsTests {
         return f.string(from: d)
     }
 
+    private func iso(_ d: Date?) -> String {
+        guard let d else { return "" }
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = .gmt; f.dateFormat = "yyyy-MM-dd'T'HH:mm:ss'Z'"
+        return f.string(from: d)
+    }
+
     @Test func aForwardIsReadByItsOriginal() throws {
         let cases = try #require(vectors("forwards")["reads"]?["cases"]?.items)
         #expect(cases.count >= 4)
@@ -18,6 +24,24 @@ struct ForwardsTests {
             let r = Forwarded.read(subject: c["subject"]?.text ?? "", text: c["text"]?.text ?? "")
             #expect(r.forwarded == (e["forwarded"]?.flag ?? false), Comment(rawValue: "\(name): forwarded"))
             #expect([r.sender, r.name, r.subject, day(r.at)] == [e["sender"]?.text ?? "", e["name"]?.text ?? "", e["subject"]?.text ?? "", e["day"]?.text ?? ""], Comment(rawValue: "\(name): \(r)"))
+        }
+    }
+
+    @Test func aForwardBodyIsolatesTheOriginal() throws {
+        let cases = try #require(vectors("forwards")["bodies"]?["cases"]?.items)
+        #expect(cases.count >= 8)
+        for c in cases {
+            let got = Forwarded.body(subject: c["subject"]?.text ?? "", text: c["text"]?.text ?? "")
+            #expect(got == (c["expect"]?.text ?? ""), Comment(rawValue: c["name"]?.text ?? ""))
+        }
+    }
+
+    @Test func forwardTimesParseAcrossLocalesAndZones() throws {
+        let cases = try #require(vectors("forwards")["times"]?["cases"]?.items)
+        #expect(cases.count >= 8)
+        for c in cases {
+            let got = iso(Forwarded.time(c["time"]?.text ?? ""))
+            #expect(got == (c["expect"]?.text ?? ""), Comment(rawValue: c["name"]?.text ?? ""))
         }
     }
 

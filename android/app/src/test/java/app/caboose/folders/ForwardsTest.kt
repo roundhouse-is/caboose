@@ -15,11 +15,24 @@ class ForwardsTest {
     private fun JsonObject.s(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
     private fun cases(k: String) = doc.getValue(k).jsonObject.getValue("cases").jsonArray.map { it.jsonObject }
     private fun day(ms: Long) = if (ms == 0L) "" else Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate().toString()
+    private fun iso(ms: Long) = if (ms == 0L) "" else Instant.ofEpochMilli(ms).toString()
 
     @Test fun aForwardIsReadByItsOriginal() {
         for (c in cases("reads")) {
             val e = c.getValue("expect").jsonObject; val r = Forwarded.read(c.s("subject"), c.s("text"))
             assertEquals(c.s("name"), listOf(e["forwarded"]!!.jsonPrimitive.boolean, e.s("sender"), e.s("name"), e.s("subject"), e.s("day")), listOf(r.forwarded, r.sender, r.name, r.subject, day(r.at)))
+        }
+    }
+
+    @Test fun aForwardBodyIsolatesTheOriginal() {
+        for (c in cases("bodies")) {
+            assertEquals(c.s("name"), c.s("expect"), Forwarded.body(c.s("subject"), c.s("text")))
+        }
+    }
+
+    @Test fun forwardTimesParseAcrossLocalesAndZones() {
+        for (c in cases("times")) {
+            assertEquals(c.s("name"), c.s("expect"), iso(Forwarded.time(c.s("time"))))
         }
     }
 
