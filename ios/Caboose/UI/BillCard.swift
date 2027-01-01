@@ -89,8 +89,8 @@ struct BillCard: View {
     }
     private var word: String {
         switch bill.kind {
-        case .several: "Pick one"
-        case .collected, .credit, .nothing: "Nothing to do"
+        case .several: return "Pick one"
+        case .collected, .credit, .nothing: return "Nothing to do"
         case .pay:
             if none { return BillWords.nothingWord(live.there.gone?.why) }
             if let ins = activeInsurer {
