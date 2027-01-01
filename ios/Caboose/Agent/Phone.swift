@@ -210,7 +210,7 @@ enum Phone {
             reminders.fetchReminders(matching: near) { all in
                 let one = all?.first { r in
                     let at = r.dueDateComponents.flatMap { Calendar.current.date(from: $0) }
-                    return r.title == title && (due == nil) == (at == nil) && abs((at ?? .distantPast).timeIntervalSince(due ?? .distantPast)) < 60
+                    return r.title?.caseInsensitiveCompare(title) == .orderedSame && (due == nil) == (at == nil) && abs((at ?? .distantPast).timeIntervalSince(due ?? .distantPast)) < 60
                 }
                 found.withLock { $0 = one?.calendarItemIdentifier }
                 came.signal()
