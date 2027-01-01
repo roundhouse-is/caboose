@@ -863,7 +863,7 @@ struct FolderWork {
         }
         let hand = FolderPapers.handOff(all); all = hand.rows
         if !hand.handed.isEmpty { f.told = f.told.handed(hand.handed) }
-        if belongs {
+        if belongs, store.shopPage(for: f.id)?.isShopping != true {
             let rest = all.filter { $0.place != .waits }
             all = rest + FolderFit.settle(all.filter { $0.place == .waits }, FolderKey(rest), others(but: f.id))
         }

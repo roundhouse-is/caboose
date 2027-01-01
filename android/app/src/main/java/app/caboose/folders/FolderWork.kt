@@ -1357,7 +1357,7 @@ class FolderWork(
         val hand = FolderPapers.handOff(now)
         val (waits, rest) = hand.rows.partition { it.place == FolderMail.WAITS }
         val key = FolderKey.of(rest)
-        val placed = if (belongs) FolderFit.settle(waits, key, others(id)) else waits
+        val placed = if (belongs && !isShopping(id)) FolderFit.settle(waits, key, others(id)) else waits
         val moved = (rest + placed).filter { n -> all.first { it.id == n.id } != n }
         dao.updateMails(moved)
         handTold(id, hand.handed)

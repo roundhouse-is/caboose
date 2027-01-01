@@ -265,7 +265,8 @@ import Testing
         let rep = row(1, from: "npm@registry.example", msgId: "<1@wait.example>", place: .waits, why: .unsure)
         let sib1 = row(2, from: "info@registry.example", msgId: "<2@wait.example>", place: .out, why: .grouped("unsure"))
         let sib2 = row(3, from: "alerts@registry.example", msgId: "<3@wait.example>", place: .out, why: .grouped("unsure"))
-        let otherWhy = row(4, from: "npm@registry.example", msgId: "<4@wait.example>", place: .waits, why: .failed)
+        var otherWhy = row(4, from: "npm@registry.example", msgId: "<4@wait.example>", place: .waits, why: .failed)
+        otherWhy.failed = true
         let single = row(5, from: "orders@solo.example", msgId: "<5@solo.example>", place: .waits, why: .unsure)
         add(shopping, store, mails: [rep, sib1, sib2, otherWhy, single])
         store.context.insert(ShopPage(folderId: shopping.id, role: "shopping"))
@@ -291,9 +292,8 @@ import Testing
         for id in [1, 2, 3] {
             #expect(afterIn[id]?.place == .inside && afterIn[id]?.why == nil && afterIn[id]?.byPerson == true)
         }
-        // Unrelated waiting mails stay waiting; the existing settle pass may reclassify their reason.
-        #expect(afterIn[4]?.place == .waits)
-        #expect(afterIn[5]?.place == .waits)
+        #expect(afterIn[4]?.place == .waits && afterIn[4]?.why == .failed)
+        #expect(afterIn[5]?.place == .waits && afterIn[5]?.why == .unsure)
 
         await w.undo(shopping, mails: oldIn)
         let restoredAgain = Dictionary(uniqueKeysWithValues: shopping.mails.map { ($0.id, $0) })
