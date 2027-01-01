@@ -395,17 +395,44 @@ class ComputerJobsTest {
             val expected = ComputerWorkState.Failed(ComputerFault(ComputerWhy.Unclear))
             assertEquals("$auto", expected, end.work.state)
             assertEquals("$auto", expected, note!!.last!!.state)
-            val face = JobFace.of(note!!, null, here = true, paired = true, now)
+            assertTrue("$auto", desk.work(note!!.work)?.state is ComputerWorkState.NeedsOk)
+            assertEquals("$auto", expected, JobRun.known(desk.work(note!!.work), note!!.last)?.state)
+            val face = JobFace.of(note!!, desk.work(note!!.work), here = true, paired = true, now)
             assertEquals("$auto", JobFace.Tone.Bad, face.tone)
             assertEquals("$auto", listOf(JobTap.TryAgainWarned), face.taps)
-            val before = JobRun.before(listOf(note!!), sort, "c-1", now, { null }, { false })
+            val before = JobRun.before(listOf(note!!), sort, "c-1", now, desk::work) { false }
             assertEquals("$auto", JobRun.Companion.Then.Over, before?.then)
+            assertEquals("$auto", expected, before?.work?.state)
         }
         val asking = JobNote("c-1", "Work PC", "w-1", what = sort, folder = "Holiday",
             last = ComputerWork("w-1", ComputerWorkKind.Sort, "Holiday", now, null, ComputerWorkState.NeedsOk(card(ComputerDeed.Move))))
         val unclearFault = ComputerCallResult.Fault(ComputerFault(ComputerWhy.Unclear))
         assertEquals(ComputerWorkState.Failed(ComputerFault(ComputerWhy.Unclear)), JobNotes.afterAllow(asking, "o-1", yes = true, unclearFault, now).last?.state)
         assertEquals(asking.last, JobNotes.afterAllow(asking, "o-1", yes = false, unclearFault, now).last)
+    }
+
+    @Test fun goOnOnVanishedWorkRecordsUnclearFailure() = soon {
+        val pc = Computer(); val (_, desk) = desk(pc, tmp.newFolder()); desk.refresh()
+        val expected = ComputerWorkState.Failed(ComputerFault(ComputerWhy.Unclear))
+        val going = JobNote("c-1", "Work PC", "w-1", what = sort, folder = "Holiday",
+            last = ComputerWork("w-1", ComputerWorkKind.Sort, "Holiday", now, null, ComputerWorkState.Going))
+        note = going
+        val end = run(desk, wait = 30.milliseconds).goOn(going) as JobRun.End.Over
+        assertEquals(expected, end.work.state)
+        assertEquals(expected, note!!.last!!.state)
+        assertEquals(JobFace.Tone.Bad, JobFace.of(note!!, desk.work("w-1"), here = true, paired = true, now, loaded = true).tone)
+        val expired = JobNote("c-1", "Work PC", "w-2", what = sort, folder = "Holiday",
+            last = ComputerWork("w-2", ComputerWorkKind.Sort, "Holiday", now - 60, null, ComputerWorkState.NeedsOk(card(ComputerDeed.Move).copy(until = now - 1))))
+        note = expired
+        val expiredEnd = run(desk, wait = 30.milliseconds).goOn(expired) as JobRun.End.GoesOn
+        assertTrue(expiredEnd.here)
+        assertEquals(expired.last, note!!.last)
+        val answeredExpired = expired.copy(work = "w-3", yes = true, answered = "o-1",
+            last = expired.last!!.copy(work = "w-3"))
+        note = answeredExpired
+        val answeredEnd = run(desk, wait = 30.milliseconds).goOn(answeredExpired) as JobRun.End.Over
+        assertEquals(expected, answeredEnd.work.state)
+        assertEquals(expected, note!!.last!!.state)
     }
 
     @Test fun tryAgainWarnedKeepsUntouchedFiles() {
@@ -448,6 +475,10 @@ class ComputerJobsTest {
         assertEquals("Nobody knows whether the files were changed before the computer stopped. Look in the folder before you try again." + StepText.forModel("It is not known whether it ran. Do not start it again without the user's say-so."), unclearTold)
         assertEquals("Nobody knows whether the files were changed before the computer stopped. Look in the folder before you try again.", StepText.shown("computer.job", unclearTold))
         val unclearWork = JobRun.unclear(unclearNote.copy(refused = null), now)
+        val unclearOverNow = JobTold.over(unclearNote.copy(refused = null, last = unclearWork), unclearWork, before = false, now)
+        assertTrue(unclearOverNow.contains("It is not known whether it ran. Do not start it again without the user's say-so."))
+        assertFalse(unclearOverNow.contains("It was not started again."))
+        assertFalse(StepText.shown("computer.job", unclearOverNow).contains("say-so"))
         val unclearOver = JobTold.over(unclearNote.copy(refused = null, last = unclearWork), unclearWork, before = true, now)
         assertTrue(unclearOver.contains("It was not started again. It is not known whether it ran. Do not start it again without the user's say-so."))
         assertFalse(StepText.shown("computer.job", unclearOver).contains("say-so"))

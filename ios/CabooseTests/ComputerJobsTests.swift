@@ -462,11 +462,13 @@ private final class Here {}
             #expect(try over(end).state == expected, "\(auto)")
             let saved = try #require(note)
             #expect(saved.last?.state == expected, "\(auto)")
-            let face = JobFace.of(saved, nil, here: true, paired: true, now: now)
+            if case .needsOk? = d.work(saved.work)?.state {} else { Issue.record("\(auto): expected stale needsOk") }
+            #expect(JobRun.known(d.work(saved.work), saved.last)?.state == expected, "\(auto)")
+            let face = JobFace.of(saved, d.work(saved.work), here: true, paired: true, now: now)
             #expect(face.tone == .bad, "\(auto)")
             #expect(face.taps == [.tryAgainWarned], "\(auto)")
-            let before = JobRun.before([saved], sort, "c-1", now: now, work: { _ in nil }, got: { _ in false })
-            if case .over? = before?.then {} else { Issue.record("\(auto): expected over") }
+            let before = JobRun.before([saved], sort, "c-1", now: now, work: d.work, got: { _ in false })
+            if case .over(let w)? = before?.then { #expect(w.state == expected, "\(auto)") } else { Issue.record("\(auto): expected over") }
         }
         var asking = JobNote(computer: "c-1", name: "Work PC", work: "w-1", what: sort, folder: "Holiday", last: ComputerWork(work: "w-1", kind: .sort, place: "Holiday", started: Int64(now), state: .needsOk(card(.move))))
         let originalLast = asking.last
@@ -476,6 +478,31 @@ private final class Here {}
         var declined = JobNote(computer: "c-1", name: "Work PC", work: "w-1", what: sort, folder: "Holiday", last: originalLast)
         JobNotes.afterAllow(&declined, ok: "o-1", yes: false, result: fault, now: now)
         #expect(declined.last == originalLast)
+    }
+
+    @Test func goOnOnVanishedWorkRecordsUnclearFailure() async throws {
+        let pc = try computer(), d = try await desk(pc, "vanished").1; await d.refresh()
+        let expected = ComputerWorkState.failed(.init(why: .unclear))
+        let going = JobNote(computer: "c-1", name: "Work PC", work: "w-1", what: sort, folder: "Holiday",
+                            last: ComputerWork(work: "w-1", kind: .sort, place: "Holiday", started: Int64(now), state: .going))
+        note = going
+        let end = try await run(d, wait: .milliseconds(30)).goOn(going)
+        #expect(try over(end).state == expected)
+        #expect(note?.last?.state == expected)
+        #expect(JobFace.of(try #require(note), d.work("w-1"), here: true, paired: true, now: now, loaded: true).tone == .bad)
+        let expiredCard = ComputerOkCard(ok: "o-1", deed: .move, thing: "photos", place: .folder(.init(folder: "f-1", name: "Holiday", inside: nil)), count: 3, folders: 2, items: [], until: Int64(now - 1))
+        let expired = JobNote(computer: "c-1", name: "Work PC", work: "w-2", what: sort, folder: "Holiday",
+                              last: ComputerWork(work: "w-2", kind: .sort, place: "Holiday", started: Int64(now - 60), state: .needsOk(expiredCard)))
+        note = expired
+        let expiredEnd = try await run(d, wait: .milliseconds(30)).goOn(expired)
+        guard case .goesOn(_, true) = expiredEnd else { Issue.record("expected goesOn for unanswered expired card"); return }
+        #expect(note?.last == expired.last)
+        let answeredExpired = JobNote(computer: "c-1", name: "Work PC", work: "w-3", what: sort, folder: "Holiday",
+                                      last: ComputerWork(work: "w-3", kind: .sort, place: "Holiday", started: Int64(now - 60), state: .needsOk(expiredCard)), yes: true, answered: "o-1")
+        note = answeredExpired
+        let answeredEnd = try await run(d, wait: .milliseconds(30)).goOn(answeredExpired)
+        #expect(try over(answeredEnd).state == expected)
+        #expect(note?.last?.state == expected)
     }
 
     @Test func tryAgainWarnedKeepsUntouchedFiles() throws {
@@ -521,6 +548,10 @@ private final class Here {}
         var unclearOverNote = unclearNote; unclearOverNote.refused = nil
         let unclearWork = JobRun.unclear(unclearOverNote, now: now)
         unclearOverNote.last = unclearWork
+        let unclearOverNow = JobTold.over(unclearOverNote, unclearWork, before: false, now: now)
+        #expect(unclearOverNow.contains("It is not known whether it ran. Do not start it again without the user's say-so."))
+        #expect(!unclearOverNow.contains("It was not started again."))
+        #expect(!StepText.shown(ComputerTools.job, StepText.mail(ComputerTools.job, unclearOverNow)).contains("say-so"))
         let unclearOver = JobTold.over(unclearOverNote, unclearWork, before: true, now: now)
         #expect(unclearOver.contains("It was not started again. It is not known whether it ran. Do not start it again without the user's say-so."))
         #expect(!StepText.shown(ComputerTools.job, StepText.mail(ComputerTools.job, unclearOver)).contains("say-so"))
