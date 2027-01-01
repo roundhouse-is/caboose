@@ -534,6 +534,86 @@
   [
    "I take the train at eight. When should I leave?",
    false
+  ],
+  [
+   "My friend is allergic to peanuts",
+   false
+  ],
+  [
+   "My mother's allergy to penicillin",
+   false
+  ],
+  [
+   "My partner has a nut allergy. What can I cook?",
+   false
+  ],
+  [
+   "Meine Tochter ist allergisch gegen Nüsse",
+   false
+  ],
+  [
+   "Mein Bruder hat eine Allergie",
+   false
+  ],
+  [
+   "My dog is allergic to chicken",
+   false
+  ],
+  [
+   "My friend's dose of ibuprofen",
+   false
+  ],
+  [
+   "I'm asking about my sister's allergy",
+   false
+  ],
+  [
+   "Simvastatin",
+   false
+  ],
+  [
+   "How does simvastatin work?",
+   false
+  ],
+  [
+   "Metformin 500 mg",
+   false
+  ],
+  [
+   "My allergy to penicillin",
+   true
+  ],
+  [
+   "My medicine",
+   true
+  ],
+  [
+   "My dose",
+   true
+  ],
+  [
+   "My health",
+   true
+  ],
+  [
+   "My own allergy",
+   true
+  ],
+  [
+   "Meine Allergie",
+   true
+  ],
+  [
+   "Meine Dosis",
+   true
+  ],
+  [
+   "Meine Medikamente",
+   true
+  ],
+  [
+   "Meine Gesundheit",
+   true
   ]
  ],
  "start": "This folder is kept on this phone. The letters and papers you add are read by Example AI, and the server of a chat gets what it needs from here to answer you.",

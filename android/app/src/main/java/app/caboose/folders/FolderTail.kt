@@ -101,7 +101,7 @@ class FolderTail internal constructor(private val cards: List<Card>, internal va
             val work = FolderDesk.work(ctx); val all = work.all()
             val asked = chats.conversation(chat)?.folder ?: 0
             val own = own(ctx, chats, chat, all)
-            val own1 = HealthFacts.own(all)?.takeIf { health || HealthFacts.names(it, text) }
+            val own1 = HealthFacts.own(all)?.takeIf { health }
             val found = FolderMeant.of(text, all, { FolderTool.of(own, it.folder) }, own1?.folder?.id, said, file)
             val first = found.filter { it.why != Why.Shown }.sortedBy { it.why }.take(MOST)
             val msgs = chats.messagesOnce(chat)

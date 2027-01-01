@@ -97,6 +97,10 @@ import Testing
         #expect(await last("What about liquorice?", 0.02).tail == false)
         #expect(await last("May I eat liquorice?", nil).tail, "by its words")
         #expect(await last("Where is liquorice made?", nil).tail == false)
+        #expect(await last("How does simvastatin work?", 0.02).tail == false, "bare medicine name")
+        #expect(await last("Simvastatin", nil).tail == false, "bare medicine fallback")
+        #expect(await last("My friend is allergic to peanuts", nil).tail == false, "other person allergy")
+        #expect(await last("My medicine", nil).tail, "own medicine fallback")
     }
     /// A question for a birthday does not hear of private notes, one for what was noted does. The same message again keeps what the decision model said.
     @Test func theWordOnPrivateNotesComesWithAQuestionForNotes() async throws {

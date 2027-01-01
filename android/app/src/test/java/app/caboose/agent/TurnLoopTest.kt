@@ -419,6 +419,10 @@ class TurnLoopTest {
                 say("other-$room", "What about liquorice?"); assertFalse("$room", "Simvastatin, 20" in last())
                 judge(null); say("words-$room", "May I eat liquorice?"); assertTrue("by its words at $room", "Simvastatin, 20 mg" in last())
                 say("none-$room", "Where is liquorice made?"); assertFalse("$room", "Simvastatin, 20" in last())
+                judge(0.05); say("bare-med-$room", "How does simvastatin work?"); assertFalse("bare medicine name at $room", "Simvastatin, 20" in last())
+                judge(null); say("bare-fallback-$room", "Simvastatin"); assertFalse("bare medicine fallback at $room", "Simvastatin, 20" in last())
+                say("other-allergy-$room", "My friend is allergic to peanuts"); assertFalse("other person allergy at $room", "Simvastatin, 20" in last())
+                say("own-allergy-$room", "My allergy"); assertTrue("own allergy fallback at $room", "Simvastatin, 20 mg" in last())
                 asked.clear(); app.caboose.net.Decide.memory = app.caboose.net.Decide.InMemory()
             }
         } finally { folders.drop(id) }
