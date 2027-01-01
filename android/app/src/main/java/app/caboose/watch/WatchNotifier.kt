@@ -29,6 +29,13 @@ object WatchNotifier {
     private const val DIGEST_ID = 8700
     private const val TAG_DIGEST = "watch_digest"
 
+    internal fun shouldDeliver(ev: WatchEventRow, w: WatchRow): Boolean {
+        if (ev.kind == WatchEventKind.BASELINE || ev.notifiedAt != 0L || ev.doneAt > 0L) return false
+        val inactive = w.state == WatchState.DRAFT || w.state == WatchState.PAUSED ||
+            w.state == WatchState.SNOOZED || w.state in WatchState.terminalStates
+        return !(ev.kind != WatchEventKind.ENDED && inactive)
+    }
+
     suspend fun deliver(
         ctx: Context,
         newEvents: List<WatchEventRow> = emptyList(),
@@ -93,6 +100,7 @@ object WatchNotifier {
 
         val pending = allUnnotified.mapNotNull { ev ->
             val w = watches[ev.watchId] ?: return@mapNotNull null
+            if (!shouldDeliver(ev, w)) return@mapNotNull null
             WatchNoticePolicy.PendingEvent(
                 id = ev.id,
                 watchId = w.id,
@@ -104,6 +112,7 @@ object WatchNotifier {
                 notifiedAt = ev.notifiedAt,
             )
         }
+        if (pending.isEmpty()) return@withContext
         val plan = WatchNoticePolicy.plan(
             events = pending,
             nowLocal = nowLocal,
@@ -138,7 +147,7 @@ object WatchNotifier {
             MorningAlarm.markSaid(ctx, plan.markedSaidKeys, today)
         }
         // Events already spoken today (for example by MorningNotice) count as notified so they never repeat tomorrow.
-        val alreadySpokenIds = allUnnotified
+        val alreadySpokenIds = pending
             .filter { it.notifiedAt == 0L && it.morningKey.isNotEmpty() && it.morningKey in alreadySaid }
             .map { it.id }
         val toMarkNotified = (postedIds + alreadySpokenIds).distinct()

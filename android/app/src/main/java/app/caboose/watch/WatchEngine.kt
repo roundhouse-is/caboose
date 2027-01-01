@@ -447,7 +447,7 @@ class WatchEngine(
                         today = today,
                     )
                     modelCalls += calls
-                    if (followUp != null) {
+                    if (followUp != null && followUp.hasContent) {
                         val encoded = followUp.encode()
                         store.setFollowUp(ev.id, encoded)
                         newEvents[idx] = ev.copy(followUpJson = encoded)

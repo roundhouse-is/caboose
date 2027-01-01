@@ -364,6 +364,11 @@ class WatchUiRulesTest {
             mailBody = "Hello, confirming Batch 2.",
         )
         assertEquals(followUp, WatchFollowUp.of(followUp.encode()))
+        assertTrue(followUp.hasContent)
+        assertFalse(WatchFollowUp(pagesChecked = listOf("https://kestrel.example/portal")).hasContent)
+        assertTrue(WatchFollowUp(summary = "Summary").hasContent)
+        assertTrue(WatchFollowUp(skippedReason = "Needs a connection.").hasContent)
+        assertTrue(WatchFollowUp(dueDay = "2027-01-18").hasContent)
         val update = WatchUpdateNote(
             watchId = 1L, eventId = 2L, watchTitle = "Kestrel", goal = "Delays",
             kind = WatchEventKind.ACTION, title = "Batch 2 update", quote = "Confirm by 18 Jan.",

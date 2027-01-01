@@ -233,6 +233,7 @@ data class WatchFollowUp(
 ) {
     val hasMailDraft: Boolean get() = mailSubject.isNotBlank() || mailBody.isNotBlank()
     val hasNextStep: Boolean get() = actionUrl.isNotBlank() || dueDay.isNotBlank() || hasMailDraft
+    val hasContent: Boolean get() = skippedReason.isNotBlank() || summary.isNotBlank() || hasNextStep
     fun encode(): String = json.encodeToString(serializer(), this)
 
     companion object {

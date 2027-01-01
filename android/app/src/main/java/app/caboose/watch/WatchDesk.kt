@@ -408,7 +408,16 @@ object WatchDesk {
             cleanUrl.isNotEmpty() -> WatchType.PAGE
             else -> WatchType.TOPIC
         }
+        val online = hasNetwork(ctx)
         db.withTransaction {
+            val isHealth = w.folderId > 0L && db.folders().one(w.folderId)?.kind == Folder.HEALTH
+            val followUpAvail = WatchFollowUpRules.availability(
+                isHealthLocked = WatchLock.inheritsHealthLock(w.folderId, isHealth),
+                officialUrl = cleanUrl,
+                temporaryChat = false,
+                hasNetwork = online,
+            )
+            val effectiveFollowUp = WatchFollowUpRules.effectiveMode(followUpMode, followUpAvail)
             val sources = dao.sourcesOf(id)
             val official = sources.firstOrNull { it.slot == WatchSourceSlot.OFFICIAL }
             val external = sources.firstOrNull { it.slot == WatchSourceSlot.EXTERNAL }
@@ -449,7 +458,7 @@ object WatchDesk {
                     kind = nextKind,
                     externalEnabled = wantExternal && cleanUrl.isNotEmpty(),
                     notifyPolicy = notifyPolicy,
-                    followUpMode = followUpMode,
+                    followUpMode = effectiveFollowUp,
                     eventDayChecks = eventDayChecks,
                     updatedAt = now,
                 )

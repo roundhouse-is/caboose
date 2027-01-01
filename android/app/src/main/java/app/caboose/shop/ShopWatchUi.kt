@@ -45,7 +45,17 @@ internal fun ShopWatchesPart(id: Long, closed: Boolean, page: ShopPage, gifts: L
             ws.filter { it.state == ShopWatch.ON }.map { PriceWatches.State(it, by[it.id].orEmpty(), latest, drops) }
         }
     }.collectAsStateWithLifecycle(null)
-    LaunchedEffect(Unit) { ShopDesk.ended.collect { did -> if (did != null) { ShopDesk.ended.value = null; if (did.fresh) scope.launch { if (snack.offerUndo(ctx, did.said)) did.undo() } } } }
+    val hubOpen by app.caboose.watch.WatchDesk.openHub.collectAsStateWithLifecycle()
+    LaunchedEffect(hubOpen) {
+        if (!hubOpen) {
+            ShopDesk.ended.collect { did ->
+                if (did != null && !app.caboose.watch.WatchDesk.openHub.value) {
+                    ShopDesk.ended.value = null
+                    if (did.fresh) scope.launch { if (snack.offerUndo(ctx, did.said)) did.undo() }
+                }
+            }
+        }
+    }
     val live by PriceWatches.live.collectAsStateWithLifecycle()
     val alerts by remember { dao.allAlertsFlow() }.collectAsStateWithLifecycle(emptyList())
     val ofGifts = gifts.filter { it.state == ShopGift.IDEA && GiftLook.of(it.look).own }.map { it.watchId }.toSet()

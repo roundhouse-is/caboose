@@ -76,7 +76,8 @@ object MorningAlarm {
         if (!Reminders.canShow(ctx) || FolderRemind.asleep(now)) return Said()
         val said = said(ctx)
         val alreadyWatchSaid = watchSaidKeys(ctx, today)
-        val candidates = ActionsStore.morningCandidates(ctx, AppDb.get(ctx), now).filterNot { it.id in alreadyWatchSaid }
+        val db = AppDb.get(ctx)
+        val candidates = ActionsStore.morningCandidates(ctx, db, now).filterNot { it.id in alreadyWatchSaid }
         val plan = MorningNotice.plan(candidates, today, evening = said.day == "$today")
         val g = plan.gathered?.takeIf { MorningNotice.speaks(it, said, today) } ?: return Said(waits = plan.waits)
         val care = FolderCare(FolderDesk.work(ctx))
@@ -99,7 +100,25 @@ object MorningAlarm {
         if (!Shade.post(ctx, pile(), ID, buildNotification(ctx, g), tag = TAG)) return Said(waits = plan.waits)
         keep(ctx, MorningNotice.said(g, today, said))
         for ((id, keys, whole) in marks) care.mark(id, keys, whole)
+        markWatchEventsNotified(db, inMorning, now.toInstant().toEpochMilli())
         return Said(gatheredFolders, plan.waits)
+    }
+
+    /** Marks watch events spoken in [spokenKeys] as notified so they do not repeat on later days. */
+    internal suspend fun markWatchEventsNotified(db: AppDb, spokenKeys: Set<String>, atMs: Long): List<Long> {
+        val watchKeys = spokenKeys.filterTo(HashSet()) { it.startsWith("watch:") }
+        if (watchKeys.isEmpty()) return emptyList()
+        val watchDao = db.watches()
+        val ids = watchDao.unnotifiedEvents()
+            .filter { ev ->
+                val key = ev.morningKey.ifBlank {
+                    app.caboose.watch.WatchNoticePolicy.morningKey(ev.watchId, ev.dedupKey.ifBlank { "${ev.id}" })
+                }
+                key in watchKeys
+            }
+            .map { it.id }
+        if (ids.isNotEmpty()) watchDao.markNotified(ids, atMs)
+        return ids
     }
 
     /**

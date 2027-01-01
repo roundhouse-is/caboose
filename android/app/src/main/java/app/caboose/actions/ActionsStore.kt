@@ -932,8 +932,9 @@ object ActionsStore {
         val watchesMorning = watchDaoMorning.allWatches().associateBy { it.id }
         for (ev in watchDaoMorning.unnotifiedEvents()) {
             val w = watchesMorning[ev.watchId] ?: continue
+            if (ev.doneAt > 0L) continue
             if (w.notifyPolicy == app.caboose.watch.WatchNotifyPolicy.QUIET) continue
-            if (w.state in app.caboose.watch.WatchState.terminalStates || w.state == app.caboose.watch.WatchState.PAUSED) continue
+            if (w.state == app.caboose.watch.WatchState.DRAFT || w.state in app.caboose.watch.WatchState.terminalStates || w.state == app.caboose.watch.WatchState.PAUSED || w.state == app.caboose.watch.WatchState.SNOOZED) continue
             if (ev.kind == app.caboose.watch.WatchEventKind.CHECK_IN) {
                 if (w.notifyPolicy != app.caboose.watch.WatchNotifyPolicy.ESSENTIAL) continue
                 val hides = if (locks && keptFolders[w.folderId]?.kind == Folder.HEALTH) keptFolders[w.folderId]?.shown.orEmpty() else ""

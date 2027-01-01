@@ -227,7 +227,7 @@ fun WatchingTimetableSection(
         }
         Panel {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (settings.watchAllPaused) {
+                if (settings.watchAllPaused && watches.isNotEmpty()) {
                     Text("All watches are paused.", style = T.small, color = C.text2)
                 }
                 unreadFyi.take(2).forEach { w ->
@@ -297,6 +297,15 @@ fun AllWatchesScreen(
         unified.filter { WatchUiRules.matchesFilter(it.summary, effectiveFilter) }
     }
     val groups = remember(filtered) { WatchUiRules.groupedItems(filtered) }
+
+    LaunchedEffect(Unit) {
+        ShopDesk.ended.collect { did ->
+            if (did != null) {
+                ShopDesk.ended.value = null
+                if (did.fresh) scope.launch { if (snack.offerUndo(ctx, did.said)) did.undo() }
+            }
+        }
+    }
 
     FullScreenDialog(C.bg, onClose) {
         Box(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding()) {
@@ -1164,7 +1173,8 @@ fun WatchSettingsSheet(
                                 followUpMode = effectiveFollowUp,
                                 eventDayChecks = eventDayChecks,
                             )
-                            onSaved(officialUrl.trim(), ext && officialUrl.isNotBlank(), query.trim(), goal.trim(), title.trim().ifBlank { watch.title }, policy, effectiveFollowUp)
+                            val savedFollowUp = withContext(Dispatchers.IO) { WatchDesk.dao(ctx).watch(watch.id)?.followUpMode } ?: effectiveFollowUp
+                            onSaved(officialUrl.trim(), ext && officialUrl.isNotBlank(), query.trim(), goal.trim(), title.trim().ifBlank { watch.title }, policy, savedFollowUp)
                         }
                     }
                 }

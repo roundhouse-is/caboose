@@ -34,6 +34,8 @@ import app.caboose.data.Conversation
 import app.caboose.data.Message
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
+import app.caboose.watch.WatchDesk
+import app.caboose.watch.WatchUiRules
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.After
@@ -54,6 +56,10 @@ class ShopUiTest {
     @Before fun clean() = runBlocking {
         shop.allPages().forEach { folders.drop(it.folderId) }
         folders.clear(); FolderDesk.start.value = null; Links.wanted.value = null
+        WatchDesk.openHub.value = false
+        WatchDesk.hubFilter.value = WatchUiRules.Filter.ALL
+        WatchDesk.openWatch.value = null
+        ShopDesk.watchOpen.value = null
         MailHub.accounts(ctx).all.forEach { MailHub.accounts(ctx).remove(it.id) }
         shop.clearGifts(); shop.clearRobots()
         GiftOffers.lines.value = emptyMap()
@@ -63,6 +69,10 @@ class ShopUiTest {
     @After fun tidy() = runBlocking {
         shop.allPages().forEach { folders.drop(it.folderId) }
         folders.clear(); FolderDesk.start.value = null; Links.wanted.value = null
+        WatchDesk.openHub.value = false
+        WatchDesk.hubFilter.value = WatchUiRules.Filter.ALL
+        WatchDesk.openWatch.value = null
+        ShopDesk.watchOpen.value = null
         MailHub.accounts(ctx).all.forEach { MailHub.accounts(ctx).remove(it.id) }
         shop.clearGifts(); shop.clearRobots()
         GiftOffers.lines.value = emptyMap()

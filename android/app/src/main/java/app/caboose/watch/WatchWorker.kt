@@ -86,7 +86,9 @@ object WatchScheduler {
         }
         scheduleEventDay(ctx, hasEventWatch)
         if (due.isEmpty()) {
-            if (checkInEvents.isNotEmpty()) runCatching { WatchNotifier.deliver(ctx, checkInEvents, now) }
+            if (checkInEvents.isNotEmpty() || dao.unnotifiedEvents().isNotEmpty()) {
+                runCatching { WatchNotifier.deliver(ctx, checkInEvents, now) }
+            }
             return emptyList()
         }
         val engine = WatchDesk.engine(ctx)

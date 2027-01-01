@@ -163,6 +163,10 @@ fun WatchFollowUpCard(
     showDueDay: Boolean = true,
     onRemind: (String) -> Unit = {},
 ) {
+    if (!followUp.hasContent) return
+    val portal = WatchUiRules.openableUrl(followUp.actionUrl)
+    val remind = if (showDueDay && followUp.dueDay.isNotBlank()) WatchUiRules.remindLabel(followUp.dueDay) else ""
+    if (followUp.skippedReason.isBlank() && followUp.summary.isBlank() && portal.isEmpty() && remind.isEmpty() && !followUp.hasMailDraft) return
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     Column(
@@ -178,17 +182,13 @@ fun WatchFollowUpCard(
         if (followUp.summary.isNotBlank()) {
             Text(followUp.summary, style = T.body, color = C.text)
         }
-        val portal = WatchUiRules.openableUrl(followUp.actionUrl)
         if (portal.isNotEmpty()) {
             OutlineButton(followUp.actionUrlLabel.ifBlank { "Open portal" }, Modifier.fillMaxWidth()) {
                 if (!openExternalUrl(ctx, portal)) scope.launch { snack?.showSnackbar("Could not open that page.") }
             }
         }
-        if (showDueDay && followUp.dueDay.isNotBlank()) {
-            val remind = WatchUiRules.remindLabel(followUp.dueDay)
-            if (remind.isNotEmpty()) {
-                OutlineButton(remind, Modifier.fillMaxWidth()) { onRemind(followUp.dueDay) }
-            }
+        if (remind.isNotEmpty()) {
+            OutlineButton(remind, Modifier.fillMaxWidth()) { onRemind(followUp.dueDay) }
         }
         if (followUp.hasMailDraft) {
             Column(
@@ -522,7 +522,7 @@ fun WatchUpdateCardRow(m: Message, snack: SnackbarHostState? = null) {
                 watchTitle = note.watchTitle,
                 eventTitle = note.title,
                 snack = snack,
-                showDueDay = liveFollowUp.dueDay.isNotBlank() && liveFollowUp.dueDay != note.dueDay,
+                showDueDay = liveFollowUp.dueDay.isNotBlank() && !isDone,
                 onRemind = { dueDay ->
                     val remindAt = WatchUiRules.remindAtMillis(dueDay) ?: return@WatchFollowUpCard
                     scope.launch {

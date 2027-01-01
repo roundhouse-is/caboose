@@ -630,4 +630,28 @@ class WatchEngineTest {
         assertTrue(net3.searchedQueries.isEmpty())
         assertTrue(WatchFollowUp.of(store.events.last().followUpJson)!!.skippedReason.isNotBlank())
     }
+
+    @Test
+    fun reportDeepSkipsSavingEmptyFollowUp() = runBlocking {
+        val store = FakeStore()
+        val url = "https://kestrel.example/empty-followup"
+        val filler = "Batch 2 builds are underway across the assembly line with standard enclosure validation, thermal cycling, and adapter inspections running steadily through the week."
+        val html = "<html><body><main><p>$filler</p><p>Batch 2 delayed 3 weeks while testing finishes.</p></main></body></html>"
+        store.watches[44L] = WatchRow(id = 44L, title = "Kestrel", goal = "Delays", state = WatchState.ON, followUpMode = WatchFollowUpMode.REPORT_DEEP, createdAt = t0, updatedAt = t0)
+        store.sources[44L] = WatchSourceRow(id = 44L, watchId = 44L, slot = WatchSourceSlot.OFFICIAL, url = url, contentHash = "old", baselineSnapshot = "Old")
+        val net = FakeNet(mutableMapOf(url to FetchResult(200, html, url = url)))
+        val judge = FakeJudge { listOf(WatchGate.CandidateUpdate("Batch 2 delayed", 0.9, 0.1, "Batch 2 delayed 3 weeks", "", url)) }
+        var followUpCalls = 0
+        val emptyFollowUpJudge = object : WatchFollowUpJudge {
+            override suspend fun prepare(watch: WatchRow, event: WatchEventRow, untrustedContext: String, verifiedUrls: List<String>, today: LocalDate): String {
+                followUpCalls++
+                return ""
+            }
+        }
+        val out = WatchEngine(store, net, judge, zone = ZoneOffset.UTC, followUpJudge = emptyFollowUpJudge).checkWatch(44L, t0)
+        assertEquals(2, out.modelCalls)
+        assertEquals(1, followUpCalls)
+        assertEquals("", store.events.single().followUpJson)
+        assertEquals("", out.newEvents.single().followUpJson)
+    }
 }
