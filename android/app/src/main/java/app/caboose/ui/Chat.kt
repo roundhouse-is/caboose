@@ -1540,7 +1540,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     PassingMessage(snack, Modifier.align(Alignment.BottomCenter).statusBarsPadding().imePadding().padding(bottom = with(density) { foot.coerceAtLeast(0).toDp() }))
     }
     if (showAttach) AddSheet({ showAttach = false }, attach.own().size < MAX_ATTACH, caps.vision, { pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-        { camBill = false; camForm = false; formRetakeMsgId = null; formRetakeFieldId = null; formAddMsgId = null; scanPaper(ScanPlan.requestForChat(MAX_ATTACH - attach.own().size)) },
+        { camBill = false; camForm = false; formRetakeMsgId = null; formRetakeFieldId = null; formAddMsgId = null; camera() },
         { pickFile.launch(arrayOf("text/*", *docMime.keys.toTypedArray(), "application/msword", "image/*", "application/json", "application/xml", "application/octet-stream")) },
         { scanning = true }.takeIf { !busy && bill == null && formReading == null },
         menu, { vm.pickMode(it); ComposerFocus.wanted.value = true }, onConnections = { onConnections("") }, onMail = { pickMails = true }.takeIf { hasMail && mode == "Text" },
