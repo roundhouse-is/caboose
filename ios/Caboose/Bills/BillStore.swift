@@ -65,7 +65,12 @@ struct BillBook {
         try? store.context.save()
     }
     /// The reminders that are still to come.
-    func ahead(_ now: Date = .now) -> [Planned] { all.compactMap { e, b in b.reminder.flatMap { $0 > now ? BillBell.planned(e.id, b, $0) : nil } } }
+    func ahead(_ now: Date = .now) -> [Planned] {
+        all.compactMap { e, b in
+            if let ins = b.insurer, ins.unstatedShare || ins.shareCurrencyMismatch || ins.insurerPaysAll || ins.refundFlow { return nil }
+            return b.reminder.flatMap { $0 > now ? BillBell.planned(e.id, b, $0) : nil }
+        }
+    }
 }
 
 /// The reminder of a bill. It comes on the iPhone alone. A locked iPhone hides its words unless the person set it to show them, and a medical
@@ -80,14 +85,34 @@ enum BillBell {
         return [nine(-2, d), nine(-1, d), nine(0, d)].first { $0 > now } ?? nine(1, now)
     }
     /// "Water works, 84.20 EUR, due today", as it is on the day `at`. `hides`: it is a medical bill, or of Your health while the lock is on.
-    static func words(_ b: Bill, _ at: Day, hides: Bool = false) -> String {
+    /// When `linked` is set (from Your bills), it overrides any static snapshot on `b.insurer`.
+    static func words(_ b: Bill, _ at: Day, hides: Bool = false, linked: FolderBill.Info? = nil) -> String {
         let due = b.due.value.flatMap { FolderCheck.date($0) }, hides = hides || b.medical == true
+        if let linked {
+            if linked.unstatedShare || linked.shareCurrencyMismatch { return hides ? "A bill is still open" : "Check who pays \(b.payee.value ?? "this bill")" }
+            if linked.insurerPaysAll || linked.isRefundFlow { return "" }
+            if linked.isSplitShare {
+                let owner = BillTotals.shown(linked.ownerPayable, linked.ownerPayableCurrency)
+                let base = MorningWords.bill(b.payee.value ?? "", owner, due, at, medical: hides)
+                return hides ? base : "\(base). \(BillsPage.splitShortLine(linked))"
+            }
+        } else if let ins = b.insurer {
+            if ins.unstatedShare || ins.shareCurrencyMismatch { return hides ? "A bill is still open" : "Check who pays \(b.payee.value ?? "this bill")" }
+            if ins.insurerPaysAll || ins.refundFlow { return "" }
+            if ins.isSplitShare {
+                let owner = BillTotals.shown(ins.ownerShare, ins.ownerCurrency)
+                let base = MorningWords.bill(b.payee.value ?? "", owner, due, at, medical: hides)
+                if hides { return base }
+                let whole = BillTotals.shown(ins.wholeBill, ins.ownerCurrency)
+                return "\(base). Your part of \(whole). Insurer pays the rest."
+            }
+        }
         if due == nil, hides || (b.payee.value ?? "").isBlank && b.money == nil { return "A bill is still open" }
         return MorningWords.bill(b.payee.value ?? "", b.money ?? "", due, at, medical: hides)
     }
-    static func planned(_ id: UUID, _ b: Bill, _ at: Date, hides: Bool = false) -> Planned {
+    static func planned(_ id: UUID, _ b: Bill, _ at: Date, hides: Bool = false, linked: FolderBill.Info? = nil) -> Planned {
         let name = front + id.uuidString
-        return Planned(id: name, at: at, content: MorningBell.content(words(b, Day(at, .current), hides: hides), "", name, [name: b.due.value ?? ""]))
+        return Planned(id: name, at: at, content: MorningBell.content(words(b, Day(at, .current), hides: hides, linked: linked), "", name, [name: b.due.value ?? ""]))
     }
     static func drop(_ id: UUID) {
         let name = [front + id.uuidString]

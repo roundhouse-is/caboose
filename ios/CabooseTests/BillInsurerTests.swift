@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 import Testing
 @testable import Caboose
 
@@ -509,6 +510,23 @@ import Testing
         m.part = part
         m.name = name
         m.read = true
+        m.found = at
+        m.readAt = at
+        return m
+    }
+
+    private func makeMail(_ id: Int, _ text: String, at: Date, name: String = "", subject: String = "") -> FolderMail {
+        var m = FolderMail()
+        m.id = id
+        m.subject = subject.isEmpty ? "Mail \(id)" : subject
+        m.at = at
+        m.text = text
+        m.name = name
+        m.place = .inside
+        m.read = true
+        m.own = false
+        m.found = at
+        m.readAt = at
         return m
     }
 
@@ -599,7 +617,7 @@ import Testing
         #expect(!mismatch.isSplitShare)
         #expect(Bill.Insurer(from: mismatch).shareCurrency == "CHF")
 
-        let m1 = makePaper(1, "Invoice RC-112", at: at), m2 = makePaper(2, "Invoice AL-9", at: at)
+        let m1 = makeMail(1, "Invoice RC-112", at: at), m2 = makeMail(2, "Invoice AL-9", at: at)
         let s1 = makeStep(1, unstated, mail: 1, at: at), s2 = makeStep(2, mismatch, mail: 2, at: at)
         let st = FolderState([m1, m2], [s1, s2], zone: zone, today: day)
         #expect(st.openSteps.isEmpty)
@@ -619,7 +637,9 @@ import Testing
         #expect(month.due.isEmpty && month.settled.isEmpty)
         #expect(month.check.count == 2)
         let remind = FolderRemind(st, .init(), seen: nil, now: Moment(day, 600))
-        #expect(remind.notice.isEmpty)
+        #expect(remind.all.isEmpty)
+        let dueRemind = FolderRemind(st, .init(), seen: nil, now: Moment(Day("2027-01-04")!, 600))
+        #expect(dueRemind.all.isEmpty && dueRemind.notice.isEmpty)
 
         let app = try phone()
         let f = app.folders.work.startBills()
@@ -672,7 +692,7 @@ import Testing
         let day = Day("2027-01-01")!
         let at = Moment(day, 600).date(zone)
         let i = splitInfo(payee: "Northgate Glass", whole: "980.00", share: "0.00", due: "2027-01-12", number: "NG-91", insurer: "AutoShield", quote: "Your excess is 0.00 EUR.")
-        let m = makePaper(1, "Invoice NG-91", at: at)
+        let m = makeMail(1, "Invoice NG-91", at: at)
         let s = makeStep(1, i, mail: 1, at: at)
         let st = FolderState([m], [s], zone: zone, today: day)
         #expect(st.openSteps.isEmpty)
@@ -683,7 +703,10 @@ import Testing
         let month = BillTotals.month([c], today: day)
         #expect(month.due.isEmpty && month.settled.isEmpty)
         #expect(month.insurerRest == [BillTotals.Money(currency: "EUR", cents: 98_000)])
-        #expect(FolderRemind(st, .init(), seen: nil, now: Moment(day, 600)).notice.isEmpty)
+        let remind = FolderRemind(st, .init(), seen: nil, now: Moment(day, 600))
+        #expect(remind.all.isEmpty)
+        let dueRemind = FolderRemind(st, .init(), seen: nil, now: Moment(Day("2027-01-12")!, 600))
+        #expect(dueRemind.all.isEmpty && dueRemind.notice.isEmpty)
         #expect(!BillMail.insurerDraft(c, paid: nil, replyTo: "claims@autoshield.example", today: day).body.contains("0.00  mine"))
     }
 
@@ -729,7 +752,7 @@ import Testing
         var rem = FolderBill.Info(payee: "Bramwell Legal", amount: "1865.00", currency: "EUR", due: "2027-01-12", account: "DE89370400440532013000", section: "one_off", how: BillSections.model, number: "BL-302")
         rem.kind = BillJoin.reminder; rem.join = BillJoin.same; rem.into = 1; rem.rule = 1; rem.looked = true
         rem.lines = [BillJoin.Line(label: "claim", amount: "1840.00 EUR"), BillJoin.Line(label: "fee", amount: "25.00 EUR")]
-        let m1 = makePaper(1, "Invoice BL-302", at: d1), m2 = makePaper(2, "Reminder 1 BL-302", at: d2)
+        let m1 = makePaper(1, "Invoice BL-302", at: d1), m2 = makeMail(2, "Reminder 1 BL-302", at: d2)
         let s1 = makeStep(1, first, mail: 1, at: d1), s2 = makeStep(2, rem, mail: 2, at: d2)
         let done = doneEntry(3, step: 1, words: s1.words, day: Day("2026-12-29")!, at: paidAt)
         let st = FolderState([m1, m2], [s1, done, s2], zone: zone, today: day)
@@ -754,7 +777,7 @@ import Testing
 
         // Medical lock hides quote in model and suppresses payee/quote in reminder text and insurer draft.
         let med = splitInfo(payee: "Harbour Clinic", whole: "420.00", share: "40.00", due: "2027-01-12", number: "HC-208", section: "medical", insurer: "MediSafe Health", quote: "Patient co-pay for physiotherapy (code PT-44) is 40.00 EUR.")
-        let mm1 = makePaper(1, "Invoice HC-208", at: d1), mm2 = makePaper(2, "Reminder 1 HC-208", at: d2)
+        let mm1 = makePaper(1, "Invoice HC-208", at: d1), mm2 = makeMail(2, "Reminder 1 HC-208", at: d2)
         let ms1 = makeStep(1, med, mail: 1, at: d1)
         var mrem = rem; mrem.payee = "Harbour Clinic"; mrem.number = "HC-208"; mrem.section = "medical"; mrem.amount = "420.00"; mrem.lines = []
         let ms2 = makeStep(2, mrem, mail: 2, at: d2)
@@ -799,5 +822,135 @@ import Testing
         #expect(reopened.open)
 
         #expect(BillLink.card(card).info.amount == "150.00")
+    }
+
+    @Test func splitShareReminderUsesOwnerPayableOnDueDayAndAcrossJoinedReminder() throws {
+        let day = Day("2027-01-01")!
+        let d1 = Moment(day, 600).date(zone)
+        let due = Day("2027-01-12")!
+        let split = splitInfo(due: due.iso)
+        let m1 = makePaper(1, "Invoice LL-408", at: d1)
+        let s1 = makeStep(1, split, mail: 1, at: d1)
+        let st = FolderState([m1], [s1], zone: zone, today: day)
+        let dueRemind = FolderRemind(st, .init(), seen: d1, now: Moment(due, 540))
+        let lines = dueRemind.lines(dueRemind.notice)
+        #expect(lines.contains { $0.contains("150.00 EUR") && $0.contains("due today") && $0.contains("Your part of 1,840.00 EUR. Insurer pays the rest.") })
+        #expect(!lines.joined(separator: " ").contains("Lantern Law, 1,840.00"))
+
+        let remDue = Day("2027-01-15")!
+        var rem = FolderBill.Info(payee: "Lantern Law", amount: "1865.00", currency: "EUR", due: remDue.iso, account: "DE89370400440532013000", section: "one_off", how: BillSections.model, number: "LL-408")
+        rem.kind = BillJoin.reminder; rem.join = BillJoin.same; rem.into = 1; rem.rule = 1; rem.looked = true
+        rem.lines = [BillJoin.Line(label: "claim", amount: "1840.00 EUR"), BillJoin.Line(label: "fee", amount: "25.00 EUR")]
+        let m2 = makeMail(2, "Reminder 1 LL-408", at: Moment(Day("2027-01-05")!, 600).date(zone))
+        let s2 = makeStep(2, rem, mail: 2, at: m2.at)
+        let st2 = FolderState([m1, m2], [s1, s2], zone: zone, today: day)
+        let cardInfo = try #require(st2.stepCards.first.flatMap(FolderBill.of))
+        #expect(cardInfo.isSplitShare && cardInfo.ownerPayable == "150.00")
+        let topLine = try #require(FolderBill.line(boxes: [], said: "", st2, today: day))
+        #expect(topLine.contains("150.00 EUR") && topLine.contains("1,840.00 EUR") && !topLine.contains("1,865.00"))
+        let remRemind = FolderRemind(st2, .init(), seen: m2.at, now: Moment(remDue, 540))
+        let remLines = remRemind.lines(remRemind.notice)
+        #expect(remLines.contains { $0.contains("150.00 EUR") && $0.contains("Your part of 1,840.00 EUR. Insurer pays the rest.") })
+        #expect(!remLines.joined(separator: " ").contains("1,865.00"))
+    }
+
+    @Test func unstatedAndMismatchGatesPersistAcrossReminderAndEmptyCurrencySplitWorks() throws {
+        let day = Day("2027-01-01")!
+        let d1 = Moment(Day("2026-12-20")!, 600).date(zone)
+        let d2 = Moment(day, 600).date(zone)
+        var unstated = FolderBill.Info(payee: "Roadway Cover", amount: "1840.00", currency: "EUR", due: "2027-01-04", account: "DE89370400440532013000", section: "one_off", how: BillSections.model, number: "RC-112")
+        unstated.totalAmount = "1840.00"; unstated.insurerInvolved = true; unstated.shareStated = false; unstated.insurerName = "ClearGuard Legal"; unstated.shareQuote = "Coverage noted."; unstated.looked = true; unstated.join = BillJoin.new
+        var rem = FolderBill.Info(payee: "Roadway Cover", amount: "1865.00", currency: "EUR", due: "2027-01-12", account: "DE89370400440532013000", section: "one_off", how: BillSections.model, number: "RC-112")
+        rem.kind = BillJoin.reminder; rem.join = BillJoin.same; rem.into = 1; rem.rule = 1; rem.looked = true
+        let m1 = makeMail(1, "Invoice RC-112", at: d1), m2 = makeMail(2, "Reminder 1 RC-112", at: d2)
+        let st = FolderState([m1, m2], [makeStep(1, unstated, mail: 1, at: d1), makeStep(2, rem, mail: 2, at: d2)], zone: zone, today: day)
+        #expect(st.openSteps.isEmpty)
+        let c = try #require(BillCases.of(st, zone: zone, today: day).first)
+        #expect(c.open && c.info.unstatedShare && c.state == "Check who pays")
+        #expect(FolderRemind(st, .init(), seen: d1, now: Moment(Day("2027-01-12")!, 600)).all.isEmpty)
+        #expect(FolderBill.line(boxes: [], said: "", st, today: day)?.contains("Check who pays") == true)
+
+        var mismatch = splitInfo(payee: "Alpine Legal", whole: "1840.00", share: "150.00", currency: "EUR", due: "2027-01-04", number: "AL-9")
+        mismatch.ownerShareCurrency = "CHF"
+        var mrem = rem; mrem.payee = "Alpine Legal"; mrem.number = "AL-9"; mrem.currency = ""
+        let mst = FolderState([makeMail(1, "Invoice AL-9", at: d1), makeMail(2, "Reminder 1 AL-9", at: d2)], [makeStep(1, mismatch, mail: 1, at: d1), makeStep(2, mrem, mail: 2, at: d2)], zone: zone, today: day)
+        #expect(mst.openSteps.isEmpty)
+        let mc = try #require(BillCases.of(mst, zone: zone, today: day).first)
+        #expect(mc.open && mc.info.shareCurrencyMismatch && mc.state == "Check who pays")
+
+        let app = try phone()
+        let f = app.folders.work.startBills()
+        var noCoin = FolderBill.Info(payee: "Coinless Law", amount: "1840.00", currency: "", due: "2027-01-12", account: "DE89370400440532013000", section: "one_off", how: BillSections.model, number: "CL-1")
+        noCoin.totalAmount = "1840.00"; noCoin.insurerInvolved = true; noCoin.shareStated = false; noCoin.looked = true; noCoin.join = BillJoin.new
+        f.mails = [makePaper(1, "Invoice CL-1", at: d2)]
+        f.entries = [makeStep(1, noCoin, mail: 1, at: d2)]
+        #expect(!app.folders.work.answerShare(f, step: 1, choice: .part("150.00")).isEmpty)
+        let saved = try #require(FolderBill.of(f.entries[0]))
+        #expect(saved.insurerRest == "1690.00" && saved.isSplitShare && saved.ownerPayable == "150.00")
+    }
+
+    @Test func actionsDeskAndBillBellRespectInsurerGatesAndSplitShares() throws {
+        let day = Day("2027-01-01")!
+        let at = Moment(day, 600).date(zone)
+        let app = try phone()
+        let f = app.folders.work.startBills()
+        var unstated = FolderBill.Info(payee: "Roadway Cover", amount: "1840.00", currency: "EUR", due: "2027-01-12", account: "DE89370400440532013000", section: "one_off", how: BillSections.model, number: "RC-112")
+        unstated.totalAmount = "1840.00"; unstated.insurerInvolved = true; unstated.shareStated = false; unstated.looked = true; unstated.join = BillJoin.new
+        f.mails = [makePaper(1, "Invoice RC-112", at: at)]
+        f.entries = [makeStep(1, unstated, mail: 1, at: at)]
+
+        let chat = Chat(title: "Bills", system: "")
+        app.store.context.insert(chat)
+        var linkedCard = Bill(kind: .pay)
+        linkedCard.payee = .init("Roadway Cover", .printed)
+        linkedCard.amount = .init("1840.00", .printed)
+        linkedCard.due = .init("2027-01-12", .printed)
+        linkedCard.currency = "EUR"
+        linkedCard.reference = .init("RC-112", .printed)
+        linkedCard.keptIn = f.id
+        linkedCard.keptPaper = 1
+        linkedCard.reminder = Moment(Day("2027-01-10")!, 540).date(zone)
+        let e1 = Entry(order: 0, role: .assistant, kind: .bill, text: "")
+        e1.bill = linkedCard; e1.chat = chat
+        app.store.context.insert(e1)
+
+        var splitCard = Bill(kind: .pay)
+        splitCard.payee = .init("Lantern Law", .printed)
+        splitCard.amount = .init("1840.00", .printed)
+        splitCard.due = .init("2027-01-12", .printed)
+        splitCard.currency = "EUR"
+        splitCard.insurer = Bill.Insurer(from: splitInfo())
+        splitCard.reminder = Moment(Day("2027-01-10")!, 540).date(zone)
+        let e2 = Entry(order: 1, role: .assistant, kind: .bill, text: "")
+        e2.bill = splitCard; e2.chat = chat
+        app.store.context.insert(e2)
+
+        var unstatedCard = linkedCard
+        unstatedCard.keptIn = nil; unstatedCard.keptPaper = nil
+        unstatedCard.insurer = Bill.Insurer(from: unstated)
+        let e3 = Entry(order: 2, role: .assistant, kind: .bill, text: "")
+        e3.bill = unstatedCard; e3.chat = chat
+        app.store.context.insert(e3)
+        try app.store.context.save()
+
+        let rows = ActionsDesk().board(store: app.store, folders: app.folders, timetable: nil, chats: [], today: day, zone: zone).rows
+        #expect(!rows.contains { $0.title.contains("Roadway Cover") && $0.kind == .bill })
+        #expect(rows.contains { $0.kind == .folderDecide && $0.title == "Check who pays Roadway Cover" })
+        let splitRow = try #require(rows.first { $0.kind == .bill && $0.title.contains("Lantern Law") })
+        #expect(splitRow.title == "Pay Lantern Law, 150.00 EUR")
+        #expect(splitRow.detail == "Your part of 1,840.00 EUR. Insurer pays the rest.")
+
+        let splitWords = BillBell.words(splitCard, Day("2027-01-12")!)
+        #expect(splitWords.contains("150.00 EUR") && splitWords.contains("Your part of 1,840.00 EUR. Insurer pays the rest."))
+        #expect(!splitWords.contains("1,840.00 EUR, due"))
+        let hiddenWords = BillBell.words(splitCard, Day("2027-01-12")!, hides: true)
+        #expect(!hiddenWords.contains("Lantern Law") && !hiddenWords.contains("1,840.00"))
+        let unstatedWords = BillBell.words(unstatedCard, Day("2027-01-12")!)
+        #expect(unstatedWords.contains("Check who pays") && !unstatedWords.contains("1,840.00"))
+        #expect(app.folders.work.quietBills().contains(e1.id))
+        #expect(app.folders.work.quietBills().contains(e3.id))
+        let aheadIds = Set(BillBook(store: app.store).ahead(Date(timeIntervalSince1970: 0)).map(\.id))
+        #expect(aheadIds.contains(BillBell.front + e2.id.uuidString))
+        #expect(!aheadIds.contains(BillBell.front + e3.id.uuidString))
     }
 }

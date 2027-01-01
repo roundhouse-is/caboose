@@ -405,9 +405,26 @@ final class ActionsDesk {
             let own = there.folder.flatMap { drawn[$0] } ?? []
             // No row when there is nothing to pay, or when its bill has a step of Your bills as its row.
             if there.closed(bill.paid != nil) || there.bill?.papers.contains(where: { own.contains($0.step) }) == true { continue }
+            let linked = there.bill?.info
+            if let linked {
+                if linked.unstatedShare || linked.shareCurrencyMismatch || linked.insurerPaysAll || linked.isRefundFlow { continue }
+            } else if let ins = bill.insurer {
+                if ins.unstatedShare || ins.shareCurrencyMismatch || ins.insurerPaysAll || ins.refundFlow { continue }
+            }
             let dueDay = bill.due.value.flatMap { FolderCheck.date($0) }
             guard dueDay != nil || bill.reminder != nil else { continue }
-            let amount = bill.money
+            let splitLinked = linked?.isSplitShare == true ? linked : nil
+            let splitIns = linked == nil && bill.insurer?.isSplitShare == true ? bill.insurer : nil
+            let amount: String? = {
+                if let s = splitLinked { return BillTotals.shown(s.ownerPayable, s.ownerPayableCurrency) }
+                if let ins = splitIns { return BillTotals.shown(ins.ownerShare, ins.ownerCurrency) }
+                return bill.money
+            }()
+            let detail: String = {
+                if let s = splitLinked { return BillsPage.splitShortLine(s) }
+                if let ins = splitIns { return "Your part of \(BillTotals.shown(ins.wholeBill, ins.ownerCurrency)). Insurer pays the rest." }
+                return ""
+            }()
             let payee = bill.payee.value ?? "Bill"
             let title = amount.map { "Pay \(payee), \($0)" } ?? "Pay \(payee)"
             let rowId = "bill:\(entry.id.uuidString)"
@@ -421,6 +438,7 @@ final class ActionsDesk {
                     at: Int64(entry.created.timeIntervalSince1970 * 1000),
                     dueDay: dueDay,
                     snoozedUntil: laterStore.get(rowId, today: today),
+                    detail: detail,
                     target: .billPay(entryId: entry.id),
                     health: health(entry.chat?.id)?.shown ?? ""
                 )

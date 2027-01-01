@@ -248,11 +248,11 @@ extension ChatModel: Hashable {
         /// The name of the health folder that `f` is, or that the chat of a card is on, while the lock is on.
         func health(_ f: Folder?) -> String { a.lock.isEnabled && f?.isHealth == true ? f?.shown ?? "" : "" }
         func health(_ e: Entry) -> String { a.lock.isEnabled ? a.lock.healthFolder(for: e.chat?.id, store: a.store, links: a.links)?.shown ?? "" : "" }
-        let cards = Dictionary(uniqueKeysWithValues: BillBook(store: a.store).all.map { ($0.entry.id, $0.bill) }), quiet = a.folders.work.quietBills(), moment = Moment(now, .current)
+        let cards = Dictionary(uniqueKeysWithValues: BillBook(store: a.store).all.map { ($0.entry.id, $0.bill) }), quiet = a.folders.work.quietBills(), moment = Moment(now, .current), shelf = a.folders.work.billShelf()
         let bills: [MorningBell.SourceItem] = BillBook(store: a.store).all.compactMap { e, b in
             guard let at = b.reminder, at > now, !quiet.contains(e.id) else { return nil }
-            let own = health(e), day = Day(at, .current)
-            return MorningBell.wrap(BillBell.planned(e.id, b, at, hides: !own.isEmpty), lines: [.init(id: "bill:\(e.id.uuidString)", label: BillBell.words(b, day), day: b.due.value.flatMap { FolderCheck.date($0) })], health: own)
+            let own = health(e), day = Day(at, .current), linked = shelf.of(b).bill?.info
+            return MorningBell.wrap(BillBell.planned(e.id, b, at, hides: !own.isEmpty, linked: linked), lines: [.init(id: "bill:\(e.id.uuidString)", label: BillBell.words(b, day, linked: linked), day: b.due.value.flatMap { FolderCheck.date($0) })], health: own)
         }
         let letters: [MorningBell.SourceItem] = LetterBook(store: a.store).all.flatMap { e, n in
             n.ahead(moment).compactMap { t -> MorningBell.SourceItem? in
@@ -315,6 +315,8 @@ extension ChatModel: Hashable {
             if steps[f] == nil { steps[f] = Set((a.store.folder(f).map { a.folders.work.remind($0).all } ?? []).filter { $0.kind == .turn }.compactMap { n in n.entry.map { "\($0.due) \($0.words)" } }) }
             return steps[f]!.contains("\(day.iso) \(words)")
         }
+        var shelf: BillPaid.Shelf?
+        func linkedBill(_ b: Bill) -> FolderBill.Info? { let s = shelf ?? a.folders.work.billShelf(); shelf = s; return s.of(b).bill?.info }
         return rows.compactMap { row -> Thing? in
             let i = row.input, due = i.dueDay, back = r.actions.laterStore.back(row.id, today: today), health = lock ? i.health : ""
             func thing(_ day: Day?, _ rings: [Day], once: Bool = false, calm: Bool = false, from: Day? = nil, place: String = "", _ words: @escaping (Day) -> String) -> Thing {
@@ -326,7 +328,8 @@ extension ChatModel: Hashable {
                 return thing(due, [due.plus(days: -1), due], from: due.plus(days: -1), place: i.fromName) { MorningWords.step(item.words, due, $0) }
             case .billPay(let entry):
                 guard let due, let bill = cards[entry] else { return nil }
-                return thing(due, [due, due.plus(days: 1)], from: due.plus(days: -3)) { BillBell.words(bill, $0) }
+                let linked = linkedBill(bill)
+                return thing(due, [due, due.plus(days: 1)], from: due.plus(days: -3)) { BillBell.words(bill, $0, linked: linked) }
             case .shopReturn(let folder, _):
                 guard let due, let f = a.store.folder(folder) else { return nil }
                 let o = a.store.shopPage(for: folder).map { OrderSummary.build(folder: f, page: $0, state: FolderState(f.mails, f.entries)) }

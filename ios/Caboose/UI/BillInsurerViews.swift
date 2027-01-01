@@ -505,6 +505,7 @@ struct RefundStatusCard: View {
 struct InsurerRestReminderCard: View {
     let bill: BillCase
     let open: Bool
+    var primaryWrite = true
     let onCheckReminder: () -> Void
     let onWriteInsurer: () -> Void
 
@@ -529,7 +530,11 @@ struct InsurerRestReminderCard: View {
                 ActionPair {
                     Button("Check reminder", action: onCheckReminder).buttonStyle(OutlineButton())
                 } main: {
-                    Button("Write to insurer", action: onWriteInsurer).buttonStyle(MainButton())
+                    if primaryWrite {
+                        Button("Write to insurer", action: onWriteInsurer).buttonStyle(MainButton())
+                    } else {
+                        Button("Write to insurer", action: onWriteInsurer).buttonStyle(OutlineButton())
+                    }
                 }
                 Text("Opens mail approval sheet. Never sends on its own.")
                     .voice(.small, Ink.soft)

@@ -443,7 +443,8 @@ nonisolated struct FolderState: Sendable {
         }.map { e in
             // What is left to pay of a bill, or the owner's stated share / unstated gate.
             guard let g = partly.first(where: { $0.newest.id == e.id }) else { return e }
-            var e = e; e.words = FolderBill.words(g.owed); return e
+            let owed = g.owed
+            var e = e; e.words = FolderBill.words(owed); e.plan = FolderBill.write(owed); return e
         }
     }
     private var pendingSteps: [FolderEntry] { newest.filter { $0.kind == .step && $0.yours && $0.doubt == .new && !$0.sure } }

@@ -48,7 +48,9 @@ struct BillCard: View {
         .choices($more, "More for this bill", mores)
         .sheet(isPresented: $whoPays) {
             if let ins = activeInsurer {
-                let locked = app.asks(bill, in: chat.store, medical: app.medical(bill, in: chat.store))
+                let liveCase = live.bill ?? live.there.bill
+                let liveMedical = app.medical(bill, in: chat.store)
+                let locked = app.hides(app.asks(bill, in: chat.store, medical: liveMedical) || (bill.original == nil && (liveMedical == true || liveCase?.medical == true)))
                 WhoPaysSheet(
                     name: bill.payee.value ?? "Bill",
                     insurer: ins,
@@ -63,11 +65,13 @@ struct BillCard: View {
         }
     }
     private var activeInsurer: Bill.Insurer? {
-        if let ins = bill.insurer { return ins }
-        if let c = live.bill, c.info.insurerInvolved || c.info.shareStated || c.info.isRefundFlow {
-            return Bill.Insurer(from: c.info, senderAsksRest: c.senderAsksRest, reminderFeeFlag: c.reminderFeeFlag)
+        if let c = live.bill ?? live.there.bill {
+            if c.info.insurerInvolved || c.info.shareStated || c.info.isRefundFlow {
+                return Bill.Insurer(from: c.info, senderAsksRest: c.senderAsksRest, reminderFeeFlag: c.reminderFeeFlag)
+            }
+            return nil
         }
-        return nil
+        return bill.insurer
     }
     private var head: some View {
         let dotColor: Color = {
@@ -222,17 +226,17 @@ struct BillCard: View {
 
     @ViewBuilder private var next: some View {
         let live = self.live
-        if live.closed { BillDone(bill: bill, there: live.there, insurer: activeInsurer, temporary: chat.temporary) { chat.unpaid(entry) }; shows }
-        else if let ins = activeInsurer, ins.unstatedShare || ins.shareCurrencyMismatch {
+        if let ins = activeInsurer, ins.unstatedShare || ins.shareCurrencyMismatch {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Do you pay all of this bill? Answer in Your bills before paying.").voice(.body).fixedSize(horizontal: false, vertical: true)
-                if let fid = bill.keptIn ?? live.there.folder, let step = live.bill?.id ?? (live.there.step == 0 ? nil : live.there.step) {
+                if let fid = bill.keptIn ?? live.there.folder, let step = live.bill?.id ?? live.there.bill?.id ?? (live.there.step == 0 ? nil : live.there.step) {
                     Button("Check who pays") { router.path.append(.bill(BillPlace(folder: fid, step: step))) }.buttonStyle(MainButton())
                 }
                 Button("Pay") {}.buttonStyle(OutlineButton()).disabled(true)
             }
         }
         else if let ins = activeInsurer, ins.insurerPaysAll || ins.isRefundFlow { EmptyView() }
+        else if live.closed { BillDone(bill: bill, there: live.there, insurer: activeInsurer, temporary: chat.temporary) { chat.unpaid(entry) }; shows }
         else if let d = bill.differs.first { differ(d) }
         else if bill.accounts.count > 1 { accounts }
         else if bill.asksSum { sums }

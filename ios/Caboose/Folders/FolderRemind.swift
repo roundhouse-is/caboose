@@ -403,7 +403,8 @@ nonisolated struct FolderRemind: Sendable {
             guard let by = FolderCheck.date(e.due), !cards.contains(Self.day(.step, by.iso)) else { return [] }
             // A bill is said 3 days ahead, on its day and once on the day after, and nothing more until a paper or the person changes it.
             // Never fire a full-sum reminder while insurer share is unstated/mismatched, when insurer pays all, or for a paid-full refund bill.
-            if let info = FolderBill.of(e) {
+            if let raw = FolderBill.of(e) {
+                let info = effectiveBill(e, raw)
                 if info.unstatedShare || info.shareCurrencyMismatch || info.insurerPaysAll || info.isRefundFlow { return [] }
                 return nudges(.turn, "turn:\(e.id):\(by.iso)", e, [Stage(name: Nudge.before, at: Moment(by.plus(days: -3), Self.morning), end: Moment(by, 0)), Stage(name: "last", at: Moment(by, Self.morning), end: Moment(by.plus(days: 1), 0)),
                                                                    Stage(name: "late", at: Moment(by.plus(days: 1), Self.morning), end: Moment(by.plus(days: 2), 0))])
@@ -535,7 +536,8 @@ nonisolated struct FolderRemind: Sendable {
             switch e.kind {
             case .step:
                 // A bill without a day from a mail of long ago is on the page. It is no news.
-                if let info = FolderBill.of(e) {
+                if let raw = FolderBill.of(e) {
+                    let info = effectiveBill(e, raw)
                     if info.unstatedShare || info.shareCurrencyMismatch || info.insurerPaysAll || info.isRefundFlow { return [] }
                 }
                 guard e.id == step || asked.contains(e.id) || isRestReminder(e), !(FolderBill.of(e) != nil && e.due.isEmpty && Day(e.at, s.zone) < now.day.plus(days: -30)) else { return [] }

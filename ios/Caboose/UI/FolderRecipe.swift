@@ -796,7 +796,7 @@ struct BillCasePage: View {
                                     Button("Add the name") { naming = true }.buttonStyle(OutlineButton())
                                 }
                             }
-                            if BillsPage.asks(c), f.state == .kept {
+                            if BillsPage.asks(c), !changingShare, f.state == .kept {
                                 MissingPart(folder: f, bill: c, cases: view.cases, state: state, today: today, covered: Set(view.medical.keys), paper: { ticket = $0 }, mail: { read($0, view) }) { said, undo in back = Back(said: said, undo: undo) } leave: { leave(f, $0, $1) } show: { reader.scrollTo($0) }.id(c.info.missing + [c.info.why])
                             } else { Rows(of: f) { page(f, c, view, state) { reader.scrollTo($0) } } }
                         } else {
@@ -1033,10 +1033,17 @@ struct BillCasePage: View {
                 onCancel: changingShare ? { changingShare = false } : nil
             )
         }
-        if !c.senderAsksRest.isEmpty || !c.reminderFeeFlag.isEmpty {
+        let hasMainAction = open && !changingShare && (
+            (c.info.isRefundFlow && c.info.isRefundWaiting) ||
+            !c.again.isEmpty ||
+            (c.unknown && c.question == nil) ||
+            (c.open && !c.info.unstatedShare && !c.info.shareCurrencyMismatch && c.question == nil && !ways(c).isEmpty)
+        )
+        if !changingShare, !c.senderAsksRest.isEmpty || !c.reminderFeeFlag.isEmpty {
             InsurerRestReminderCard(
                 bill: c,
                 open: open,
+                primaryWrite: !hasMainAction,
                 onCheckReminder: {
                     let targetStep = c.reminderStep == 0 ? c.id : c.reminderStep
                     if let p = c.papers.first(where: { $0.step == targetStep }) ?? c.papers.last,
@@ -1048,7 +1055,7 @@ struct BillCasePage: View {
             )
         }
         let asked = c.question
-        if open, asked == nil, !BillSide.asks(c.info), !BillsPage.doubted(c.info), c.held == nil, !c.info.unstatedShare, !c.info.shareCurrencyMismatch, !c.info.insurerPaysAll, !c.info.isRefundFlow {
+        if open, asked == nil, !BillSide.asks(c.info), !BillsPage.doubted(c.info), c.held == nil, !c.info.unstatedShare, !c.info.shareCurrencyMismatch, !c.info.insurerPaysAll, !c.info.isRefundFlow, !changingShare {
             statusPanel(f, c, state: state, mcKey: mcKey, isAutoPay: isAutoPay)
         }
         if open, c.info.currency.isEmpty, BillTotals.cents(c.info.amount) != nil {
@@ -1113,7 +1120,7 @@ struct BillCasePage: View {
             Panel { GoRow(title: "See the visit in Your health") { router.path.append(.folder(h.id)) }.inPanel() }
         }
         let others = c.unknown ? [] : Array(ways(c).dropFirst())
-        if open, !others.isEmpty {
+        if open, !changingShare, !others.isEmpty {
             Titled("Other ways") {
                 ForEach(Array(others.enumerated()), id: \.element) { i, w in
                     if i > 0 { Rule() }

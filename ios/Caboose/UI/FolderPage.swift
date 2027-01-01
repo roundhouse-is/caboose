@@ -2172,12 +2172,14 @@ struct FolderPage: View {
                 ForEach(Array(state.stepCards.enumerated()), id: \.element.id) { i, e in
                     stepCard(e).id(i == 0 ? AnyHashable(FolderSpot.Part.next) : AnyHashable("step-\(e.id)"))
                     if f.state == .kept, e.yours {
+                        let billInfo = e.label == FolderBill.pay ? (state.groups.first(where: { $0.newest.id == e.id })?.owed ?? FolderBill.of(e)) : nil
+                        let isSplit = billInfo?.isSplitShare == true
                         Pair {
-                            if FolderReply.canReply(state, e) {
+                            if !isSplit, FolderReply.canReply(state, e) {
                                 Button("Reply") { replying = e }.buttonStyle(MainButton()).accessibilityLabel("Reply: \(e.words)")
                             }
                             // A bill to pay is done once it is paid, so its card says so, as the main action.
-                            if e.label == FolderBill.pay, let info = FolderBill.of(e) {
+                            if e.label == FolderBill.pay, let info = billInfo {
                                 if info.unstatedShare || info.shareCurrencyMismatch {
                                     Button("Check who pays") { router.path.append(.bill(BillPlace(folder: f.id, step: e.id))) }.buttonStyle(OutlineButton())
                                 } else if info.isSplitShare {

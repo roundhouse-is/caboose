@@ -111,11 +111,12 @@ nonisolated enum FolderBill {
         /// True when both whole bill and stated owner share have explicit, differing currencies.
         var shareCurrencyMismatch: Bool { shareStated && !currency.isEmpty && !ownerShareCurrency.isEmpty && currency.caseInsensitiveCompare(ownerShareCurrency) != .orderedSame }
         /// Computed insurer rest when `shareStated` is true, not a refund-flow bill, both `wholeBill` and `ownerShare` parse as cents,
-        /// both currencies are non-empty and match, and owner share does not exceed whole bill. Never subtracts across currencies; returns blank otherwise.
+        /// both currencies match (or both are empty), and owner share does not exceed whole bill. Never subtracts across currencies; returns blank otherwise.
         var insurerRest: String {
+            let sameCoin = (currency.isEmpty && ownerShareCurrency.isEmpty)
+                || (!currency.isEmpty && !ownerShareCurrency.isEmpty && currency.caseInsensitiveCompare(ownerShareCurrency) == .orderedSame)
             guard shareStated, !paidFull, refundState.isEmpty,
-                  !currency.isEmpty, !ownerShareCurrency.isEmpty,
-                  currency.caseInsensitiveCompare(ownerShareCurrency) == .orderedSame,
+                  sameCoin,
                   let totalCents = BillTotals.cents(wholeBill),
                   let shareCents = BillTotals.cents(ownerShare),
                   shareCents <= totalCents else { return "" }
@@ -774,7 +775,7 @@ nonisolated enum FolderBill {
     static func newest(_ state: FolderState) -> (FolderEntry, Info)? {
         let bills = state.bills
         guard let last = bills.last else { return nil }
-        guard let g = state.groups.first(where: { g in g.rest != nil && g.all.contains { $0.id == last.0.id } }), let step = bills.first(where: { $0.0.id == g.newest.id })?.0 else { return last }
+        guard let g = state.groups.first(where: { g in (g.rest != nil || g.owed.isSplitShare || g.owed.unstatedShare || g.owed.shareCurrencyMismatch || g.effectiveInsurerPaysAll || g.newest.info.isRefundFlow) && g.all.contains { $0.id == last.0.id } }), let step = bills.first(where: { $0.0.id == g.newest.id })?.0 else { return last }
         return (step, g.owed)
     }
 

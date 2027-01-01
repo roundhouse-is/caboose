@@ -140,11 +140,11 @@ extension FolderWork {
         // Nobody can say how much of a sum in another currency that is. Never record a partial payment when owner pays their full stated share.
         let owedCurrency = c.info.ownerPayableCurrency
         if !b.currency.isEmpty, !owedCurrency.isEmpty, b.currency.uppercased() != owedCurrency.uppercased() { return nil }
-        if !c.info.unstatedShare, !c.info.shareCurrencyMismatch, let amount = b.amount.value, let sum = BillTotals.cents(amount), let owed = BillTotals.cents(c.info.ownerPayable), sum < owed {
+        if c.info.unstatedShare || c.info.shareCurrencyMismatch || c.info.insurerPaysAll || c.info.isRefundFlow { return nil }
+        if let amount = b.amount.value, let sum = BillTotals.cents(amount), let owed = BillTotals.cents(c.info.ownerPayable), sum < owed {
             guard partBill(f, step: c.id, amount: amount) != nil else { return nil }
             return { [self] in if let f = store.folder(f.id) { partBack(f, step: c.id, amount: amount) } }
         }
-        if c.info.unstatedShare || c.info.shareCurrencyMismatch || c.info.insurerPaysAll || c.info.isRefundFlow { return nil }
         let ids = on.map { [paidOn(f, step: a.step, $0)].compactMap(\.self) } ?? (c.unknown ? oldPaid(f, [c.id]) : [done(f, step: c.id)].compactMap(\.self))
         return ids.isEmpty ? nil : { [self] in if let f = store.folder(f.id) { untell(f, ids) } }
     }
@@ -225,7 +225,18 @@ extension FolderWork {
         let l = BillBook(store: store).all.filter { $0.bill.reminder != nil }
         guard !l.isEmpty else { return [] }
         let shelf = billShelf()
-        return Set(l.filter { shelf.of($0.bill).closed($0.bill.paid != nil) }.map(\.entry.id))
+        return Set(l.filter { item in
+            let b = item.bill
+            let a = shelf.of(b)
+            if a.closed(b.paid != nil) { return true }
+            if let linked = a.bill?.info {
+                return linked.unstatedShare || linked.shareCurrencyMismatch || linked.insurerPaysAll || linked.isRefundFlow
+            }
+            if let ins = b.insurer {
+                return ins.unstatedShare || ins.shareCurrencyMismatch || ins.insurerPaysAll || ins.refundFlow
+            }
+            return false
+        }.map(\.entry.id))
     }
 }
 

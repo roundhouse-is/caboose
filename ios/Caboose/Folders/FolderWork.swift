@@ -2630,7 +2630,7 @@ struct FolderWork {
     @discardableResult func answerShare(_ f: Folder, step entry: Int, choice: ShareChoice) -> [FolderEntry] {
         guard f.state == .kept,
               let g = BillJoin.groups(f.entries.filter { !$0.gone }.compactMap { e in FolderBill.of(e).map { (e, $0) } }).first(where: { $0.all.contains { $0.id == entry } }) else { return [] }
-        let src = g.shareSource ?? g.newest
+        let src = g.shareSource ?? g.gateSource ?? g.newest
         let base = src.info
         guard !base.isRefundFlow else { return [] }
         let whole = base.wholeBill

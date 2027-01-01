@@ -136,15 +136,48 @@ nonisolated enum BillJoin {
             if src.typed.contains(FolderBill.share), !o.typed.contains(FolderBill.share) { o.typed.append(FolderBill.share) }
             return o
         }
+        /// The newest unresolved unstated-share or currency-mismatch item in this group, unless superseded by a newer valid stated share.
+        var gateSource: Item? {
+            guard let gateIndex = all.lastIndex(where: { !$0.info.isRefundFlow && ($0.info.unstatedShare || $0.info.shareCurrencyMismatch) }) else { return nil }
+            let superseded = all.dropFirst(gateIndex + 1).contains { !$0.info.isRefundFlow && $0.info.shareStated && !$0.info.shareCurrencyMismatch }
+            return superseded ? nil : all[gateIndex]
+        }
+        /// Carries unresolved unstated-share or currency-mismatch gating fields from `src` onto `target`.
+        static func withInsurerGate(_ target: FolderBill.Info, from src: FolderBill.Info) -> FolderBill.Info {
+            var o = target
+            if src.shareCurrencyMismatch {
+                if o.currency.isEmpty || o.currency.caseInsensitiveCompare(src.ownerShareCurrency) == .orderedSame {
+                    o.currency = src.currency
+                }
+                o.totalAmount = src.wholeBill
+                o.ownerShare = src.ownerShare
+                o.ownerShareCurrency = src.ownerShareCurrency
+                o.shareQuote = src.shareQuote
+                o.shareSourceMail = src.shareSourceMail
+                o.insurerInvolved = true
+                o.shareStated = true
+            } else {
+                o.totalAmount = o.totalAmount.isEmpty ? src.wholeBill : o.totalAmount
+                o.insurerInvolved = true
+                o.shareStated = false
+                o.ownerShare = ""
+                o.ownerShareCurrency = ""
+                if o.shareQuote.isEmpty { o.shareQuote = src.shareQuote }
+                if o.shareSourceMail == 0 { o.shareSourceMail = src.shareSourceMail }
+            }
+            if o.insurerName.isEmpty { o.insurerName = src.insurerName }
+            return o
+        }
         /// True when this group's effective state is insurer-pays-all (0.00 owner share).
         var effectiveInsurerPaysAll: Bool {
+            if gateSource != nil { return false }
             if newest.info.insurerPaysAll { return true }
             guard let src = shareSource, src.info.insurerPaysAll else { return false }
             return appliesInsurerShare(src, to: newest)
         }
         /// True when a later reminder/follow-up paper arrived asking again after the owner paid their partial share (or when insurer pays all).
         func isInsurerRestReminder(_ paidAt: (Item) -> Bool) -> Bool {
-            guard claims.count > 1, !settled(newest.info), asks(newest.info), let src = shareSource, appliesInsurerShare(src, to: newest) else { return false }
+            guard gateSource == nil, claims.count > 1, !settled(newest.info), asks(newest.info), let src = shareSource, appliesInsurerShare(src, to: newest) else { return false }
             return src.info.insurerPaysAll || all.contains { $0.id != newest.id && $0.info.shareStated && !$0.info.isRefundFlow && paidAt($0) }
         }
         /// True when the newest follow-up paper adds a fee/interest/cost line or asks for more than `base.wholeBill` in the same currency.
@@ -155,11 +188,15 @@ nonisolated enum BillJoin {
             guard sameCoin, let totalCents = BillTotals.cents(base.wholeBill), let askedCents = BillTotals.cents(newest.info.amount) else { return false }
             return askedCents > totalCents
         }
-        /// The `newest` paper with what is left to pay of it (and stated insurer share preserved across reminders).
+        /// The `newest` paper with what is left to pay of it (and insurer share or unstated/mismatch gate preserved across reminders).
         var owed: FolderBill.Info {
             var i = newest.info
-            if let src = shareSource, src.id != newest.id, appliesInsurerShare(src, to: newest) {
-                i = Group.withInsurerShare(i, from: src.info)
+            if !i.isRefundFlow {
+                if let gate = gateSource {
+                    if gate.id != newest.id { i = Group.withInsurerGate(i, from: gate.info) }
+                } else if let src = shareSource, src.id != newest.id, appliesInsurerShare(src, to: newest) {
+                    i = Group.withInsurerShare(i, from: src.info)
+                }
             }
             if let rest, rest.left > 0 { i.amount = money(rest.left) }
             return i
