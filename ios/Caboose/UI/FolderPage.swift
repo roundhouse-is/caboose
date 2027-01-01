@@ -2262,6 +2262,10 @@ struct FolderPage: View {
                     papers: { Rows(of: f) { paperPart(f) } },
                     mails: { mailsPart(open) },
                     extra: {
+                        if !state.timeline.isEmpty {
+                            let rowActs = acts(open)
+                            part("Timeline") { FirstFew(all: state.timeline, first: max(5, noticed(state.timeline)), whole: true) { FolderTimeRow(state: state, entry: $0, acts: rowActs).plainRow().id(FolderSpot.Part.entry($0.id)) } }
+                        }
                         if open, !state.waiting.isEmpty { part("Not sure about") { FirstFew(all: state.waiting) { waits(f, $0).plainRow() } } }
                         checked(f).padding(.top, 12).plainRow().listRowSeparator(.hidden)
                         if open, let remind, let leave { FolderSwitch(folder: f, remind: remind, leave: leave).padding(.top, 24).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }

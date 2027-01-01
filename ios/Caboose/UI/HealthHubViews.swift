@@ -1243,6 +1243,9 @@ struct HealthCareTeamPage: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+            #if DEBUG
+            .seedScroll()
+            #endif
 
             if let undoBar {
                 undoBar
@@ -1272,6 +1275,9 @@ struct HealthDocumentsPage<PaperContent: View, MailsContent: View, ExtraContent:
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+            #if DEBUG
+            .seedScroll()
+            #endif
 
             if let undoBar {
                 undoBar

@@ -112,18 +112,27 @@ final class FlowShotsUITests: ScreenTest {
         }
         _ = soft("Medicines")
         shot("health-3-page")
-        if reach("Add a medicine") {
-            _ = app.textFields["Name"].waitForExistence(timeout: patience)
-            shot("health-4-add-form")
-            fill("Name", "Ramipril")
-            fill("Strength", "5 mg")
-            fill("How many a day", "1")
-            fill("In a full pack", "28")
-            reach("Save")
+        if reach("Medicines") {
+            if reach("Add a medicine") {
+                if !app.textFields["Name"].waitForExistence(timeout: 2) { _ = reach("Type it", wait: 4) }
+                _ = app.textFields["Name"].waitForExistence(timeout: patience)
+                shot("health-4-add-form")
+                fill("Name", "Ramipril")
+                fill("Strength", "5 mg")
+                fill("How many a day", "1")
+                fill("In a full pack", "28")
+                reach("Save")
+            }
+            _ = soft("Order by")
+            shot("health-5-medicine")
+            if reach("More for Ramipril"), reach("Order now") {
+                _ = soft("I ordered")
+                shot("health-6-order-sheet")
+                reach("I ordered")
+                _ = soft("Pick up by") || soft("Collect by")
+            }
+            backOnce()
         }
-        _ = soft("Order by")
-        shot("health-5-medicine")
-        if reach("Order now") { _ = soft("I ordered"); shot("health-6-order-sheet"); reach("I ordered") }
         _ = soft("Redeem")
         shot("health-7-ordered")
         launch(["CABOOSE_SEED_HEALTH": "turn"])

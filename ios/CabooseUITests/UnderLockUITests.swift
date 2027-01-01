@@ -72,6 +72,7 @@ final class UnderLockUITests: ScreenTest {
     }
     func testAPaperOfTheFolderPageIsGoneWhenTheLockShut() async throws {
         launch("locked-papers", away: 6)
+        tap("Documents")
         tap("Arztbrief"); seen("1 of 1"); shot("ios-paper-1-open")
         try await leaveAndReturn("ios-paper-2-back-after-six", without: "Fragebogen")
         seen("Your health is locked")
