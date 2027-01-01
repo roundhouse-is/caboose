@@ -335,7 +335,7 @@ final class Store {
             let note = e.letter
             if let note { LetterBell.drop(e.id, note.reminders.map(\.id)) }
             if let n = e.audio, let url = AudioDesk.url(n, self) { try? FileManager.default.removeItem(at: url) }
-            forgetTalk(of: e); removeMedia([e.file].compactMap(\.self) + e.files.flatMap { $0.shots + [$0.original].filter { !$0.isEmpty } } + (e.bill?.files ?? []) + (e.form?.files ?? []) + (note?.media ?? [])); context.delete(e)
+            forgetTalk(of: e); removeMedia([e.file].compactMap(\.self) + e.files.flatMap { $0.shots + [$0.original].filter { !$0.isEmpty } } + (e.bill?.files ?? []) + (e.form?.files ?? []) + (note?.media ?? [])); e.files.forEach(context.delete); context.delete(e)
         }
         privates.prune(candidates, save: false)
     }
@@ -353,6 +353,7 @@ final class Store {
         let candidates = privates.hashes(of: [w])
         forgetPaperIndex(attachedIds)
         removeMedia(w.photos + w.files.flatMap(\.shots))
+        w.files.forEach(context.delete)
         context.delete(w)
         privates.prune(candidates, save: false)
     }

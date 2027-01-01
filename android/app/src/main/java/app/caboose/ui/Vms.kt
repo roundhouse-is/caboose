@@ -1021,7 +1021,10 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         val s = here()
         viewModelScope.launch(Dispatchers.IO) {
             if (s.db.queue().delete(q.id) == 0) return@launch
-            (q.photoPaths + ChatFiles.texts(q.content).map { s.dir.resolve(it).path }).forEach { File(it).delete() }
+            val files = q.photoPaths + ChatFiles.texts(q.content).map { s.dir.resolve(it).path }
+            val candidates = if (s.temp) emptySet() else PrivatePapers.hashesOf(ctx, files.map(::File), app.caboose.docs.DocMessage.bodies(q.content).values, s.db)
+            files.forEach { File(it).delete() }
+            if (!s.temp) PrivatePapers.prune(ctx, candidates, db = s.db)
             // A chat that never held anything else goes with its last waiting message.
             if (s.db.queue().countIn(q.conversationId) == 0 && s.dao.messagesOnce(q.conversationId).isEmpty()) {
                 if (convId.value == q.conversationId) { convId.value = null; turn.value = Turn(s.temp) }
