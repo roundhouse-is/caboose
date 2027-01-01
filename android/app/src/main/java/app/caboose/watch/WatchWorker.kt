@@ -78,6 +78,7 @@ object WatchScheduler {
             eventDaySettingEnabled = prefs.watchEventDayChecks,
             minIntervalMs = if (open) WatchLimits.DEFAULT_OPEN_REFRESH_MS else WatchLimits.DAILY_POLL_MS,
             batchLimit = batchLimit,
+            includeOnOpen = open,
         )
         val hasEventWatch = all.any { w ->
             WatchSchedule.shouldBypassQuietForEvent(w.toSummary(), now, prefs.watchEventDayChecks)

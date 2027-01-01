@@ -519,4 +519,22 @@ class WatchEngineTest {
         val endedAgain = engine.checkWatch(21L, endAt + WatchLimits.EVENT_END_GRACE_MS + 1000L)
         assertTrue(endedAgain.newEvents.isEmpty())
     }
+
+    @Test
+    fun reactivationCapBlocksInactiveNonPriceAtLimitAndAllowsActiveOrPrice() = runBlocking {
+        val paused = WatchRow(id = 30L, title = "Paused", goal = "Status", state = WatchState.PAUSED, createdAt = t0, updatedAt = t0)
+        val stopped = WatchRow(id = 31L, title = "Stopped", goal = "Status", state = WatchState.ENDED, terminalState = WatchTerminal.STOPPED, createdAt = t0, updatedAt = t0)
+        val snoozed = WatchRow(id = 32L, title = "Snoozed", goal = "Status", state = WatchState.SNOOZED, createdAt = t0, updatedAt = t0)
+        val price = WatchRow(id = 33L, title = "Price", goal = "Drop", kind = WatchType.PRICE, state = WatchState.PAUSED, createdAt = t0, updatedAt = t0)
+
+        assertFalse(WatchDesk.canReactivate(paused) { WatchLimits.MAX_ACTIVE_NON_PRICE })
+        assertFalse(WatchDesk.canReactivate(stopped) { WatchLimits.MAX_ACTIVE_NON_PRICE })
+        assertTrue(WatchDesk.canReactivate(paused) { WatchLimits.MAX_ACTIVE_NON_PRICE - 1 })
+        assertTrue(WatchDesk.canReactivate(stopped) { WatchLimits.MAX_ACTIVE_NON_PRICE - 1 })
+
+        var countChecks = 0
+        assertTrue(WatchDesk.canReactivate(snoozed) { countChecks++; WatchLimits.MAX_ACTIVE_NON_PRICE })
+        assertTrue(WatchDesk.canReactivate(price) { countChecks++; WatchLimits.MAX_ACTIVE_NON_PRICE })
+        assertEquals(0, countChecks)
+    }
 }

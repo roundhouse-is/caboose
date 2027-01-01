@@ -421,4 +421,37 @@ class WatchRulesTest {
         )
         assertEquals("Posted today: 12 comments on Batch 2 delay.", rawAdded)
     }
+
+    @Test
+    fun onOpenWatchesSkippedByDefaultAndSelectedOnOpen() {
+        val now = 1_800_000_000_000L
+        val onOpen = WatchSummary(id = 1L, title = "SPA", goal = "Updates", kind = WatchType.PAGE, state = WatchState.ON_OPEN)
+        val blocked = WatchSummary(id = 2L, title = "Login", goal = "Updates", kind = WatchType.PAGE, state = WatchState.BLOCKED)
+        val paused = WatchSummary(id = 3L, title = "Paused", goal = "Updates", kind = WatchType.PAGE, state = WatchState.PAUSED)
+        val draft = WatchSummary(id = 4L, title = "Draft", goal = "Updates", kind = WatchType.PAGE, state = WatchState.DRAFT)
+        val ended = WatchSummary(id = 5L, title = "Ended", goal = "Updates", kind = WatchType.PAGE, state = WatchState.ENDED)
+        val archived = WatchSummary(id = 6L, title = "Past", goal = "Updates", kind = WatchType.PAGE, state = WatchState.ARCHIVED)
+        val active = WatchSummary(id = 7L, title = "Active", goal = "Updates", kind = WatchType.PAGE, state = WatchState.ON)
+
+        assertFalse(WatchSchedule.isDue(onOpen, now, globalPaused = false, eventDaySettingEnabled = false))
+        assertFalse(WatchSchedule.isDue(onOpen, now, globalPaused = false, eventDaySettingEnabled = false, includeOnOpen = false))
+        assertTrue(WatchSchedule.isDue(onOpen, now, globalPaused = false, eventDaySettingEnabled = false, includeOnOpen = true))
+        assertFalse(WatchSchedule.isDue(onOpen, now, globalPaused = true, eventDaySettingEnabled = false, includeOnOpen = true))
+
+        val recent = onOpen.copy(lastAttemptedAt = now - 1_000L)
+        val stale = onOpen.copy(lastAttemptedAt = now - WatchLimits.DEFAULT_OPEN_REFRESH_MS)
+        assertFalse(WatchSchedule.isDue(recent, now, false, false, WatchLimits.DEFAULT_OPEN_REFRESH_MS, includeOnOpen = true))
+        assertTrue(WatchSchedule.isDue(stale, now, false, false, WatchLimits.DEFAULT_OPEN_REFRESH_MS, includeOnOpen = true))
+
+        for (other in listOf(blocked, paused, draft, ended, archived)) {
+            assertFalse(other.state, WatchSchedule.isDue(other, now, false, false, includeOnOpen = true))
+        }
+
+        val all = listOf(onOpen, blocked, paused, draft, ended, archived, active)
+        assertEquals(listOf(7L), WatchSchedule.selectDue(all, now = now).map { it.id })
+        assertEquals(
+            listOf(1L, 7L),
+            WatchSchedule.selectDue(all, now = now, minIntervalMs = WatchLimits.DEFAULT_OPEN_REFRESH_MS, includeOnOpen = true).map { it.id },
+        )
+    }
 }

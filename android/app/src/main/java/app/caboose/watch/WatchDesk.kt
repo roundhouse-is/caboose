@@ -182,9 +182,21 @@ object WatchDesk {
     suspend fun snooze(ctx: Context, id: Long, untilMs: Long, now: Long = System.currentTimeMillis()) =
         dao(ctx).setSnooze(id, WatchState.SNOOZED, untilMs, now)
 
-    suspend fun resume(ctx: Context, id: Long, now: Long = System.currentTimeMillis()) {
-        dao(ctx).setSnooze(id, WatchState.ON, 0L, now)
+    internal suspend fun canReactivate(
+        watch: WatchRow,
+        activeNonPriceCount: suspend () -> Int,
+    ): Boolean =
+        watch.state in WatchState.activeCapStates ||
+            watch.kind == WatchType.PRICE ||
+            activeNonPriceCount() < WatchLimits.MAX_ACTIVE_NON_PRICE
+
+    suspend fun resume(ctx: Context, id: Long, now: Long = System.currentTimeMillis()): Boolean {
+        val dao = dao(ctx)
+        val w = dao.watch(id) ?: return false
+        if (!canReactivate(w) { dao.activeNonPriceCount() }) return false
+        dao.setSnooze(id, WatchState.ON, 0L, now)
         runCatching { WatchScheduler.schedule(ctx) }
+        return true
     }
 
     suspend fun stop(ctx: Context, id: Long, now: Long = System.currentTimeMillis()) {
@@ -193,12 +205,14 @@ object WatchDesk {
         dao.updateWatch(w.copy(state = WatchState.ENDED, terminalState = WatchTerminal.STOPPED, endedAt = now, updatedAt = now))
     }
 
-    suspend fun undoStop(ctx: Context, id: Long, now: Long = System.currentTimeMillis()) {
+    suspend fun undoStop(ctx: Context, id: Long, now: Long = System.currentTimeMillis()): Boolean {
         val dao = dao(ctx)
-        val w = dao.watch(id) ?: return
-        if (w.state == WatchState.ENDED && w.terminalState == WatchTerminal.STOPPED) {
-            dao.updateWatch(w.copy(state = WatchState.ON, terminalState = "", endedAt = 0L, updatedAt = now))
-        }
+        val w = dao.watch(id) ?: return false
+        if (w.state != WatchState.ENDED || w.terminalState != WatchTerminal.STOPPED) return false
+        if (!canReactivate(w) { dao.activeNonPriceCount() }) return false
+        dao.updateWatch(w.copy(state = WatchState.ON, terminalState = "", endedAt = 0L, updatedAt = now))
+        runCatching { WatchScheduler.schedule(ctx) }
+        return true
     }
 
     suspend fun delete(ctx: Context, id: Long) = dao(ctx).deleteWatch(id)

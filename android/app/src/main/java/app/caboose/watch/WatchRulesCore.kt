@@ -560,9 +560,10 @@ object WatchSchedule {
         globalPaused: Boolean,
         eventDaySettingEnabled: Boolean,
         minIntervalMs: Long = WatchLimits.DAILY_POLL_MS,
+        includeOnOpen: Boolean = false,
     ): Boolean {
         if (globalPaused) return false
-        if (watch.state in WatchState.nonPollingStates) return false
+        if (watch.state in WatchState.nonPollingStates && !(includeOnOpen && watch.state == WatchState.ON_OPEN)) return false
         if (watch.state == WatchState.SNOOZED && now < watch.snoozeUntil) return false
         if (watch.terminalState in WatchTerminal.entityEnded) return false
         if (watch.kind == WatchType.ENTITY && watch.eventEndAt > 0L && now >= watch.eventEndAt + WatchLimits.EVENT_END_GRACE_MS) {
@@ -588,9 +589,10 @@ object WatchSchedule {
         eventDaySettingEnabled: Boolean = false,
         minIntervalMs: Long = WatchLimits.DAILY_POLL_MS,
         batchLimit: Int = Int.MAX_VALUE,
+        includeOnOpen: Boolean = false,
     ): List<WatchSummary> =
         watches
-            .filter { isDue(it, now, globalPaused, eventDaySettingEnabled, minIntervalMs) }
+            .filter { isDue(it, now, globalPaused, eventDaySettingEnabled, minIntervalMs, includeOnOpen) }
             .sortedWith(compareBy<WatchSummary>({ it.lastAttemptedAt }, { it.createdAt }, { it.id }))
             .take(batchLimit.coerceAtLeast(0))
 
