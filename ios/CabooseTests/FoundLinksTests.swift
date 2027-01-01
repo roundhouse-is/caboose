@@ -118,6 +118,26 @@ import Testing
         #expect(try await chat().shopAction(try #require(Arguments(#"{"action":"check","link":"https://teehaus-nord.example/none"}"#))).hasPrefix("Nothing was checked"))
     }
 
+    @Test func emptyIdeasHelpsPickInsteadOfInterrogating() async throws {
+        let m = try chat()
+        let said = try await m.shopAction(try #require(Arguments(#"{"action":"ideas","for":"Mia"}"#)))
+        #expect(m.readShopCards.isEmpty)
+        #expect(!said.contains("Ask the user what the person likes."), "\(said)")
+        #expect(said.contains("offer one simple pick"), "\(said)")
+        #expect(said.contains("at most one short question"), "\(said)")
+        #expect(said.contains("Never invent a price, colour or like"), "\(said)")
+    }
+
+    @Test func ideasToolForbidsInventedPricesOrTraits() {
+        let desc = ShopTool.description
+        #expect(!desc.contains("each with a price range"), "\(desc)")
+        #expect(desc.contains("optional price"), "\(desc)")
+        #expect(desc.contains("Never invent a price, colour or like that neither the user nor Caboose knows."), "\(desc)")
+        let priceDesc = ShopTool.schema["properties"]?["ideas"]?["items"]?["properties"]?["price"]?["description"]?.text ?? ""
+        #expect(priceDesc.hasPrefix("Optional:"), "\(priceDesc)")
+        #expect(!priceDesc.contains("30 to 50"), "\(priceDesc)")
+    }
+
     @Test func aPlaceKeepsOnlyASiteThatTheChatKnows() async throws {
         let m = try chat()
         var c = ToolContext(about: m.app.about, draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" })

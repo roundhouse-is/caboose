@@ -4,12 +4,12 @@ import Foundation
 nonisolated enum ShopTool {
     static let name = "shop", label = "Help with shopping"
 
-    static let description = "Shopping help. watch: start a price watch from a page link or a name. Only when the user asks to watch or be told. To a hope or a question about a price answer in words only. check: check a listing link from a marketplace or a shop for warning signs; the app shows the facts as a card. ideas: show gift ideas for one person as a card, each with a price range and maybe a link; the user keeps the ones they like. track: put the parcel number the user gives on a kept order in Your shopping, so its page can track the parcel; also to change or remove it. Never use it to buy, pay or write to a seller."
+    static let description = "Shopping help. watch: start a price watch from a page link or a name. Only when the user asks to watch or be told. To a hope or a question about a price answer in words only. check: check a listing link from a marketplace or a shop for warning signs; the app shows the facts as a card. ideas: show gift ideas for one person as a card, with optional price and link; the user keeps the ones they like. Never invent a price, colour or like that neither the user nor Caboose knows. track: put the parcel number the user gives on a kept order in Your shopping, so its page can track the parcel; also to change or remove it. Never use it to buy, pay or write to a seller."
 
     static let schema: JSON = {
         let ideaProps = JSON.obj(
             ("idea", .obj(("type", .string("string")), ("description", .string("One gift idea")))),
-            ("price", .obj(("type", .string("string")), ("description", .string("A price range, like 30 to 50 EUR")))),
+            ("price", .obj(("type", .string("string")), ("description", .string("Optional: a price range only if given by the user or read in this chat")))),
             ("link", .obj(("type", .string("string")), ("description", .string("Optional: a product page's address, only as a web search or a page read in this chat gave it, never a guess or search page"))))
         )
         let ideas = JSON.obj(
@@ -82,7 +82,7 @@ extension ChatModel {
                 return ShopIdeasNote.Idea(idea: String(idea.prefix(200)), price: String(price.prefix(80)), link: link?.url ?? "", from: link?.from.rawValue)
             }
             let capped = Array(ideas.prefix(12))
-            guard !capped.isEmpty else { return "No gift ideas were shown. Ask the user what the person likes." }
+            guard !capped.isEmpty else { return "No gift ideas were shown. Call again with concrete ideas, or offer one simple pick. If you know nothing about the person, ask at most one short question. Never invent a price, colour or like." }
             let target = self.chat.flatMap { GiftChats.of($0.id, app.links) } ?? GiftTarget()
             let note = ShopIdeasNote(kind: "ideas", forWhom: String(forWhom.prefix(120)), ideas: capped,
                 occasion: target.occasion, title: target.title, day: target.day, eventKey: target.eventKey, person: target.person,

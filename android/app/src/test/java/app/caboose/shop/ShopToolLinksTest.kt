@@ -91,4 +91,23 @@ class ShopToolLinksTest {
         assertTrue(run(buildJsonObject { put("action", "watch"); put("link", madeUp) }).first.startsWith("Nothing is watched"))
         assertTrue(run(buildJsonObject { put("action", "watch") }).first.startsWith("Nothing is watched")); assertEquals(before, AppDb.get(app).shop().priceWatches().size)
     }
+
+    @Test fun emptyIdeasHelpsPickInsteadOfInterrogating() = runBlocking {
+        val (said, shown) = run(buildJsonObject { put("action", "ideas"); put("for", "Mia") })
+        assertTrue(shown.isEmpty())
+        assertFalse(said, "Ask the user what the person likes." in said)
+        assertTrue(said, "offer one simple pick" in said)
+        assertTrue(said, "at most one short question" in said)
+        assertTrue(said, "Never invent a price, colour or like" in said)
+    }
+
+    @Test fun ideasToolForbidsInventedPricesOrTraits() {
+        val desc = ShopTool.def.description
+        assertFalse(desc, "each with a price range" in desc)
+        assertTrue(desc, "optional price" in desc)
+        assertTrue(desc, "Never invent a price, colour or like that neither the user nor Caboose knows." in desc)
+        val priceDesc = ShopTool.schema["properties"]!!.jsonObject["ideas"]!!.jsonObject["items"]!!.jsonObject["properties"]!!.jsonObject["price"]!!.jsonObject["description"]!!.jsonPrimitive.content
+        assertTrue(priceDesc, priceDesc.startsWith("Optional:"))
+        assertFalse(priceDesc, "30 to 50" in priceDesc)
+    }
 }

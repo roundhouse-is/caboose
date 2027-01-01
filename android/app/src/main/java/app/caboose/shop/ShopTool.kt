@@ -101,7 +101,7 @@ object ShopTool {
                     put("type", JsonPrimitive("object"))
                     put("properties", buildJsonObject {
                         put("idea", s("One gift idea"))
-                        put("price", s("A price range, like 30 to 50 EUR"))
+                        put("price", s("Optional: a price range only if given by the user or read in this chat"))
                         put("link", s("Optional: a product page's address, only as a web search or a page read in this chat gave it, never a guess or search page"))
                     })
                 })
@@ -114,7 +114,7 @@ object ShopTool {
         NAME, LABEL,
         "Shopping help. watch: start a price watch from a page link or a name. Only when the user asks to watch or be told. To a hope or a question about a price answer in words only. " +
             "check: check a listing link from a marketplace or a shop for warning signs; the app shows the facts as a card. " +
-            "ideas: show gift ideas for one person as a card, each with a price range and maybe a link; the user keeps the ones they like. " +
+            "ideas: show gift ideas for one person as a card, with optional price and link; the user keeps the ones they like. Never invent a price, colour or like that neither the user nor Caboose knows. " +
             "track: put the parcel number the user gives on a kept order in Your shopping, so its page can track the parcel; also to change or remove it. Never use it to buy, pay or write to a seller.",
         schema, "read", "auto", GROUP
     ) { a, env -> run(a, env) }
@@ -210,7 +210,7 @@ object ShopTool {
             if (link == null && raw.isNotEmpty()) leftOut++
             ShopIdeasNote.Idea(idea.take(200), price.take(80), link?.url.orEmpty(), from = link?.from?.word.orEmpty())
         }.take(12)
-        if (ideas.isEmpty()) return "No gift ideas were shown. Ask the user what the person likes."
+        if (ideas.isEmpty()) return "No gift ideas were shown. Call again with concrete ideas, or offer one simple pick. If you know nothing about the person, ask at most one short question. Never invent a price, colour or like."
         val target = GiftChats.of(env.ctx, env.chat) ?: GiftTarget()
         val note = ShopIdeasNote(forWhom = forWhom.take(120), ideas = ideas, occasion = target.occasion, title = target.title, day = target.day,
             eventKey = target.eventKey, person = target.person, at = System.currentTimeMillis())
