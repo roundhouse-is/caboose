@@ -439,8 +439,10 @@ import UniformTypeIdentifiers
     }
 
     @Test func activeTemporaryStoreIdsIncludesLiveExchangeAndFormChats() throws {
+        let savedDir = try Self.makeTempDir()
+        defer { try? FileManager.default.removeItem(at: savedDir) }
         let defaults = UserDefaults(suiteName: "temp-router-test-\(UUID().uuidString)")!
-        let app = AppModel(store: try Store.temporary(), defaults: defaults, secrets: Secrets(saved: false))
+        let app = AppModel(store: try Store.saved(at: savedDir), defaults: defaults, secrets: Secrets(saved: false))
         let router = Router(app)
         let liveChat = ChatModel(app, store: try Store.temporary())
         let exchangeChat = ChatModel(app, store: try Store.temporary())
@@ -452,6 +454,7 @@ import UniformTypeIdentifiers
             formChat.close()
         }
 
+        #expect(!ordinaryChat.temporary)
         router.live = LiveModel(liveChat)
         router.exchange = exchangeChat
         router.path = [.form(FormPlace(chat: formChat, entryId: UUID())), .chat(ordinaryChat)]
@@ -467,7 +470,8 @@ import UniformTypeIdentifiers
         let store = try Store.temporary()
         let media = store.media
         #expect(FileManager.default.fileExists(atPath: media.path))
-        #expect(store.exportDir("forms-export")?.deletingLastPathComponent() == media)
+        #expect(store.exportDir("forms-export")?.deletingLastPathComponent().standardizedFileURL.path == media.standardizedFileURL.path)
+        #expect(store.exportDir("forms-export")?.lastPathComponent == "forms-export")
 
         let defaults = UserDefaults(suiteName: "temp-residue-test-\(UUID().uuidString)")!
         let app = AppModel(store: try Store.temporary(), defaults: defaults, secrets: Secrets(saved: false))

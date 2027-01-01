@@ -99,6 +99,7 @@ struct RedactionTests {
             ("SSN 123-45-6789 and 12 345678 A 123.", "SSN [SSN_1] and [SSN_2]."),
             ("Meet at 742 Oak Lane, 94107 Riverton.", "Meet at [ADDRESS_1]."),
             ("Ship to Müllerstraße 12, 10115 Ostrelde.", "Ship to [ADDRESS_1]."),
+            ("Hi Nora Lind, ask Dr. Müller about the draft.", "Hi [NAME_1], ask Dr. [NAME_2] about the draft."),
         ]
         for (input, want) in cases {
             let localVault = RedactionVault()

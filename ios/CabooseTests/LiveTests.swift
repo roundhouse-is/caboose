@@ -1,18 +1,34 @@
 import AVFoundation
+import CoreGraphics
 import CryptoKit
 import EventKit
 import Foundation
+import ImageIO
 import Testing
+import UniformTypeIdentifiers
 @testable import Caboose
 
 private nonisolated final class LiveEar: EarEngine { func hear(_ pcm: [Int16]) -> String { "How long is the platform?" } }
 
 @MainActor @Suite(.serialized) struct LiveTests {
+    private nonisolated static let frame: Data = {
+        let ctx = CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        ctx.setFillColor(red: 0.2, green: 0.6, blue: 0.3, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+        let out = NSMutableData()
+        let dest = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil)!
+        let props: [CFString: Any] = [
+            kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: 46.948, kCGImagePropertyGPSLatitudeRef: "N"],
+        ]
+        CGImageDestinationAddImage(dest, ctx.makeImage()!, props as CFDictionary)
+        CGImageDestinationFinalize(dest)
+        return out as Data
+    }()
     private final class Eye: LookEye {
         var on = false, failed: () -> Void = {}
         func start(front: Bool) { on = true }
         func stop() { on = false }
-        func take() async -> Data? { Data([7]) }
+        func take() async -> Data? { LiveTests.frame }
     }
     /// A speaker with no sound: the real engine of a loaded runner can take minutes to say that it has played a sound, which these tests do not check.
     private final class NoSound: SpeechSink {
@@ -165,7 +181,8 @@ private nonisolated final class LiveEar: EarEngine { func hear(_ pcm: [Int16]) -
         let seen = await l.look.take(); await l.turn("What is this?", look: seen)
         #expect(l.look.state.sent == 1 && l.look.state.lamp == .on && c.entries.map(\.text) == ["What is this?\n[Looked at 1 frame]", "A fern."] && c.entries[0].file == nil)
         await l.turn("How often do I water it?")
-        let b = s.chats.map(\.body), picture = "data:image/jpeg;base64,Bw=="
+        let clean = try #require(Pictures.stripMetadata(Self.frame))
+        let b = s.chats.map(\.body), picture = "data:image/jpeg;base64,\(clean.base64EncodedString())"
         #expect(b.count == 2 && b[0].components(separatedBy: picture).count == 2 && !b[1].contains("image_url"))
         // Up to the question both are the same bytes, so the server does not read them again.
         func front(_ body: String) throws -> Substring { body[try #require(body.range(of: #""messages""#)).lowerBound..<(try #require(body.range(of: #"{"role":"user""#))).lowerBound] }
@@ -187,7 +204,7 @@ private nonisolated final class LiveEar: EarEngine { func hear(_ pcm: [Int16]) -
     @Test func aServerThatRefusesThePictureIsToldOnce() async throws {
         let s = try StandIn(.json(400, #"{"error":{"message":"image input is not supported - hint: if this is unexpected, you may need to provide the mmproj"}}"#)), (a, c) = try saved(s), (l, _, _) = live(c)
         #expect(a.caps.vision)
-        await l.turn("What is this?", look: Data([7]))
+        await l.turn("What is this?", look: Self.frame)
         #expect(c.entries.last?.kind == .fault && l.problem == c.entries.last?.text && l.problem?.contains("could not read the photo") == true && s.chats.count == 1)
     }
     /// The notices of an answer are for somebody who does not hear it, and half a minute does not end it.

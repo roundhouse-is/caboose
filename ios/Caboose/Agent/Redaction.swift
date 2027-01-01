@@ -252,7 +252,7 @@ nonisolated enum RedactionDetector {
     private static let phoneLocalDE = Scan(#"(?<![0-9A-Za-z+/])(0\d{2,4}[ /.\-]\d{3,4}[ \-.]?\d{2,6})(?![0-9A-Za-z])"#)
     private static let addressEU = Scan(#"(?<![\p{L}\d])(\p{Lu}[\p{L}\-.]*(?:stra(?:ß|ss)e|str\.|weg|allee|platz|gasse|ring|damm|ufer|chaussee|pfad|steig|rue|avenue|boulevard|via|calle)[ \t]+\d{1,4}[a-zA-Z]?(?:[ \t]*,[ \t]*\d{4,5}[ \t]+(?:St\.[ \t]+)?\p{Lu}[\p{L}\-]+(?:[ \t]+\p{Lu}[\p{L}\-]+){0,2})?)"#)
     private static let addressUS = Scan(#"(?<![\p{L}\d])(\d{1,5}[ \t]+\p{Lu}[\p{L}\-.]+(?:[ \t]+\p{Lu}[\p{L}\-.]+){0,3}[ \t]+(?:Street|St\.?|Avenue|Ave\.?|Road|Rd\.?|Boulevard|Blvd\.?|Lane|Ln\.?|Drive|Dr\.?|Court|Ct\.?|Way|Place|Pl\.?)(?:[ \t]*,[ \t]*(?:\d{4,6}[ \t]+(?:St\.[ \t]+)?\p{Lu}[\p{L}\-]+(?:[ \t]+\p{Lu}[\p{L}\-]+){0,2}|(?:St\.[ \t]+)?\p{Lu}[\p{L}\-]+(?:[ \t]+\p{Lu}[\p{L}\-]+){0,2}(?:,[ \t]*[A-Z]{2})?(?:[ \t]+\d{5}(?:-\d{4})?)?))?)"#)
-    private static let nameIntro = Scan(#"(?i)\b(?:my[ \t]+name[ \t]+is|i[ \t]+am|i'm|mein[ \t]+name[ \t]+ist|ich[ \t]+hei(?:ß|ss)e|name|patient|contact|recipient|sender|from|to|for|dear|hi|hello|hallo|liebe[rn]?)[ \t]*[:,\-]?[ \t]+((?-i:\p{Lu}[\p{L}'’\-]+(?:[ \t]+\p{Lu}[\p{L}'’\-]+){0,2}))"#)
+    private static let nameIntro = Scan(#"(?i)\b(?:my[ \t]+name[ \t]+is|i[ \t]+am|i'm|mein[ \t]+name[ \t]+ist|ich[ \t]+hei(?:ß|ss)e|name|patient|contact|recipient|sender|from|to|for|dear|hi|hello|hallo|liebe[rn]?|ask)[ \t]*[:,\-]?[ \t]+((?-i:\p{Lu}[\p{L}'’\-]+(?:[ \t]+\p{Lu}[\p{L}'’\-]+){0,2}))"#)
     private static let nameTitle = Scan(#"\b(?:Dr\.|Prof\.|Mr\.|Mrs\.|Ms\.|Herr|Frau)[ \t]+(\p{Lu}[\p{L}'’\-]+(?:[ \t]+\p{Lu}[\p{L}'’\-]+){0,2})"#)
     private static let isoDate = Pattern(#"^\d{4}[-/.]\d{2}[-/.]\d{2}$|^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}$"#)
 
@@ -272,6 +272,7 @@ nonisolated enum RedactionDetector {
         "summary", "report", "letter", "email", "mail", "message", "reply", "question", "answer",
         "trip", "flight", "train", "hotel", "order", "invoice", "bill", "bank", "account", "card",
         "password", "code", "all", "everyone", "team", "staff", "sir", "madam", "doctor",
+        "dr", "prof", "mr", "mrs", "ms", "mx", "herr", "frau",
         "caboose", "roundhouse", "searxng", "kagi", "brave", "mojeek", "staan", "tavily", "exa",
         "firecrawl", "parallel", "wikipedia", "duckduckgo",
         "here", "there", "now", "soon", "later", "please", "thanks", "thank", "good", "morning", "evening",

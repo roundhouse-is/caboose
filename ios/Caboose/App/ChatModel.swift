@@ -1221,8 +1221,22 @@ import SwiftData
                     turns[at].text = LiveText.asked(turns[at].text, own, goesOn: DoneCheck.wish(before, own) != own, done: EventPlan.did(entries[..<at].last { $0.role == .assistant }?.steps ?? []))
                 }
                 if seeing != nil, let at = turns.lastIndex(where: { $0.role == .user }) { turns[at].photo = LiveLook.marker }
-                return [Prompt.message(.system, caps.native || words.isEmpty ? system : system + "\n\n" + words)] + Prompt.replay(turns, calls: calls, keepImages: photos) { [store, seeing] file in
-                    guard photos, let raw = file == LiveLook.marker ? seeing : store.data(file), let clean = Pictures.stripMetadata(raw) else { return nil }
+                let serviceFiles: Set<String> = {
+                    var files: Set<String> = []
+                    for turn in turns {
+                        for round in turn.kept?.rounds ?? [] {
+                            for call in round.calls {
+                                for picture in call.pictures { files.insert(picture.file) }
+                            }
+                        }
+                    }
+                    return files
+                }()
+                return [Prompt.message(.system, caps.native || words.isEmpty ? system : system + "\n\n" + words)] + Prompt.replay(turns, calls: calls, keepImages: photos) { [store, seeing, serviceFiles] file in
+                    guard photos, let raw = file == LiveLook.marker ? seeing : store.data(file) else { return nil }
+                    // Service pictures are already pixel-re-encoded by ServicePicture.drawn; avoid re-encoding so replay stays byte-identical.
+                    if file != LiveLook.marker && serviceFiles.contains(file) { return raw.base64EncodedString() }
+                    guard let clean = Pictures.stripMetadata(raw) else { return nil }
                     return clean.base64EncodedString()
                 }
             }
