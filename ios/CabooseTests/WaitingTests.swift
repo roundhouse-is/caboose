@@ -140,5 +140,14 @@ struct WaitingTests {
         s.sleep(false); await a.refresh(quiet: true)
         c.sendNext(); await c.wait()
         #expect(c.queue.isEmpty && c.entries.first?.plans == day.iso)
+        // Also cover the direct-queue path when the link is already down before submit.
+        let next = try #require(Day("2027-04-14"))
+        s.sleep(true); await a.refresh()
+        #expect(a.link == .down)
+        c.submit(FolderTool.planWords(next, "the pier"), plans: next)
+        #expect(c.queue.count == 1 && c.queue.last?.plans == next.iso)
+        s.sleep(false); await a.refresh(quiet: true)
+        c.sendNext(); await c.wait()
+        #expect(c.queue.isEmpty && c.entries.last(where: { $0.role == .user })?.plans == next.iso)
     }
 }
