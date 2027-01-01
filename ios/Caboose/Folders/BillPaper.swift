@@ -133,7 +133,7 @@ nonisolated enum BillPaper {
     static func entries(_ o: JSON, _ text: String, _ sent: Day, from: String) -> [JSON] {
         func s(_ k: String) -> String { (o[k]?.word ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
         let asked = s("label").lowercased(), said = asked == FolderBill.pay ? pay : asked
-        guard kinds.contains(said) || BillJoin.what.contains(said) else { return [o] + keys(o, text, sent, from: from) }
+        guard kinds.contains(said) || BillJoin.what.contains(said) else { return [o] + keys(o, text, sent, from: from, effectiveKind: said) }
         let word = s("value"), quote = s("quote"), day = String(s("paid_day").prefix(10))
         let later = said == paid && FolderCheck.date(day).map { $0 > sent } == true && place("paid_day", day, text, sent) != nil
         let stands = FolderCheck.find(quote, word) != nil || quote.range(of: word, options: .caseInsensitive) != nil
@@ -141,17 +141,18 @@ nonisolated enum BillPaper {
         if line == nil, !stands, !later, kinds.contains(said), said != other, !quote.isEmpty {
             let here = FolderCheck.find(text, quote) != nil ? quote : FolderCheck.find(from, quote) == nil ? nil : ["number", "amount"].lazy.compactMap { k in s(k).isEmpty ? nil : place(k, s(k), text, sent) }.first
             if let here {
-                return [.object((o.fields ?? []).filter { !["label", "value", "quote"].contains($0.key) } + [JSON.Field("label", .string(pay)), JSON.Field("value", .string("")), JSON.Field("quote", .string(here))])] + keys(o, text, sent, from: from)
+                return [.object((o.fields ?? []).filter { !["label", "value", "quote"].contains($0.key) } + [JSON.Field("label", .string(pay)), JSON.Field("value", .string("")), JSON.Field("quote", .string(here))])] + keys(o, text, sent, from: from, effectiveKind: pay)
             }
         }
+        let effectiveKind = later ? debit : said
         let own = (o.fields ?? []).filter { $0.key != "label" && (line == nil || $0.key != "quote") }
-        return [.object(own + [JSON.Field("label", .string(later ? debit : said))] + (line.map { [JSON.Field("quote", .string($0))] } ?? []))] + keys(o, text, sent, from: from)
+        return [.object(own + [JSON.Field("label", .string(effectiveKind))] + (line.map { [JSON.Field("quote", .string($0))] } ?? []))] + keys(o, text, sent, from: from, effectiveKind: effectiveKind)
     }
 
     /// The fields that stand as keys on the entry `o` of a paper, each as an entry of its own with the line of `text` it stands in, for the same
     /// checks as any other entry. One that stands nowhere on the page is left out. Insurer share and refund fields verify against `from`
     /// (the paper together with its mail) and preserve their exact verbatim quote.
-    private static func keys(_ o: JSON, _ text: String, _ sent: Day, from: String) -> [JSON] {
+    private static func keys(_ o: JSON, _ text: String, _ sent: Day, from: String, effectiveKind: String = "") -> [JSON] {
         let label = (o["label"]?.word ?? "").lowercased()
         guard !allFields.contains(label), !BillJoin.amounts.contains(label), label != "earlier", let mail = o["mail"] else { return [] }
         func s(_ k: String) -> String { (o[k]?.word ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -169,9 +170,9 @@ nonisolated enum BillPaper {
         let refundQuote = (!rawRefundQuote.isEmpty && rawRefundQuote.count <= most && FolderCheck.find(from, rawRefundQuote) != nil) ? rawRefundQuote : ""
         let rawMainQuote = s("quote")
         let mainQuote = (!rawMainQuote.isEmpty && rawMainQuote.count <= most && FolderCheck.find(from, rawMainQuote) != nil) ? rawMainQuote : ""
-        let paidFullRaw = trues.contains(s("paid_full").lowercased())
+        let paidFullRaw = trues.contains(s("paid_full").lowercased()) && !refundQuote.isEmpty
         // Only paid-full or settled papers may enter the refund flow.
-        let canRefund = paidFullRaw || settled.contains(label)
+        let canRefund = paidFullRaw || settled.contains(effectiveKind)
         var extra: [JSON] = []
 
         let rawTotal = s("total_amount")
@@ -206,7 +207,7 @@ nonisolated enum BillPaper {
             }
         }
         if canRefund {
-            if paidFullRaw, !refundQuote.isEmpty {
+            if paidFullRaw {
                 extra.append(emit("paid_full", "true", refundQuote))
             }
             let rawCash = s("cash_paid")
@@ -241,7 +242,7 @@ nonisolated enum BillPaper {
                 let state: String = {
                     if rawRefundState == FolderBill.refundReceived { return FolderBill.refundReceived }
                     if validRefund { return FolderBill.refundExpected }
-                    if paidFullRaw || rawRefundState == FolderBill.refundUnstated || settled.contains(label) { return FolderBill.refundUnstated }
+                    if paidFullRaw || rawRefundState == FolderBill.refundUnstated { return FolderBill.refundUnstated }
                     return ""
                 }()
                 if !state.isEmpty { extra.append(emit("refund_state", state, refundQuote)) }
@@ -273,19 +274,18 @@ nonisolated enum BillPaper {
         "ILS", "AED", "SAR",
     ]
     private static let isoAlt = "EUR|USD|GBP|CHF|INR|JPY|CAD|AUD|NZD|SEK|NOK|DKK|PLN|CZK|HUF|RON|BGN|HRK|RSD|TRY|CNY|HKD|SGD|KRW|MXN|BRL|ZAR|ILS|AED|SAR"
-    private static let currencyToken = "(?:(?:\(isoAlt)|(?i:euros?)|RS|SFR)(?![\\p{L}\\p{N}])|(?i:rs|sfr|fr)\\.(?![\\p{L}]))"
-    private static let currencyWord = Finder("(?<![\\p{L}\\p{N}])\(currencyToken)|[€£$₹]")
-    private static let currencyStart = Finder("^(?:\(currencyToken)|[€£$₹])")
-    private static let currencyEnd = Finder("(?:(?<![\\p{L}\\p{N}])(?:(?:\(isoAlt)|(?i:euros?)|RS|SFR)|(?i:rs|sfr|fr)\\.)|[€£$₹])$")
+    private static let currencyToken = "(?:(?:\(isoAlt)|(?i:euros?))(?![\\p{L}\\p{N}])|(?i:s?fr\\.|rs\\.)(?![\\p{L}]))"
+    private static let currencyWord = Finder("(?<![\\p{L}\\p{N}])(?:\(currencyToken))|[€£$₹]")
+    private static let currencyStart = Finder("^(?:(?:\(currencyToken))|[€£$₹])")
+    private static let currencyEnd = Finder("(?:(?<![\\p{L}\\p{N}])(?:(?:\(isoAlt)|(?i:euros?))|(?i:s?fr\\.|rs\\.))|[€£$₹])$")
     private static let leadingEdge = CharacterSet(charactersIn: " \t\u{00a0}([:-,\r\n")
     private static let trailingEdge = CharacterSet(charactersIn: " \t\u{00a0})]:;,!?\r\n")
     private static let moneyTrailing = CharacterSet(charactersIn: ".,'\u{00a0}")
     private static let nearTrimAfter = CharacterSet(charactersIn: " \t\u{00a0}([")
     private static let nearTrimBefore = CharacterSet(charactersIn: " \t\u{00a0})]")
 
-    /// Canonical ISO-4217 currency code for known codes and symbols, else blank.
-    /// ISO codes must be uppercase and short forms (`Fr.`, `SFr.`, `Rs.`) need a trailing dot or uppercase `RS`/`SFR`,
-    /// so ordinary words like "for", "try" or German "Fr" are never read as currencies.
+    /// Canonical ISO-4217 currency code for uppercase ISO codes, dot-terminated abbreviations, and symbols, else blank.
+    /// Short forms (`Fr.`, `SFr.`, `Rs.`) require a trailing dot so ordinary words like "for", "try" or German "Fr" are never read as currencies.
     static func currencyCode(_ raw: String) -> String {
         let trimmed = raw.trimmingCharacters(in: leadingEdge).trimmingCharacters(in: trailingEdge)
         guard !trimmed.isEmpty else { return "" }
@@ -300,8 +300,8 @@ nonisolated enum BillPaper {
         case ("£", _, _): return "GBP"
         case ("$", _, _): return "USD"
         case ("₹", _, _): return "INR"
-        case (_, "RS", true), ("RS", "RS", false): return "INR"
-        case (_, "FR", true), (_, "SFR", true), ("SFR", "SFR", false): return "CHF"
+        case (_, "RS", true): return "INR"
+        case (_, "FR", true), (_, "SFR", true): return "CHF"
         default: return ""
         }
     }
@@ -436,12 +436,12 @@ nonisolated enum BillPaper {
         let rawCashCur = field("cash_paid_currency")
         let rawRefundExpected = field("refund_expected")
         let rawRefundCur = field("refund_currency")
-        let refundInsurer = field("refund_insurer")
+        let rawRefundInsurer = field("refund_insurer")
         let rawRefundState = field("refund_state")
         let rawShareQuote = field("share_quote")
         let rawRefundQuote = field("refund_quote")
 
-        let paidFull = !doubted && trues.contains(rawPaidFull.value.lowercased())
+        let paidFull = !doubted && trues.contains(rawPaidFull.value.lowercased()) && !rawPaidFull.quote.isBlank
         let canRefund = !doubted && (paidFull || settled.contains(effectiveKind))
         let refundValid = canRefund && !rawRefundExpected.value.isEmpty && verifyMoneyInQuote(rawRefundExpected.value, rawRefundExpected.quote, allowZero: false, currencyHint: rawRefundCur.value)
         let refundExpected = refundValid ? rawRefundExpected : Field()
@@ -458,6 +458,7 @@ nonisolated enum BillPaper {
             return ""
         }()
         let refundQuote = canRefund ? ([refundExpected.quote, rawRefundState.quote, rawPaidFull.quote, rawRefundQuote.quote].first { !$0.isEmpty } ?? "") : ""
+        let refundInsurer = canRefund ? rawRefundInsurer : Field()
         let isRefundFlow = canRefund && (paidFull || !refundState.isEmpty)
 
         let shareValid = !isRefundFlow && !rawOwnerShare.value.isEmpty && verifyMoneyInQuote(rawOwnerShare.value, rawOwnerShare.quote, allowZero: true, currencyHint: rawShareCur.value)

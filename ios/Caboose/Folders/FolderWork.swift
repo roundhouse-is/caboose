@@ -3303,7 +3303,7 @@ struct FolderWork {
                         if payLink.isEmpty { payLink = FolderBill.of(e)?.link ?? "" }
                     }
                 }
-                let billedRaw = (m.isPaper || isBills) ? FolderBill.merge(m, checked, siblingPaperBill || sentBefore ? nil : readBill, saidPaper, link: payLink) : checked.filter { $0.kind != .bill }
+                let billedRaw = (m.isPaper || isBills) ? FolderBill.merge(m, checked, siblingPaperBill || sentBefore ? nil : readBill, saidPaper, link: payLink, mails: mails) : checked.filter { $0.kind != .bill }
                 let pdfDigest: String = (m.isPaper && m.file?.kind == PaperFile.pdf) ? ((try? Data(contentsOf: FolderFiles.url(store, m.file!))).map(HealthBring.sha256) ?? "") : ""
                 let method = isBills ? BillMail.readPaymentMethod(m.text) : ""
                 let billed = (pdfDigest.isEmpty && method.isEmpty) ? billedRaw : billedRaw.map { e -> FolderEntry in

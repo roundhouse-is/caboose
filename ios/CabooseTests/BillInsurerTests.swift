@@ -94,6 +94,10 @@ import Testing
         #expect(BillPaper.verifyMoneyInQuote("10.05", "Your co-pay is 10.05."))
         #expect(BillPaper.verifyMoneyInQuote("150.00 EUR.", "Your deductible is 150.00 EUR."))
         #expect(BillPaper.normalizeMoney("150.00 EUR.") == "150.00")
+        #expect(BillPaper.normalizeMoney("150.00 Fr.") == "150.00")
+        #expect(BillPaper.normalizeMoney("150.00 SFr.") == "150.00")
+        #expect(BillPaper.normalizeMoney("150.00 Rs.") == "150.00")
+        #expect(BillPaper.normalizeMoney("150.00.") == "150.00")
         #expect(BillPaper.verifyMoneyInQuote("Rs. 150.00", "Your co-pay is Rs. 150.00."))
         #expect(!BillPaper.verifyMoneyInQuote("20%", "ClearGuard Legal covers 80%, you pay 20%."))
         #expect(!BillPaper.verifyMoneyInQuote("20.00 EUR", "ClearGuard Legal covers 80%, you pay 20%."))
@@ -116,10 +120,17 @@ import Testing
         #expect(BillPaper.currencyCode("try").isEmpty)
         #expect(BillPaper.currencyCode("TRY") == "TRY")
         #expect(BillPaper.currencyCode("Fr").isEmpty)
+        #expect(BillPaper.currencyCode("FR").isEmpty)
         #expect(BillPaper.currencyCode("Fr.") == "CHF")
+        #expect(BillPaper.currencyCode("SFr.") == "CHF")
+        #expect(BillPaper.currencyCode("SFR").isEmpty)
         #expect(BillPaper.currencyCode("€") == "EUR")
         #expect(BillPaper.currencyCode("EUR.") == "EUR")
+        #expect(BillPaper.currencyCode("Rs").isEmpty)
+        #expect(BillPaper.currencyCode("RS").isEmpty)
         #expect(BillPaper.currencyCode("Rs.") == "INR")
+        #expect(!BillPaper.verifyMoneyInQuote("150.00", "Please pay RS 150.00.", currencyHint: "INR"))
+        #expect(!BillPaper.verifyMoneyInQuote("150.00", "Please pay SFR 150.00.", currencyHint: "CHF"))
     }
 
     @Test func companionMailShareQuoteWorksWithoutRelatedOrBillsFolder() throws {
@@ -166,6 +177,120 @@ import Testing
         #expect(info.shareStated == true)
         #expect(info.ownerShare == "84.00")
         #expect(info.ownerShareCurrency == "EUR")
+
+        // Unpaid invoice with paid_full and hallucinated refund_quote must not emit cash_paid or refund_insurer.
+        let badPaidFullRaw = """
+        {"entries":[{"mail":"1","kind":"bill","label":"invoice","value":"Invoice","quote":"Total due: 420.00 EUR","payee":"Cedar Physio","amount":"420.00 EUR","currency":"EUR","due":"2027-01-15","paid_full":"true","refund_quote":"Not in text","cash_paid":"420.00 EUR","refund_insurer":"MediSafe Health","refund_state":"expected"}]}
+        """
+        let badPaidFullRead = try #require(FolderRead.parsed(badPaidFullRaw, [FolderRead.Piece(mail: p, text: text)], zone: zone))
+        let badPaidFullSaid = BillPaper.read(badPaidFullRead, paper: p.id, text: text)
+        #expect(!badPaidFullSaid.paidFull)
+        #expect(badPaidFullSaid.cashPaid.value.isEmpty)
+        #expect(badPaidFullSaid.refundInsurer.value.isEmpty)
+        #expect(badPaidFullSaid.refundState.isEmpty)
+
+        // Direct BillPaper.read rejects paid_full with a blank quote and hides refundInsurer on unpaid papers.
+        let directEntries = [
+            FolderEntry(kind: .bill, label: BillPaper.pay, words: "", value: "Invoice", quote: "Total due: 420.00 EUR", mail: p.id, at: sentAt),
+            FolderEntry(kind: .bill, label: "paid_full", words: "", value: "true", quote: "   ", mail: p.id, at: sentAt),
+            FolderEntry(kind: .bill, label: "refund_insurer", words: "", value: "MediSafe Health", quote: "MediSafe Health reimburses 336.00 EUR after you pay.", mail: p.id, at: sentAt),
+            FolderEntry(kind: .bill, label: "refund_state", words: "", value: FolderBill.refundExpected, quote: "MediSafe Health reimburses 336.00 EUR after you pay.", mail: p.id, at: sentAt),
+        ]
+        let directSaid = BillPaper.read(directEntries, paper: p.id, text: text)
+        #expect(!directSaid.paidFull)
+        #expect(directSaid.refundInsurer.value.isEmpty)
+        #expect(directSaid.refundState.isEmpty)
+
+        // FolderBill.merge guards refundFlow on !doubted && (paidFull || (settled && !refundState.isEmpty)).
+        var badDirectRead = directSaid
+        badDirectRead.paidFull = false
+        badDirectRead.refundState = FolderBill.refundExpected
+        badDirectRead.refundExpected = BillPaper.Field(value: "336.00 EUR", quote: "MediSafe Health reimburses 336.00 EUR after you pay.")
+        badDirectRead.refundInsurer = BillPaper.Field(value: "MediSafe Health", quote: "MediSafe Health reimburses 336.00 EUR after you pay.")
+        let badMerged = try #require(FolderBill.merge(p, directEntries, bill, badDirectRead).compactMap(FolderBill.of).first)
+        #expect(!badMerged.paidFull)
+        #expect(badMerged.refundState.isEmpty)
+        #expect(badMerged.refundExpected.isEmpty)
+        #expect(badMerged.refundInsurer.isEmpty)
+
+        // Downgraded paid_invoice (effectiveKind becomes invoice) cannot enter refund flow via raw label.
+        let downText = "Cedar Physio\nInvoice CP-901\nTotal due: 420.00 EUR\nDue date: 2027-01-15\nMediSafe Health reimburses 336.00 EUR after you pay."
+        let downPaper = paper(2, downText, at: sentAt)
+        let downRaw = """
+        {"entries":[{"mail":"1","kind":"bill","label":"paid_invoice","value":"Receipt","quote":"Total due: 420.00 EUR","payee":"Cedar Physio","amount":"420.00 EUR","currency":"EUR","due":"2027-01-15","cash_paid":"420.00 EUR","refund_expected":"336.00 EUR","refund_insurer":"MediSafe Health","refund_quote":"MediSafe Health reimburses 336.00 EUR after you pay.","refund_state":"expected"}]}
+        """
+        let downRead = try #require(FolderRead.parsed(downRaw, [FolderRead.Piece(mail: downPaper, text: downText)], zone: zone))
+        let downSaid = BillPaper.read(downRead, paper: downPaper.id, text: downText)
+        #expect(downSaid.kind == BillPaper.pay)
+        #expect(downSaid.cashPaid.value.isEmpty)
+        #expect(downSaid.refundExpected.value.isEmpty)
+        #expect(downSaid.refundState.isEmpty)
+
+        // Settled paper with refund_quote but no paid_full, refund_expected or refund_state emits no refund_state.
+        let settledText = "Cedar Physio\nPaid invoice CP-902\nTotal paid: 420.00 EUR\nPaid on 2026-12-28\nSubmitted to MediSafe Health for review."
+        let settledPaper = paper(3, settledText, at: sentAt)
+        let settledRaw = """
+        {"entries":[{"mail":"1","kind":"bill","label":"paid_invoice","value":"Paid invoice","quote":"Total paid: 420.00 EUR","payee":"Cedar Physio","amount":"420.00 EUR","currency":"EUR","paid_day":"2026-12-28","refund_quote":"Submitted to MediSafe Health for review."}]}
+        """
+        let settledRead = try #require(FolderRead.parsed(settledRaw, [FolderRead.Piece(mail: settledPaper, text: settledText)], zone: zone))
+        let settledSaid = BillPaper.read(settledRead, paper: settledPaper.id, text: settledText)
+        #expect(settledSaid.refundState.isEmpty)
+    }
+
+    @Test func parentMailBillAttributesShareAndRefundSourceMailToAttachedPaper() throws {
+        let day = Day("2026-12-30")!
+        let sentAt = Moment(day, 720).date(zone)
+        let attQuote = "Your deductible for this matter is 150.00 EUR."
+        let mail = FolderMail(
+            id: 10, box: 1, uid: 10, messageId: "<10@test.example>",
+            sender: "billing@lantern.example", name: "Lantern Law", subject: "Invoice LL-408-B",
+            at: sentAt, text: "Lantern Law\nInvoice LL-408-B\nTotal due: 1,840.00 EUR\nDue date: 2027-01-15\nIBAN: DE89 3704 0044 0532 0130 00",
+            place: .inside, read: true
+        )
+        let pdf = paper(11, "ClearGuard Legal coverage note\n\(attQuote)", part: 10, at: sentAt)
+        let raw = """
+        {"entries":[{"mail":"1","kind":"bill","label":"invoice","value":"Invoice","quote":"Total due: 1,840.00 EUR","payee":"Lantern Law","amount":"1840.00 EUR","currency":"EUR","due":"2027-01-15","number":"LL-408-B","account":"DE89 3704 0044 0532 0130 00","total_amount":"1840.00 EUR","insurer_involved":"true","insurer_name":"ClearGuard Legal","owner_share":"150.00 EUR","share_quote":"\(attQuote)"}]}
+        """
+        let read = try #require(FolderRead.parsed(raw, [FolderRead.Piece(mail: mail, text: mail.text), FolderRead.Piece(mail: pdf, text: pdf.text)], zone: zone))
+        let said = BillPaper.read(read, paper: mail.id, text: mail.text)
+        let bill = try #require(FolderBill.read(mail.text, today: day, said: said))
+        let info = try #require(FolderBill.merge(mail, read, bill, said, mails: [mail, pdf]).compactMap(FolderBill.of).first)
+        #expect(info.shareStated == true)
+        #expect(info.shareSourceMail == 11)
+
+        let refundQuote = "You paid 420.00 EUR in full. Expected refund from MediSafe Health: 336.00 EUR."
+        var paidMail = mail
+        paidMail.id = 20
+        paidMail.text = "Cedar Physio\nPaid invoice CP-20\nTotal paid: 420.00 EUR\nPaid on 2026-12-28"
+        let refundPdf = paper(21, refundQuote, part: 20, at: sentAt)
+        let refundRaw = """
+        {"entries":[{"mail":"1","kind":"bill","label":"paid_invoice","value":"Paid invoice","quote":"Total paid: 420.00 EUR","payee":"Cedar Physio","amount":"420.00 EUR","currency":"EUR","paid_day":"2026-12-28","paid_full":"true","cash_paid":"420.00 EUR","refund_expected":"336.00 EUR","refund_insurer":"MediSafe Health","refund_quote":"\(refundQuote)","refund_state":"expected"}]}
+        """
+        let refundRead = try #require(FolderRead.parsed(refundRaw, [FolderRead.Piece(mail: paidMail, text: paidMail.text), FolderRead.Piece(mail: refundPdf, text: refundPdf.text)], zone: zone))
+        let refundSaid = BillPaper.read(refundRead, paper: paidMail.id, text: paidMail.text)
+        let refundBill = try #require(FolderBill.read(paidMail.text, today: day, said: refundSaid))
+        let refundInfo = try #require(FolderBill.merge(paidMail, refundRead, refundBill, refundSaid, mails: [paidMail, refundPdf]).compactMap(FolderBill.of).first)
+        #expect(refundInfo.paidFull == true)
+        #expect(refundInfo.refundSourceMail == 21)
+    }
+
+    @Test func mergeNormalizesDotTerminatedCurrenciesWithoutInflatingAmounts() throws {
+        let day = Day("2026-12-30")!
+        let sentAt = Moment(day, 720).date(zone)
+        for (cur, quote, rawAmt) in [("CHF", "Please pay 150.00 Fr.", "150.00 Fr."), ("EUR", "Your deductible is 150.00 EUR.", "150.00 EUR.")] {
+            let text = "Lantern Law\nInvoice LL-700\nTotal due: 1,840.00 \(cur)\nDue date: 2027-01-15\n\(quote)"
+            let p = paper(1, text, at: sentAt)
+            let raw = """
+            {"entries":[{"mail":"1","kind":"bill","label":"invoice","value":"Invoice","quote":"Total due: 1,840.00 \(cur)","payee":"Lantern Law","amount":"1840.00 \(cur)","currency":"\(cur)","due":"2027-01-15","total_amount":"1840.00 \(cur)","insurer_involved":"true","owner_share":"\(rawAmt)","share_quote":"\(quote)"}]}
+            """
+            let read = try #require(FolderRead.parsed(raw, [FolderRead.Piece(mail: p, text: text)], zone: zone))
+            let said = BillPaper.read(read, paper: p.id, text: text)
+            let bill = try #require(FolderBill.read(text, today: day, said: said))
+            let info = try #require(FolderBill.merge(p, read, bill, said).compactMap(FolderBill.of).first)
+            #expect(info.ownerShare == "150.00", "\(cur)")
+            #expect(info.ownerShareCurrency == cur, "\(cur)")
+            #expect(info.insurerRest == "1690.00", "\(cur)")
+        }
     }
 
     @Test func hallucinatedShareQuoteDoesNotFallBackAndStandaloneQuoteRequiresContainment() throws {
@@ -189,7 +314,6 @@ import Testing
         let sentAt = Moment(day, 720).date(zone)
         let coverText = "Expected refund from MediSafe Health: 336.00 EUR."
         let pdfText = "Cedar Physio\nPaid invoice CP-2026-42\nTotal paid: 420.00 EUR\nPaid on 2026-12-28\nYou paid 420.00 EUR in full."
-        let cover = FolderMail(id: 10, box: 1, uid: 10, messageId: "<10@test.example>", sender: "claims@medisafe.example", name: "MediSafe Health", subject: "Refund", at: sentAt, text: coverText, place: .inside, read: true)
         let pdf = paper(11, pdfText, part: 10, at: sentAt)
         let entries = [
             FolderEntry(kind: .bill, label: BillPaper.paid, words: "", value: "Paid invoice", quote: "Total paid: 420.00 EUR", mail: 11, at: sentAt),
@@ -277,6 +401,32 @@ import Testing
         let carriedRefund = FolderBill.carried(settled, withRefund)
         #expect(carriedRefund.paidFull && carriedRefund.refundExpected == "336.00" && carriedRefund.refundSourceMail == 3)
         #expect(!carriedRefund.shareStated && carriedRefund.ownerShare.isEmpty)
+
+        var refundNoPaidFull = withRefund
+        refundNoPaidFull.paidFull = false
+        let pdfUnpaid = FolderBill.Info(payee: "Cedar Physio", amount: "420.00", currency: "EUR", paper: BillPaper.pay)
+        let noUnpaidRefund = FolderBill.carried(pdfUnpaid, refundNoPaidFull)
+        #expect(!noUnpaidRefund.paidFull && noUnpaidRefund.refundState.isEmpty && noUnpaidRefund.refundExpected.isEmpty)
+
+        // Conflict guard stops insurerInvolved, insurerName, totalAmount, and shareQuote leaking across share/refund conflicts.
+        var bareShare = base
+        bareShare.shareStated = true; bareShare.ownerShare = "40.00"; bareShare.ownerShareCurrency = "EUR"
+        var refundMeta = withRefund
+        refundMeta.totalAmount = "420.00"; refundMeta.insurerInvolved = true; refundMeta.insurerName = "MediSafe Health"
+        let conflictCarried = FolderBill.carried(bareShare, refundMeta)
+        #expect(!conflictCarried.insurerInvolved && conflictCarried.insurerName.isEmpty && conflictCarried.totalAmount.isEmpty)
+        let conflictFilled = FolderBill.filled(bareShare, refundMeta)
+        #expect(!conflictFilled.insurerInvolved && conflictFilled.insurerName.isEmpty && conflictFilled.totalAmount.isEmpty)
+
+        var refundWithEmptyShareQuote = refundMeta
+        refundWithEmptyShareQuote.shareQuote = ""
+        let reverseConflict = FolderBill.carried(refundWithEmptyShareQuote, withShare)
+        #expect(reverseConflict.shareQuote.isEmpty && !reverseConflict.shareStated)
+        var refundNoPaidFullWithShareQuote = refundNoPaidFull
+        refundNoPaidFullWithShareQuote.shareQuote = "Ignored quote"
+        let quoteNoRefundLeak = FolderBill.carried(base, refundNoPaidFullWithShareQuote)
+        #expect(quoteNoRefundLeak.shareQuote.isEmpty)
+        #expect(!noUnpaidRefund.insurerInvolved)
     }
 
     @Test func promptContractPlacesInsurerReadingAfterBillSubsAndNamesEveryField() throws {

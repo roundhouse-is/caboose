@@ -431,6 +431,40 @@ nonisolated enum FolderBill {
         return any ? out : nil
     }
 
+    private static func carryInsurer(_ i: Info, _ b: Info) -> Info {
+        var o = i
+        let iRefund = o.paidFull || !o.refundState.isEmpty
+        let bRefund = b.paidFull || !b.refundState.isEmpty
+        let iHasShare = o.shareStated
+        let bHasShare = b.shareStated
+        let conflict = (iHasShare && bRefund) || (iRefund && bHasShare)
+        let copyShare = !iHasShare && bHasShare && !iRefund
+        let copyRefund = !iRefund && bRefund && !iHasShare && (BillPaper.settled.contains(o.paper) || o.paidFull || b.paidFull)
+        let copyCash = o.cashPaid.isEmpty && !b.cashPaid.isEmpty && !iHasShare && (o.paidFull || copyRefund)
+        let copyShareQuote = !copyShare && o.shareQuote.isEmpty && !iRefund && !copyRefund && !bRefund && !b.shareQuote.isEmpty
+        let copyTotal = o.totalAmount.isEmpty && !b.totalAmount.isEmpty && !conflict && (copyShare || copyRefund || b.insurerInvolved)
+        if copyTotal { o.totalAmount = b.totalAmount }
+        o.insurerInvolved = o.insurerInvolved || (b.insurerInvolved && !conflict && (!bRefund || copyRefund || iRefund))
+        if o.insurerName.isEmpty, !conflict { o.insurerName = b.insurerName }
+        if copyShare {
+            o.ownerShare = b.ownerShare; o.ownerShareCurrency = b.ownerShareCurrency
+            o.shareQuote = b.shareQuote; o.shareSourceMail = b.shareSourceMail
+            o.shareStated = true
+        } else if copyShareQuote {
+            o.shareQuote = b.shareQuote; o.shareSourceMail = b.shareSourceMail
+        }
+        if copyRefund {
+            o.paidFull = o.paidFull || b.paidFull
+            o.refundExpected = b.refundExpected; o.refundCurrency = b.refundCurrency
+            o.refundInsurer = b.refundInsurer; o.refundQuote = b.refundQuote
+            o.refundSourceMail = b.refundSourceMail; o.refundState = b.refundState
+        }
+        if copyCash {
+            o.cashPaid = b.cashPaid; o.cashPaidCurrency = b.cashPaidCurrency
+        }
+        return o
+    }
+
     /// What the person said of the bill `old` of a mail, on `new`: the bill that its paper gave after that. What they typed holds, that there is no
     /// day only while the paper names none.
     static func carried(_ new: Info, _ old: Info) -> Info {
@@ -438,29 +472,8 @@ nonisolated enum FolderBill {
         if old.how == BillSections.person { i.section = old.section; i.how = old.how }
         i.named = old.named; i.beside = old.beside
         if old.typed.contains(currency), i.currency.isEmpty { i.currency = old.currency; i.typed.append(currency) }
-        if !i.insurerInvolved, old.insurerInvolved { i.insurerInvolved = true }
-        if i.insurerName.isEmpty { i.insurerName = old.insurerName }
-        if i.totalAmount.isEmpty, i.insurerInvolved || old.insurerInvolved { i.totalAmount = old.totalAmount.isEmpty ? i.amount : old.totalAmount }
-        let newRefund = i.paidFull || !i.refundState.isEmpty
-        let oldRefund = old.paidFull || !old.refundState.isEmpty
-        let copyRefund = !newRefund && oldRefund && !i.shareStated
-        if copyRefund {
-            i.paidFull = old.paidFull
-            i.refundExpected = old.refundExpected; i.refundCurrency = old.refundCurrency
-            i.refundInsurer = old.refundInsurer; i.refundQuote = old.refundQuote
-            i.refundSourceMail = old.refundSourceMail; i.refundState = old.refundState
-        }
-        if i.cashPaid.isEmpty, !old.cashPaid.isEmpty, !i.shareStated, i.paidFull || copyRefund {
-            i.cashPaid = old.cashPaid; i.cashPaidCurrency = old.cashPaidCurrency
-        }
+        i = carryInsurer(i, old)
         if BillPaper.settled.contains(new.paper) { return i }
-        if !i.shareStated, !newRefund, !copyRefund, old.shareStated {
-            i.ownerShare = old.ownerShare; i.ownerShareCurrency = old.ownerShareCurrency
-            i.shareQuote = old.shareQuote; i.shareSourceMail = old.shareSourceMail
-            i.shareStated = true
-        } else if i.shareQuote.isEmpty, !newRefund, !copyRefund, !old.shareQuote.isEmpty {
-            i.shareQuote = old.shareQuote; i.shareSourceMail = old.shareSourceMail
-        }
         if old.typed.contains(amount) { i.amount = old.amount; i.currency = old.currency; i.check = false; i.why = "" }
         if old.typed.contains(day) { i.due = old.due; i.counted = false } else if old.noDay, old.follows.isEmpty, i.due.isEmpty { i.noDay = true }
         i.typed = old.typed; i.owed = old.owed; i.apart = old.apart; i.parts = old.parts
@@ -515,32 +528,7 @@ nonisolated enum FolderBill {
         o.noDay = i.noDay && b.due.isEmpty; o.check = i.check && b.check; o.why = b.check ? i.why : ""; o.codes += b.codes.filter { !i.codes.contains($0) }
         if let h = i.held, h.due.isEmpty { o.held?.due = b.due; o.held?.counted = b.counted }
         if o.parts.isEmpty { o.parts = b.parts }
-        let iRefund = o.paidFull || !o.refundState.isEmpty
-        let bRefund = b.paidFull || !b.refundState.isEmpty
-        let copyShare = !o.shareStated && b.shareStated && !iRefund
-        let copyRefund = !iRefund && bRefund && !o.shareStated
-        let copyCash = o.cashPaid.isEmpty && !b.cashPaid.isEmpty && !o.shareStated && (o.paidFull || copyRefund)
-        let isInsurer = o.insurerInvolved || b.insurerInvolved
-        if isInsurer, o.totalAmount.isEmpty { o.totalAmount = b.totalAmount }
-        o.insurerInvolved = isInsurer
-        if o.insurerName.isEmpty { o.insurerName = b.insurerName }
-        if copyShare {
-            o.ownerShare = b.ownerShare; o.ownerShareCurrency = b.ownerShareCurrency
-            o.shareQuote = b.shareQuote; o.shareSourceMail = b.shareSourceMail
-            o.shareStated = true
-        } else if o.shareQuote.isEmpty, !iRefund, !copyRefund, !b.shareQuote.isEmpty {
-            o.shareQuote = b.shareQuote; o.shareSourceMail = b.shareSourceMail
-        }
-        if copyRefund {
-            o.paidFull = b.paidFull
-            o.refundExpected = b.refundExpected; o.refundCurrency = b.refundCurrency
-            o.refundInsurer = b.refundInsurer; o.refundQuote = b.refundQuote
-            o.refundSourceMail = b.refundSourceMail; o.refundState = b.refundState
-        }
-        if copyCash {
-            o.cashPaid = b.cashPaid; o.cashPaidCurrency = b.cashPaidCurrency
-        }
-        return o
+        return carryInsurer(o, b)
     }
     /// The place in `bills`, all that came with one mail, of the one that is the bill `of` of that mail: the only one with its number, else the
     /// only one with its sum. Nil when none or several fit, and when they add up to its sum: then the mail was about all of them. With `paid`
@@ -628,9 +616,20 @@ nonisolated enum FolderBill {
         return i.paper == BillPaper.other ? nil : i
     }
 
+    private static func sourceMailId(_ paper: FolderMail, _ quote: String, _ mails: [FolderMail]) -> Int {
+        guard !quote.isEmpty else { return 0 }
+        if FolderCheck.find(paper.text, quote) != nil { return paper.id }
+        if !mails.isEmpty {
+            let related = mails.filter { $0.id != paper.id && ($0.part == paper.id || $0.id == paper.part) }
+            return related.first { FolderCheck.find($0.text, quote) != nil }?.id ?? 0
+        }
+        return paper.part ?? paper.id
+    }
+
     /// What the folder keeps of `paper`: the bill's own step and account take the place of what the model read for them, since they were checked
     /// by rule. Everything else the model read stays. `link` is where the mail of the paper said that it is paid.
-    static func merge(_ paper: FolderMail, _ model: [FolderEntry], _ bill: Bill?, _ saidPaper: BillPaper.Read? = nil, link: String = "") -> [FolderEntry] {
+    /// `mails` allows attributing insurer share/refund quotes that came from a covering mail or attached paper.
+    static func merge(_ paper: FolderMail, _ model: [FolderEntry], _ bill: Bill?, _ saidPaper: BillPaper.Read? = nil, link: String = "", mails: [FolderMail] = []) -> [FolderEntry] {
         guard let bill else { return model.filter { $0.kind != .bill } }
         let lines = paper.text.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         let visit = BillVisit.of(model, paper: paper.id), said = BillJoin.read(model, paper: paper.id), subs = BillSubs.read(model, paper: paper.id, sender: paper.sender)
@@ -645,40 +644,42 @@ nonisolated enum FolderBill {
                         codes: settled ? [] : codes(paper), link: settled ? "" : own.isEmpty ? link : own,
                         noPay: settled ? "" : doubted ? paid : BillRead.noPay(paper.text)?.rawValue ?? "", billedTo: who(saidPaper?.billedTo.value ?? ""))
         info.marked = true
-        if let sp = saidPaper, sp.insurerInvolved || sp.shareStated || sp.paidFull || !sp.refundState.isEmpty {
-            let refundFlow = sp.paidFull || !sp.refundState.isEmpty
-            let totalSplit = BillPaper.normalizeMoney(sp.totalAmount.value)
-            info.totalAmount = totalSplit.isEmpty ? info.amount : totalSplit
-            let shareOk = sp.shareStated && !refundFlow
-            let shareAmount = shareOk ? BillPaper.normalizeMoney(sp.ownerShare.value) : ""
-            let shareStated = shareOk && !shareAmount.isEmpty
-            info.ownerShare = shareStated ? shareAmount : ""
-            info.ownerShareCurrency = shareStated ? sp.shareCurrency.value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() : ""
-            info.shareQuote = (shareStated || (sp.insurerInvolved && !refundFlow)) ? sp.shareQuote : ""
-            info.shareSourceMail = !info.shareQuote.isEmpty ? (FolderCheck.find(paper.text, info.shareQuote) != nil ? paper.id : (paper.part ?? paper.id)) : 0
-            info.insurerInvolved = true
-            info.shareStated = shareStated
-            info.insurerName = who(sp.insurerName.value)
-            info.paidFull = refundFlow && sp.paidFull
-            let cashAmount: String = {
-                guard refundFlow else { return "" }
-                let raw = BillPaper.normalizeMoney(sp.cashPaid.value)
-                if !raw.isEmpty { return raw }
-                return (sp.kind == BillPaper.receipt || sp.kind == BillPaper.paid) ? info.amount : ""
-            }()
-            info.cashPaid = cashAmount
-            info.cashPaidCurrency = {
-                guard refundFlow else { return "" }
-                if !sp.cashPaid.value.isEmpty { return sp.cashPaidCurrency.value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }
-                return !cashAmount.isEmpty ? info.currency.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() : ""
-            }()
-            let refundAmt = refundFlow ? BillPaper.normalizeMoney(sp.refundExpected.value) : ""
-            info.refundExpected = refundAmt
-            info.refundCurrency = (refundFlow && !refundAmt.isEmpty) ? sp.refundCurrency.value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() : ""
-            info.refundInsurer = refundFlow ? who(sp.refundInsurer.value) : ""
-            info.refundQuote = refundFlow ? sp.refundQuote : ""
-            info.refundSourceMail = !info.refundQuote.isEmpty ? (FolderCheck.find(paper.text, info.refundQuote) != nil ? paper.id : (paper.part ?? paper.id)) : 0
-            info.refundState = refundFlow ? sp.refundState : ""
+        if let sp = saidPaper {
+            let refundFlow = !sp.doubted && (sp.paidFull || (BillPaper.settled.contains(sp.kind) && !sp.refundState.isEmpty))
+            if sp.insurerInvolved || sp.shareStated || refundFlow {
+                let totalSplit = BillPaper.normalizeMoney(sp.totalAmount.value)
+                info.totalAmount = totalSplit.isEmpty ? info.amount : totalSplit
+                let shareOk = sp.shareStated && !refundFlow
+                let shareAmount = shareOk ? BillPaper.normalizeMoney(sp.ownerShare.value) : ""
+                let shareStated = shareOk && !shareAmount.isEmpty
+                info.ownerShare = shareStated ? shareAmount : ""
+                info.ownerShareCurrency = shareStated ? sp.shareCurrency.value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() : ""
+                info.shareQuote = (shareStated || (sp.insurerInvolved && !refundFlow)) ? sp.shareQuote : ""
+                info.shareSourceMail = sourceMailId(paper, info.shareQuote, mails)
+                info.insurerInvolved = true
+                info.shareStated = shareStated
+                info.insurerName = who(sp.insurerName.value)
+                info.paidFull = refundFlow && sp.paidFull
+                let cashAmount: String = {
+                    guard refundFlow else { return "" }
+                    let raw = BillPaper.normalizeMoney(sp.cashPaid.value)
+                    if !raw.isEmpty { return raw }
+                    return (sp.kind == BillPaper.receipt || sp.kind == BillPaper.paid) ? info.amount : ""
+                }()
+                info.cashPaid = cashAmount
+                info.cashPaidCurrency = {
+                    guard refundFlow else { return "" }
+                    if !sp.cashPaid.value.isEmpty { return sp.cashPaidCurrency.value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }
+                    return !cashAmount.isEmpty ? info.currency.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() : ""
+                }()
+                let refundAmt = refundFlow ? BillPaper.normalizeMoney(sp.refundExpected.value) : ""
+                info.refundExpected = refundAmt
+                info.refundCurrency = (refundFlow && !refundAmt.isEmpty) ? sp.refundCurrency.value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() : ""
+                info.refundInsurer = refundFlow ? who(sp.refundInsurer.value) : ""
+                info.refundQuote = refundFlow ? sp.refundQuote : ""
+                info.refundSourceMail = sourceMailId(paper, info.refundQuote, mails)
+                info.refundState = refundFlow ? sp.refundState : ""
+            }
         }
         func entry(_ kind: FolderEntry.Kind, _ label: String, _ words: String, _ quote: String) -> FolderEntry {
             FolderEntry(kind: kind, label: label, words: words, quote: quote, mail: paper.id, at: paper.at)
