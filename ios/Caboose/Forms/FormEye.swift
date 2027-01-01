@@ -232,8 +232,9 @@ nonisolated enum FormEye {
     /// Returns a copy of `page` with locked-field values (same-line or immediate digit continuation)
     /// replaced by `[locked]`, preserving line count and `lineBoxes` alignment.
     static func maskLockedText(in page: FormPaperPage) -> FormPaperPage {
+        let aligned = page.lineBoxes.count == page.lines.count && zip(page.lines, page.lineBoxes).allSatisfy { $0 == $1.text }
         let entries = page.lines.enumerated().map { idx, text in
-            let lb = idx < page.lineBoxes.count ? page.lineBoxes[idx] : nil
+            let lb = aligned ? page.lineBoxes[idx] : nil
             return (text: text, box: lb?.box, column: lb?.column)
         }
         let locked = lockedIndices(in: entries)

@@ -191,6 +191,10 @@ class FormUiTest {
         assertEquals(1, pagesWith)
         assertEquals(1, pagesWithout)
         assertEquals("%PDF-", fWith.inputStream().use { ByteArray(5).also { buf -> it.read(buf) }.decodeToString() })
+        val rawPdf = String(fWith.readBytes(), Charsets.ISO_8859_1)
+        for (tag in listOf("/Producer", "/Creator", "/Author", "/Subject", "/Keywords", "/CreationDate", "/ModDate", "Skia", "PDFium", "ID-SECRET-999", "HW-ID", "Lena Sign")) {
+            assertFalse("form PDF leaked $tag", tag in rawPdf)
+        }
 
         fun render(file: File): Bitmap =
             ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->

@@ -6,8 +6,6 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.pdf.PdfRenderer
-import android.os.ParcelFileDescriptor
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caboose.scan.Spot
@@ -21,9 +19,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.time.LocalDate
 
-/** Metadata-stripping and locked-field masking tests for form PDFs and outbound page images (#481). */
+/** Metadata-stripping and locked-field masking tests for outbound form page images (#481). */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -52,32 +49,6 @@ class FormMetadataTest {
             write(raw, 2, raw.size - 2)
         }
         return File(ctx.cacheDir, "form_meta_${System.nanoTime()}.jpg").also { it.writeBytes(out.toByteArray()); files += it }
-    }
-
-    @Test fun formPdfWriteStripsMetadataAndOmitsLockedFields() {
-        val note = FormNote(
-            title = "Music school enrolment",
-            subtitle = "Musikschule Auenfeld",
-            sourceKind = FormSay.SOURCE_PDF,
-            totalPages = 1,
-            fields = listOf(
-                FormField(id = "p1-c1-f01", page = 1, number = 1, printedLabel = "Name des Kindes", translatedLabel = "Child's name", state = FormState.Ready, value = "Mila Hartwig", copied = true),
-                FormField(id = "p1-c1-f02", page = 1, number = 2, printedLabel = "Ausweisnummer", translatedLabel = "ID document number", kind = FormKind.Locked, lockedType = LockedType.Id, state = FormState.Locked, value = "SECRET-ID-9988"),
-            ),
-        )
-        val mediaDir = File(ctx.cacheDir, "form_media_${System.nanoTime()}").apply { mkdirs(); files += this }
-        val out = ByteArrayOutputStream()
-        val pages = FormPdf.write(note, mediaDir, out, LocalDate.of(2026, 12, 30))
-        val pdfBytes = out.toByteArray()
-        assertEquals(1, pages)
-        val raw = String(pdfBytes, Charsets.ISO_8859_1)
-        for (tag in listOf("/Producer", "/Creator", "/Author", "/Subject", "/Keywords", "/CreationDate", "/ModDate", "Skia", "PDFium", "SECRET-ID-9988")) {
-            assertFalse("form PDF leaked $tag", tag in raw)
-        }
-        val file = File(ctx.cacheDir, "form_out_${System.nanoTime()}.pdf").also { it.writeBytes(pdfBytes); files += it }
-        ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
-            PdfRenderer(fd).use { r -> assertEquals(1, r.pageCount) }
-        }
     }
 
     @Test fun encodeResizedBytesDropsExifAndMasksLockedPixelsOnly() {

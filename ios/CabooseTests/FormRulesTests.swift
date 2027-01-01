@@ -363,4 +363,22 @@ struct FormRulesTests {
             "ID number: ________",
         ])
     }
+
+    @Test func maskLockedTextIgnoresMisalignedLineBoxes() {
+        let staleBoxes = [
+            FormLineBox(text: "Header line", box: FormRect(x: 0.05, y: 0.10, width: 0.30, height: 0.04), column: 1),
+            FormLineBox(text: "Other column", box: FormRect(x: 0.55, y: 0.40, width: 0.30, height: 0.04), column: 2),
+        ]
+        // Same count but mismatched text/geometry (e.g. after server OCR replaced page.lines).
+        let replaced = FormPaperPage(number: 1, lines: ["ID number:", "99887766"], lineBoxes: staleBoxes)
+        let maskedReplaced = FormEye.maskLockedText(in: replaced)
+        #expect(maskedReplaced.lines == ["ID number:", "[locked]"])
+        #expect(maskedReplaced.lineBoxes == staleBoxes)
+
+        // Different count (e.g. widget label appended or embeddedLines kept).
+        let mismatchedCount = FormPaperPage(number: 1, lines: ["Name: Mila Hartwig", "ID number:", "99887766"], lineBoxes: staleBoxes)
+        let maskedCount = FormEye.maskLockedText(in: mismatchedCount)
+        #expect(maskedCount.lines == ["Name: Mila Hartwig", "ID number:", "[locked]"])
+        #expect(maskedCount.lineBoxes == staleBoxes)
+    }
 }
