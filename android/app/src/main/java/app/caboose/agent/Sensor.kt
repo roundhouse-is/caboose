@@ -68,7 +68,7 @@ object Sensor {
     /** On a mixed first-person message (such as "Ada and I are both allergic"), other_health may tie or slightly exceed own_health. */
     const val HEALTH_MIXED_SLACK = 0.15
     private val allCapsUs = Regex("""(?<![\p{L}])US(?![\p{L}])""")
-    private val firstPerson = Regex("""(?<![\p{L}])(?:i|me|myself|we|us|ourselves|ich|mir|mich|wir|uns|je|moi|nous|yo|mí|nosotros|nosotras|io|noi|ik|mij|wij|eu|mim|nós)(?![\p{L}])""", RegexOption.IGNORE_CASE)
+    private val firstPerson = Regex("""(?iu)(?<![\p{L}])(?:i|me|myself|we|us|ourselves|ich|mir|mich|wir|uns|je|moi|nous|yo|mí|nosotros|nosotras|io|noi|ik|mij|wij|eu|mim|nós)(?![\p{L}])""")
     internal fun hasFirstPerson(text: String) = firstPerson.containsMatchIn(allCapsUs.replace(text, ""))
     /** Whether the decision model scores mean the user's own health card should ride in the tail for [text]. */
     fun wantsHealth(own: Double, other: Double, text: String = ""): Boolean =

@@ -69,7 +69,7 @@ import Testing
             if let o = i[2].double { l.append((Sensor.healthOther.name, o)) }
             #expect(Sensor.wantsHealth(Scored.of(.object(l.map { .init($0.0, .obj(("noul", .of($0.1)))) })), text: i[0].text ?? "") == i[3].flag, "\(i[0].text ?? "")")
         }
-        #expect(Sensor.healthOther.words == doc["other"]?.text && doc["card"]?.items?.count == 11)
+        #expect(Sensor.healthOther.words == doc["other"]?.text && doc["card"]?.items?.count == 13)
         #expect(Sensor.healthQuestion.words == doc["question"]?.text && HealthWords.fromHere == doc["from_here"]?.text)
         let t = FolderTail(cards: [FolderTail.card(w, .named, news: "", window: 61_440, tool: false)]).of([])
         for x in ["Simvastatin, 20 mg, 1 a day", "Metformin, 500 mg, 2 a day", "penicillin and hazelnuts", HealthWords.fromHere] { #expect(t.contains(x), "\(x) in \(t)") }
