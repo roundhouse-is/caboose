@@ -778,6 +778,9 @@ nonisolated struct RealtimeTalk {
         case "error":
             if ready {
                 if own { return wrong(e) }
+                if e["error"]?["message"]?.text?.lowercased().contains("conversation.item.truncate") == true {
+                    shortening = false; shortens = false; return []
+                }
                 // It may be for the answer that was asked for, which nobody should wait for then, or for something before it, and the answer still comes.
                 var out: [Effect] = []
                 if telling || asked || active != nil { doubted = true; lostCode = RealtimeProbeRules.code(e); lastWait += 1; out = [.wait(of: lastWait)] }

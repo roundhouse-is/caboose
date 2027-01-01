@@ -27,6 +27,9 @@ import app.caboose.remind.Reminders
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -160,5 +163,20 @@ class LiveUndoTest {
         assertEquals(FactCards.SINCE, tap(live, "call"))
         assertEquals("This change is taken back.", tap(live, "call2")); assertEquals("This change is taken back", live.cards.list.value[1].head); assertEquals("Reminder", runBlocking { store.allOnce() }.single().text)
         assertEquals("It is out again.", tap(live, "call")); assertEquals("Taken out again", live.cards.list.value[0].head); assertTrue(runBlocking { store.allOnce() }.isEmpty())
+    }
+
+    /** Concurrent Talk anytime calls to chatId create one conversation, never a second chat. */
+    @Test fun concurrentChatIdCallsReturnOneConversation() = runBlocking {
+        dao.clearConversations()
+        val live = LiveVm(app, Speaker())
+        try {
+            val ids = (1..16).map { i -> async(Dispatchers.Default) { live.chatId("Part $i", "sys") } }.awaitAll()
+            assertEquals(1, ids.toSet().size)
+            assertEquals(1, dao.allConversations().size)
+            assertEquals(ids.first(), dao.allConversations().single().id)
+        } finally {
+            live.end()
+            dao.clearConversations()
+        }
     }
 }

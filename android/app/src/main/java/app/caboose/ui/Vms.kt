@@ -2079,7 +2079,7 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
     val speakOver = MutableStateFlow<(() -> Unit)?>(null)
     private var loop: Job? = null
     private var clock: Job? = null
-    private var convId: String? = null
+    @Volatile private var convId: String? = null
     val look = LookSession(viewModelScope)
     init { viewModelScope.launch { PeopleDesk.placed.collect { if (it.conversationId == convId && folder.value == null) folder.value = it } } }
 
@@ -2224,15 +2224,16 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
     }
 
     private var pendingId: String? = null
+    private val chatIdLock = Mutex()
     /** The chat of this session. Made the first time a [title] comes, with the prompt [sys] it was frozen with. Until then only its id is chosen. */
-    internal suspend fun chatId(title: String? = null, sys: String = ""): String {
-        convId?.let { return it }
+    internal suspend fun chatId(title: String? = null, sys: String = ""): String = chatIdLock.withLock {
+        convId?.let { return@withLock it }
         val id = pendingId ?: UUID.randomUUID().toString().also { pendingId = it }
-        if (title == null) return id
+        if (title == null) return@withLock id
         val now = System.currentTimeMillis()
         dao.upsert(Conversation(id, chatTitle(title.takeUnless { it.isBlank() || it == app.caboose.realtime.RtTalk.SPOKEN } ?: "Live"), now, now, sys = sys))
         convId = id; pendingId = null; into.value?.began?.invoke(id)
-        return id
+        id
     }
 
     /** Words said while others were worked on. */
@@ -2295,7 +2296,7 @@ class LiveVm internal constructor(app: Application, private val speaker: Speaker
     /** [beside]: it is answered while a card of another turn waits. [row]: the person's words are in the chat already, and [text] is all of them now. */
     private suspend fun turn(text: String, frame: ByteArray?, beside: Boolean = false, row: Long = 0, kept: (Long) -> Unit = {}) = coroutineScope {
         val now = System.currentTimeMillis(); val here = into.value; val dao = dao
-        val id = convId ?: UUID.randomUUID().toString().also { convId = it; dao.upsert(Conversation(it, chatTitle(text), now, now)); here?.began?.invoke(it) }
+        val id = chatId(text)
         // The frame itself is never stored: the thread keeps a text marker and the frame stays in memory for this request.
         val words = Look.stored(text, frame != null)
         val old = if (row > 0) dao.message(row) else null

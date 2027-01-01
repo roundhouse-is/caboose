@@ -494,4 +494,36 @@ class RtTalkTest {
         for (c in picker["refused_line"]!!.jsonArray.map { it.jsonObject })
             assertEquals(c.s("name"), c.s("line"), RtPicker.refusedLine(parse(c["models"]!!.jsonArray), c.s("picked"), c["refused"]!!.jsonArray.map { it.jsonPrimitive.content }.toSet(), "turns" in c))
     }
+
+    /** On a server-VAD Talk anytime session, an unknown truncate error stops retries silently without emitting Wait. */
+    @Test fun serverVadIgnoresUnknownTruncateAfterOneTry() {
+        val talk = RtTalk(RtConfig("You are Caboose.", JsonArray(listOf(RtWire.askTool)), emptyList(), maxRounds = 3, transcribe = "stt"))
+        fun json(s: String) = RtIn.Server(Json.parseToJsonElement(s).jsonObject)
+        fun send(s: String) = talk.step(json(s))
+        send("""{"type":"session.created"}""")
+        send("""{"type":"session.updated","session":{"audio":{"input":{"turn_detection":{"type":"server_vad","create_response":false}}}}}""")
+        fun turn(u: String, r: String, i: String): List<RtOut> {
+            val out = mutableListOf<RtOut>()
+            out += send("""{"type":"input_audio_buffer.speech_started","item_id":"$u"}""")
+            out += send("""{"type":"input_audio_buffer.speech_stopped","item_id":"$u"}""")
+            out += send("""{"type":"input_audio_buffer.committed","item_id":"$u"}""")
+            out += talk.step(RtIn.Tail(""))
+            out += send("""{"type":"response.created","response":{"id":"$r"}}""")
+            out += send("""{"type":"response.output_item.added","response_id":"$r","item":{"id":"$i","type":"message"}}""")
+            out += send("""{"type":"response.output_audio.delta","response_id":"$r","item_id":"$i","delta":"AAAA"}""")
+            out += send("""{"type":"response.output_audio_transcript.delta","response_id":"$r","item_id":"$i","delta":"One two three four."}""")
+            return out
+        }
+        turn("u1", "r1", "i1")
+        talk.step(RtIn.Played(10))
+        val firstCut = talk.step(RtIn.Interrupt)
+        assertEquals(1, firstCut.filterIsInstance<RtOut.Send>().count { it.event.str("type") == "conversation.item.truncate" })
+        send("""{"type":"response.done","response":{"id":"r1","status":"cancelled","output":[]}}""")
+        val errOut = send("""{"type":"error","error":{"type":"invalid_request_error","code":null,"message":"unknown event type: conversation.item.truncate"}}""")
+        assertTrue(errOut.none { it is RtOut.Wait || it is RtOut.Failed })
+        turn("u2", "r2", "i2")
+        talk.step(RtIn.Played(10))
+        val secondCut = talk.step(RtIn.Interrupt)
+        assertEquals(0, secondCut.filterIsInstance<RtOut.Send>().count { it.event.str("type") == "conversation.item.truncate" })
+    }
 }

@@ -490,4 +490,33 @@ struct RealtimeTests {
         #expect(abs(p.wait(1, at: 5) - 0.25) < 0.001, "the next second at four times its pace")
         #expect(p.wait(5, at: 8) == 0, "room again after a while")
     }
+
+    /// On a server-VAD Talk anytime session, an unknown truncate error stops retries silently without emitting wait.
+    @Test func serverVadIgnoresUnknownTruncateAfterOneTry() throws {
+        var talk = RealtimeTalk(.init(instructions: "You are Caboose.", tools: [Realtime.askTool], history: [], maxRounds: 3, transcribe: "stt"))
+        func send(_ s: String) throws -> [RealtimeTalk.Effect] { talk.take(.server(try #require(JSON.parse(s)))) }
+        _ = try send(#"{"type":"session.created"}"#)
+        _ = try send(#"{"type":"session.updated","session":{"audio":{"input":{"turn_detection":{"type":"server_vad","create_response":false}}}}}"#)
+        func turn(_ u: String, _ r: String, _ i: String) throws {
+            _ = try send(#"{"type":"input_audio_buffer.speech_started","item_id":"\#(u)"}"#)
+            _ = try send(#"{"type":"input_audio_buffer.speech_stopped","item_id":"\#(u)"}"#)
+            _ = try send(#"{"type":"input_audio_buffer.committed","item_id":"\#(u)"}"#)
+            _ = talk.take(.tail(""))
+            _ = try send(#"{"type":"response.created","response":{"id":"\#(r)"}}"#)
+            _ = try send(#"{"type":"response.output_item.added","response_id":"\#(r)","item":{"id":"\#(i)","type":"message"}}"#)
+            _ = try send(#"{"type":"response.output_audio.delta","response_id":"\#(r)","item_id":"\#(i)","delta":"AAAA"}"#)
+            _ = try send(#"{"type":"response.output_audio_transcript.delta","response_id":"\#(r)","item_id":"\#(i)","delta":"One two three four."}"#)
+        }
+        try turn("u1", "r1", "i1")
+        _ = talk.take(.played(ms: 10))
+        let firstCut = talk.take(.interrupt)
+        #expect(firstCut.filter { if case .send(let j) = $0 { j["type"]?.text == "conversation.item.truncate" } else { false } }.count == 1)
+        _ = try send(#"{"type":"response.done","response":{"id":"r1","status":"cancelled","output":[]}}"#)
+        let errOut = try send(#"{"type":"error","error":{"type":"invalid_request_error","code":null,"message":"unknown event type: conversation.item.truncate"}}"#)
+        #expect(!errOut.contains { switch $0 { case .wait, .failed: true; default: false } })
+        try turn("u2", "r2", "i2")
+        _ = talk.take(.played(ms: 10))
+        let secondCut = talk.take(.interrupt)
+        #expect(secondCut.filter { if case .send(let j) = $0 { j["type"]?.text == "conversation.item.truncate" } else { false } }.isEmpty)
+    }
 }

@@ -476,6 +476,7 @@ class RtTalk(private val c: RtConfig) {
             "error" -> if (own && both && !ready && RtProbe.no(0, RtProbe.code(e)) == RtNo.DAY) { both = false; out += RtOut.Send(RtWire.sessionUpdate(c, own = true, text = false)) }
                 else if (!ready) fail(RtProbe.code(e), e.obj("error")?.str("message").orEmpty(), out)
                 else if (own) wrong(e, out)
+                else if (e.obj("error")?.str("message")?.contains("conversation.item.truncate", ignoreCase = true) == true) { shortening = false; shortens = false }
                 // It may be for the answer that was asked for, which nobody should wait for then, or for something before it, and the answer still comes.
                 else { if (telling || asked || response != null) { doubted = true; lostCode = RtProbe.code(e); lostWords = e.obj("error")?.str("message").orEmpty(); out += RtOut.Wait(++lastWait) }
                     asked = false; if (revoked) { revoked = false; if (owed) { owed = false; ask(out) } } }
