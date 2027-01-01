@@ -36,6 +36,7 @@ import app.caboose.scan.ScanOutcome
 import app.caboose.scan.ScanRequest
 import app.caboose.scan.ScanResult
 import app.caboose.scan.ScannerHub
+import app.caboose.share.forgetProviderPaths
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -91,6 +92,7 @@ class ChatCameraTest {
     }
 
     @Before fun setUp() {
+        forgetProviderPaths()
         savedPrefs = prefs.value
         savedCatalog = Catalog.lists.value[ModelServer.FIRST]
         launched.clear()
@@ -117,6 +119,8 @@ class ChatCameraTest {
 
     @After fun tearDown() {
         store.end()
+        GatewayLink.forget(ModelServer.FIRST)
+        forgetProviderPaths()
         ScannerHub.current = MlKitDocumentScanner
         savedPrefs?.let { old -> prefs.update { old } }
         savedPrefs = null
