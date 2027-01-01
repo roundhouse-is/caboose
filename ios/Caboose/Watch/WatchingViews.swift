@@ -478,7 +478,11 @@ struct WatchDetailView: View {
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                statusHeader(watch, partial: partial, healthInherited: healthInherited)
+                if watch.kind == .entity {
+                    entityStatusHero(watch, events: events, partial: partial, healthInherited: healthInherited)
+                } else {
+                    statusHeader(watch, partial: partial, healthInherited: healthInherited)
+                }
                 if let checkIn {
                     checkInCard(watch, checkIn: checkIn)
                 }
@@ -529,6 +533,57 @@ struct WatchDetailView: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(Ink.edge)
+    }
+
+    private func entityStatusHero(_ watch: StandingWatch, events: [WatchEvent], partial: Bool, healthInherited: Bool) -> some View {
+        let nonBaseline = events.filter { $0.level != .baseline }
+        let latest = nonBaseline.first
+        let contentEvent = nonBaseline.first { !$0.title.lowercased().hasPrefix("ended: ") } ?? latest
+        let snapshot = WatchUiRules.latestEntityStatus(
+            kind: watch.kind,
+            state: watch.state,
+            terminalReason: watch.terminalReason,
+            watchFacts: watch.statusFacts,
+            watchStatusCheckedAt: watch.statusCheckedAt,
+            events: nonBaseline.map { ($0.level, $0.statusFacts, $0.checkedAt) }
+        )
+        let statusWord = checking
+            ? "CHECKING"
+            : (watch.state == .ended ? WatchUiRules.endedHeaderWord(terminalState: watch.terminalReason?.rawValue ?? "") : watch.state.lampWord)
+        let tone: WatchUiRules.LampTone = checking ? .amber : WatchUiRules.lampTone(for: watch.state)
+        let checkedAt = snapshot?.checkedAt ?? latest?.checkedAt ?? watch.lastCheckedAt
+        let sourceLine: String = {
+            if let ev = latest {
+                return WatchUiRules.entitySourceLine(sourceKind: ev.sourceKind, host: ev.host)
+            }
+            if app.watching.sources(of: watch.id).contains(where: { $0.kind == .search }) {
+                return WatchUiRules.entitySourceLine(sourceKind: WatchEventSourceKind.external.rawValue, host: "")
+            }
+            return ""
+        }()
+        let quoteText = latest.map { !$0.actionQuote.isEmpty ? $0.actionQuote : $0.quote } ?? ""
+        let summary = WatchUiRules.statusDescription(
+            state: watch.state,
+            snoozedUntilDay: watch.snoozedUntilDay,
+            terminalReason: watch.terminalReason,
+            partialFailure: partial
+        )
+        let privacyNote = healthInherited ? ["Inherits Your health lock. Health details are never sent to web search."] : []
+        return EntityStatusCard(
+            statusWord: statusWord,
+            lampTone: tone,
+            title: contentEvent?.title ?? watch.title,
+            typeLabel: watch.kind.label,
+            facts: snapshot?.facts ?? [],
+            checkedLine: WatchUiRules.checkedLine(at: checkedAt),
+            sourceLine: sourceLine,
+            quote: quoteText,
+            fallbackSummary: summary,
+            noteLines: privacyNote,
+            disclaimer: StandingWatchRules.cadenceDisclaimer,
+            statusColor: watch.state == .needsYou && !checking ? Ink.amberText : Ink.soft,
+            border: watch.state == .needsYou && !checking ? Ink.amber : (watch.state == .blocked || watch.state == .failed ? Ink.red : Ink.edge)
+        )
     }
 
     private func statusHeader(_ watch: StandingWatch, partial: Bool, healthInherited: Bool) -> some View {
@@ -744,6 +799,12 @@ struct WatchDetailView: View {
                 if !shownQuote.isEmpty {
                     Text("\"\(shownQuote)\"")
                         .voice(.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                let cleanFacts = StandingWatchRules.sanitizeStatusFacts(ev.statusFacts)
+                if ev.level != .baseline && !cleanFacts.isEmpty {
+                    Text(cleanFacts.map { "\($0.label): \($0.value)" }.joined(separator: " · "))
+                        .voice(.small, Ink.soft)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 let meta = [WatchUiRules.sourceLabel(ev.sourceKind), ev.host, WatchUiRules.checkedLine(at: ev.checkedAt)]

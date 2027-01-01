@@ -136,6 +136,13 @@ nonisolated enum WatchFollowUpMode: String, Codable, CaseIterable, Sendable {
     case lookDeeper = "report_deep"
 }
 
+/// One short verified status fact for an entity watch (flight, game, conference).
+/// Always verified against source text before storage; never holds live gate or baggage-belt claims.
+nonisolated struct WatchStatusFact: Codable, Equatable, Sendable {
+    var label: String
+    var value: String
+}
+
 /// Natural or manual termination reason (matches Android WatchTerminal).
 nonisolated enum WatchTerminalReason: String, Codable, CaseIterable, Sendable {
     case landed
@@ -192,6 +199,10 @@ nonisolated enum WatchTerminalReason: String, Codable, CaseIterable, Sendable {
     var seenFingerprintsData = Data()
     /// Recent canonical URLs (JSON `[String]`).
     var seenUrlsData = Data()
+    /// Latest verified entity status facts snapshot (JSON `[WatchStatusFact]`, capped <= 3).
+    var statusFactsData = Data()
+    /// Honest timestamp when `statusFactsData` was captured from a verified entity event.
+    var statusCheckedAt: Date?
 
     var kind: StandingWatchType {
         get { StandingWatchType(rawValue: kindName) ?? .page }
@@ -230,6 +241,19 @@ nonisolated enum WatchTerminalReason: String, Codable, CaseIterable, Sendable {
         get { (try? JSONDecoder().decode([String].self, from: seenUrlsData)) ?? [] }
         set { seenUrlsData = newValue.isEmpty ? Data() : (try? JSONEncoder().encode(Array(newValue.suffix(StandingWatchRules.maxSeenUrls)))) ?? seenUrlsData }
     }
+    var statusFacts: [WatchStatusFact] {
+        get {
+            guard !statusFactsData.isEmpty,
+                  let decoded = try? JSONDecoder().decode([WatchStatusFact].self, from: statusFactsData) else {
+                return []
+            }
+            return StandingWatchRules.sanitizeStatusFacts(decoded)
+        }
+        set {
+            let clean = StandingWatchRules.sanitizeStatusFacts(newValue)
+            statusFactsData = clean.isEmpty ? Data() : (try? JSONEncoder().encode(clean)) ?? Data()
+        }
+    }
 
     init(
         id: UUID = UUID(),
@@ -257,7 +281,9 @@ nonisolated enum WatchTerminalReason: String, Codable, CaseIterable, Sendable {
         unreadCount: Int = 0,
         endedAt: Date? = nil,
         stillAt: Date? = nil,
-        autoStarted: Bool = false
+        autoStarted: Bool = false,
+        statusFacts: [WatchStatusFact] = [],
+        statusCheckedAt: Date? = nil
     ) {
         self.id = id
         self.title = title
@@ -285,6 +311,9 @@ nonisolated enum WatchTerminalReason: String, Codable, CaseIterable, Sendable {
         self.endedAt = endedAt
         self.stillAt = stillAt
         self.autoStarted = autoStarted
+        let cleanFacts = StandingWatchRules.sanitizeStatusFacts(statusFacts)
+        self.statusFactsData = cleanFacts.isEmpty ? Data() : (try? JSONEncoder().encode(cleanFacts)) ?? Data()
+        self.statusCheckedAt = statusCheckedAt
     }
 }
 
@@ -444,6 +473,8 @@ nonisolated enum WatchTerminalReason: String, Codable, CaseIterable, Sendable {
     var dismissed = false
     /// Optional Slice 2 bounded read-only follow-up result (JSON `WatchFollowUpResult`).
     var followUpData = Data()
+    /// Optional verified entity status facts snapshot (JSON `[WatchStatusFact]`, capped <= 3).
+    var statusFactsData = Data()
 
     var level: WatchEventLevel {
         get { WatchEventLevel(rawValue: levelName) ?? .fyi }
@@ -457,6 +488,20 @@ nonisolated enum WatchTerminalReason: String, Codable, CaseIterable, Sendable {
         }
         set {
             followUpData = newValue.flatMap { try? JSONEncoder().encode($0.clamped()) } ?? Data()
+        }
+    }
+
+    var statusFacts: [WatchStatusFact] {
+        get {
+            guard !statusFactsData.isEmpty,
+                  let decoded = try? JSONDecoder().decode([WatchStatusFact].self, from: statusFactsData) else {
+                return []
+            }
+            return StandingWatchRules.sanitizeStatusFacts(decoded)
+        }
+        set {
+            let clean = StandingWatchRules.sanitizeStatusFacts(newValue)
+            statusFactsData = clean.isEmpty ? Data() : (try? JSONEncoder().encode(clean)) ?? Data()
         }
     }
 
@@ -482,7 +527,8 @@ nonisolated enum WatchTerminalReason: String, Codable, CaseIterable, Sendable {
         notifiedAt: Date? = nil,
         readAt: Date? = nil,
         doneAt: Date? = nil,
-        dismissed: Bool = false
+        dismissed: Bool = false,
+        statusFacts: [WatchStatusFact] = []
     ) {
         self.id = id
         self.watchId = watchId
@@ -506,6 +552,8 @@ nonisolated enum WatchTerminalReason: String, Codable, CaseIterable, Sendable {
         self.readAt = readAt
         self.doneAt = doneAt
         self.dismissed = dismissed
+        let cleanFacts = StandingWatchRules.sanitizeStatusFacts(statusFacts)
+        self.statusFactsData = cleanFacts.isEmpty ? Data() : (try? JSONEncoder().encode(cleanFacts)) ?? Data()
     }
 }
 

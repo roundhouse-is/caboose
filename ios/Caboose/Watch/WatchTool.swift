@@ -315,6 +315,8 @@ extension WatchDesk {
         watch.terminalReason = nil
         watch.endedAt = nil
         watch.snoozedUntilDay = ""
+        watch.statusFacts = []
+        watch.statusCheckedAt = nil
         watch.state = .on
         watch.changedAt = now
         for s in app.store.watchSources(for: id) where s.state == .ended {
@@ -351,6 +353,8 @@ extension WatchDesk {
         watch.terminalReason = nil
         watch.endedAt = nil
         watch.snoozedUntilDay = ""
+        watch.statusFacts = []
+        watch.statusCheckedAt = nil
         watch.consecutiveFailures = 0
         watch.firstFailureAt = nil
         watch.fault = ""
@@ -467,6 +471,19 @@ extension WatchDesk {
             e.kind == .watchUpdate && WatchUpdateNote.decode(e.text)?.eventId == event.id.uuidString
         }
         guard !alreadySeeded else { return }
+        let dedupSuffix = event.dedupeKey.split(separator: ":").last.map { String($0).lowercased() } ?? ""
+        let terminalState: String
+        if event.level == .ended {
+            if let reason = WatchTerminalReason(rawValue: dedupSuffix), reason.isEntityEnded {
+                terminalState = reason.rawValue
+            } else if watch.kind == .entity, let reason = watch.terminalReason, reason.isEntityEnded {
+                terminalState = reason.rawValue
+            } else {
+                terminalState = watch.terminalReason?.rawValue ?? ""
+            }
+        } else {
+            terminalState = ""
+        }
         let note = WatchUpdateNote(
             watchId: watch.id.uuidString,
             eventId: event.id.uuidString,
@@ -490,7 +507,10 @@ extension WatchDesk {
             followUpDueDay: event.followUp?.suggestedDueDay ?? "",
             draftTo: event.followUp?.draft?.to ?? "",
             draftSubject: event.followUp?.draft?.subject ?? "",
-            draftBody: event.followUp?.draft?.body ?? ""
+            draftBody: event.followUp?.draft?.body ?? "",
+            entityFacts: event.statusFacts,
+            terminalState: terminalState,
+            watchKind: watch.kindName
         )
         let entry = Entry(order: (chat.ordered.last?.order ?? -1) + 1, role: .system, kind: .watchUpdate, text: note.encode())
         app.store.context.insert(entry)

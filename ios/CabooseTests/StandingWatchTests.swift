@@ -1219,6 +1219,299 @@ import Testing
         #expect(seenPostRestore.value == ["Fresh Status", "Dup Status"])
         #expect(desk.modelCallCount == 2)
     }
+
+    // MARK: Slice 3 entity status cards (#553)
+
+    @Test func entityFactsGroundingRejectionsAndLimits() throws {
+        // Grounded flight facts kept up to 3.
+        let flight = StandingWatchRules.verifyStatusFacts(
+            [
+                WatchStatusFact(label: "Status", value: "Landed"),
+                WatchStatusFact(label: "Arrival", value: "17:42"),
+                WatchStatusFact(label: "Terminal", value: "Terminal 1"),
+            ],
+            sourceText: "Flight NV 412 landed at 17:42 at Terminal 1. Scheduled arrival was 17:40.",
+            watchType: .entity
+        )
+        #expect(flight == [
+            WatchStatusFact(label: "Status", value: "Landed"),
+            WatchStatusFact(label: "Arrival", value: "17:42"),
+            WatchStatusFact(label: "Terminal", value: "Terminal 1"),
+        ])
+
+        // Score spacing normalizes cleanly.
+        let match = StandingWatchRules.verifyStatusFacts(
+            [
+                WatchStatusFact(label: "Status", value: "Full time"),
+                WatchStatusFact(label: "Score", value: "2-1"),
+            ],
+            sourceText: "Harbour Wolves 2 - 1 Cedar City. Full time.",
+            watchType: .entity
+        )
+        #expect(match == [
+            WatchStatusFact(label: "Status", value: "Full time"),
+            WatchStatusFact(label: "Score", value: "2-1"),
+        ])
+
+        // Ungrounded, live gate/belt/German/live/markup/URL, overlong, negated, partial-number, and non-entity cases.
+        let ungrounded = StandingWatchRules.verifyStatusFacts(
+            [
+                WatchStatusFact(label: "Status", value: "Landed"),
+                WatchStatusFact(label: "Scheduled", value: "17:40"),
+                WatchStatusFact(label: "Arrival", value: "18:05"),
+            ],
+            sourceText: "Flight NV 412 scheduled 17:40.",
+            watchType: .entity
+        )
+        #expect(ungrounded == [WatchStatusFact(label: "Scheduled", value: "17:40")])
+
+        let forbidden = StandingWatchRules.verifyStatusFacts(
+            [
+                WatchStatusFact(label: "Gate", value: "Gate B14"),
+                WatchStatusFact(label: "Baggage", value: "Belt 4"),
+                WatchStatusFact(label: "Claim", value: "Carousel 2"),
+                WatchStatusFact(label: "Flugsteig", value: "Flugsteig 2"),
+                WatchStatusFact(label: "Gepäckband", value: "Gepäckband 3"),
+                WatchStatusFact(label: "Live status", value: "Landed"),
+                WatchStatusFact(label: "Link", value: "https://evil.example"),
+                WatchStatusFact(label: "Tag", value: "<b>Landed</b>"),
+                WatchStatusFact(label: "Status", value: "Landed"),
+                WatchStatusFact(label: "Terminal", value: "Terminal 1"),
+            ],
+            sourceText: "Flight NV 412 landed 17:42 at Gate B14. Baggage belt 4. Carousel 2. Flugsteig 2. Gepäckband 3. https://evil.example <b>Landed</b>. Terminal 1.",
+            watchType: .entity
+        )
+        #expect(forbidden == [
+            WatchStatusFact(label: "Status", value: "Landed"),
+            WatchStatusFact(label: "Terminal", value: "Terminal 1"),
+        ])
+
+        #expect(StandingWatchRules.verifyStatusFacts([WatchStatusFact(label: "Terminal", value: "Terminal 1")], sourceText: "Batch 2 ships 18 Jan at Terminal 1.", watchType: .page).isEmpty)
+        #expect(StandingWatchRules.verifyStatusFacts([WatchStatusFact(label: "Terminal", value: "Terminal 1")], sourceText: "Terminal 1.", watchType: .topic).isEmpty)
+        #expect(StandingWatchRules.verifyStatusFacts([WatchStatusFact(label: "Terminal", value: "Terminal 1")], sourceText: "Terminal 1.", watchType: .compound).isEmpty)
+        #expect(StandingWatchRules.verifyStatusFacts([], sourceText: "Flight NV 412 landed 17:42.", watchType: .entity).isEmpty)
+
+        // Caps at 3 and deduplicates labels case-insensitively.
+        let capped = StandingWatchRules.verifyStatusFacts(
+            [
+                WatchStatusFact(label: "Status", value: "Landed"),
+                WatchStatusFact(label: "status", value: "delayed 2 min"),
+                WatchStatusFact(label: "Arrival", value: "17:42"),
+                WatchStatusFact(label: "Scheduled", value: "17:40"),
+                WatchStatusFact(label: "Terminal", value: "Terminal 1"),
+            ],
+            sourceText: "Flight NV 412 landed 17:42, scheduled 17:40, delayed 2 min, Terminal 1.",
+            watchType: .entity
+        )
+        #expect(capped == [
+            WatchStatusFact(label: "Status", value: "Landed"),
+            WatchStatusFact(label: "Arrival", value: "17:42"),
+            WatchStatusFact(label: "Scheduled", value: "17:40"),
+        ])
+
+        // Word boundary prevents partial numeric match.
+        let boundary = StandingWatchRules.verifyStatusFacts(
+            [
+                WatchStatusFact(label: "Terminal", value: "Terminal 1"),
+                WatchStatusFact(label: "Delay", value: "1"),
+                WatchStatusFact(label: "Arrival", value: "17:42"),
+            ],
+            sourceText: "Flight NV 412 arrived at Terminal 12 at 17:42.",
+            watchType: .entity
+        )
+        #expect(boundary == [WatchStatusFact(label: "Arrival", value: "17:42")])
+
+        // Overlong value dropped instead of truncated.
+        let overlong = StandingWatchRules.verifyStatusFacts(
+            [
+                WatchStatusFact(label: "Note", value: "keynote moved to Hall B because audio setup across the main auditorium"),
+                WatchStatusFact(label: "Venue", value: "Hall B"),
+            ],
+            sourceText: "Conference keynote moved to Hall B because audio setup across the main auditorium required extra checks.",
+            watchType: .entity
+        )
+        #expect(overlong == [WatchStatusFact(label: "Venue", value: "Hall B")])
+
+        // Negation prevents inverted facts.
+        let negated = StandingWatchRules.verifyStatusFacts(
+            [
+                WatchStatusFact(label: "Status", value: "Landed"),
+                WatchStatusFact(label: "Alert", value: "Delay"),
+            ],
+            sourceText: "Flight NV 412 has not landed. No delay reported.",
+            watchType: .entity
+        )
+        #expect(negated.isEmpty)
+
+        // Dynamically verify shared watch-rules.json entityFacts vectors once merged.
+        if let block = try vectors("watch-rules")["entityFacts"] {
+            #expect(block["maxFacts"]?.count == StandingWatchRules.maxEntityFacts)
+            #expect(block["maxLabelChars"]?.count == StandingWatchRules.maxEntityFactLabelChars)
+            #expect(block["maxValueChars"]?.count == StandingWatchRules.maxEntityFactValueChars)
+            for c in block["cases"]?.items ?? [] {
+                let kind = StandingWatchType(rawValue: c["watchType"]?.text ?? "entity") ?? .entity
+                let input = (c["facts"]?.items ?? []).map {
+                    WatchStatusFact(label: $0["label"]?.text ?? "", value: $0["value"]?.text ?? "")
+                }
+                let expected = (c["expect"]?.items ?? []).map {
+                    WatchStatusFact(label: $0["label"]?.text ?? "", value: $0["value"]?.text ?? "")
+                }
+                let got = StandingWatchRules.verifyStatusFacts(input, sourceText: c["sourceText"]?.text ?? "", watchType: kind)
+                #expect(got == expected, comment(c))
+            }
+        }
+    }
+
+    @Test func entityJudgePromptAndFactsParsing() {
+        #expect(!WatchJudgeParse.systemPrompt(for: .page).contains("\"facts\""))
+        let entityPrompt = WatchJudgeParse.systemPrompt(for: .entity)
+        #expect(entityPrompt.contains("\"facts\""))
+        #expect(entityPrompt.contains("Never include live gate or baggage-belt claims"))
+
+        let parsed = WatchJudgeParse.parse("""
+        {"updates":[
+            {"summary":"NV 412 landed","goal_yes":0.95,"action_yes":0.0,"change_quote":"Flight NV 412 landed at 17:42.","terminal":"landed","facts":[
+                {"label":"Status","value":"Landed"},
+                {"label":"Arrival","value":"17:42"},
+                {"label":"Bad","value":""},
+                {"label":123,"value":"ignored"},
+                "not an object"
+            ]},
+            {"summary":"Legacy item","goal_yes":0.8,"change_quote":"Update."}
+        ]}
+        """)
+        #expect(parsed.count == 2)
+        #expect(parsed[0].facts == [
+            WatchStatusFact(label: "Status", value: "Landed"),
+            WatchStatusFact(label: "Arrival", value: "17:42"),
+        ])
+        #expect(parsed[1].facts.isEmpty)
+    }
+
+    @Test func entityWatchStoresVerifiedFactsPropagatesToEndedAndRoundTripsBackup() async throws {
+        let (app, defaults) = try makeApp()
+        let utc = TimeZone(identifier: "UTC")!
+        let t0 = Date(milliseconds: 1_798_786_800_000)
+        let t1 = t0.addingTimeInterval(3_600)
+        let hitUrl = "https://northline.example/status/nv412"
+        let snippet = "Flight NV 412 landed at 17:42 at Terminal 1. Gate B14."
+        let checker = WatchCheck(defaults: defaults) { req in
+            let u = req.url?.absoluteString ?? ""
+            if u.hasSuffix("/robots.txt") {
+                return WatchCheck.FetchOutcome(status: .ok, httpCode: 200, finalUrl: u, body: Data("User-agent: *\nAllow: /\n".utf8))
+            }
+            return WatchCheck.FetchOutcome(status: .ok, httpCode: 200, finalUrl: u, body: Data("<main><p>\(snippet)</p></main>".utf8), contentType: "text/html")
+        }
+        let desk = WatchDesk(app, checker: checker)
+        let hits = LockBox([WebHit(title: "NV 412 status", url: "https://northline.example/nv412-old", snippet: "Scheduled 17:40.")])
+        desk.searchHook = { _ in WatchSearchOutcome(hits: hits.value) }
+        desk.evaluateHook = { req in
+            if req.watchKind == .entity {
+                return WatchEvalAnswer(
+                    summary: "Flight NV 412 landed",
+                    title: "Flight NV 412 landed",
+                    changeQuote: snippet,
+                    candidateUrl: hitUrl,
+                    goalChance: 0.95,
+                    actionChance: 0.0,
+                    terminalClaim: "landed",
+                    facts: [
+                        WatchStatusFact(label: "Status", value: "Landed"),
+                        WatchStatusFact(label: "Arrival", value: "17:42"),
+                        WatchStatusFact(label: "Gate", value: "Gate B14"),
+                        WatchStatusFact(label: "Delay", value: "45 min"),
+                        WatchStatusFact(label: "Terminal", value: "Terminal 1"),
+                    ]
+                )
+            }
+            return WatchEvalAnswer(
+                summary: "Page updated",
+                title: "Page updated",
+                changeQuote: snippet,
+                candidateUrl: hitUrl,
+                goalChance: 0.9,
+                actionChance: 0.0,
+                facts: [WatchStatusFact(label: "Terminal", value: "Terminal 1")]
+            )
+        }
+
+        guard case .created(let id, _) = desk.createWatch(title: "Flight NV 412", goal: "Arrival or delay", query: "Flight NV 412", isEntity: true, origin: .hubAdd) else {
+            Issue.record("expected entity watch")
+            return
+        }
+        await desk.checkWatch(id, now: t0, zone: utc)
+        #expect(desk.modelCallCount == 0)
+
+        hits.value = [WebHit(title: "NV 412 landed", url: hitUrl, snippet: snippet)]
+        await desk.checkWatch(id, now: t1, zone: utc)
+
+        let expectedFacts = [
+            WatchStatusFact(label: "Status", value: "Landed"),
+            WatchStatusFact(label: "Arrival", value: "17:42"),
+            WatchStatusFact(label: "Terminal", value: "Terminal 1"),
+        ]
+        let watch = try #require(desk.watch(id))
+        #expect(watch.state == .ended)
+        #expect(watch.terminalReason == .landed)
+        #expect(watch.statusFacts == expectedFacts)
+        #expect(watch.statusCheckedAt == t1)
+        let fyiEv = try #require(desk.events(of: id).first { $0.level == .fyi })
+        #expect(fyiEv.statusFacts == expectedFacts)
+        let endEv = try #require(desk.events(of: id).first { $0.level == .ended })
+        #expect(endEv.statusFacts == expectedFacts)
+        #expect(endEv.quote == snippet)
+        #expect(endEv.title == "Flight NV 412 landed")
+
+        // Non-entity watch ignores returned facts.
+        guard case .created(let pageId, _) = desk.createWatch(title: "Topic watch", goal: "Updates", query: "Topic query", origin: .hubAdd) else {
+            Issue.record("expected topic watch")
+            return
+        }
+        hits.value = [WebHit(title: "Topic old", url: "https://northline.example/topic-old", snippet: "Old.")]
+        await desk.checkWatch(pageId, now: t0, zone: utc)
+        hits.value = [WebHit(title: "Topic new", url: "https://northline.example/topic-new", snippet: snippet)]
+        await desk.checkWatch(pageId, now: t1, zone: utc)
+        let pageWatch = try #require(desk.watch(pageId))
+        #expect(pageWatch.statusFacts.isEmpty)
+        #expect(pageWatch.statusCheckedAt == nil)
+        #expect(desk.events(of: pageId).allSatisfy { $0.statusFacts.isEmpty })
+
+        // Backup round-trip preserves entityStatusJson and entityFactsJson, matching Android field names.
+        let copy = try #require(WatchCopy.of(app.store, zone: utc))
+        let encoded = String(decoding: try JSONEncoder().encode(copy), as: UTF8.self)
+        #expect(encoded.contains("entityStatusJson"))
+        #expect(encoded.contains("entityFactsJson"))
+        let restoredStore = try Store.temporary()
+        copy.restore(into: restoredStore, folders: [], chats: [:], zone: utc)
+        let restoredWatch = try #require(restoredStore.allStandingWatches.first { $0.title == "Flight NV 412" })
+        #expect(restoredWatch.statusFacts == expectedFacts)
+        #expect(restoredWatch.statusCheckedAt == t1)
+        let restoredEnd = try #require(restoredStore.watchEvents(for: restoredWatch.id).first { $0.level == .ended })
+        #expect(restoredEnd.statusFacts == expectedFacts)
+
+        // Legacy backup JSON omitting entityStatusJson and entityFactsJson decodes cleanly.
+        let legacyJson = #"""
+        {
+          "watches": [{"id":1,"title":"Old Flight","goal":"Arrival","kind":"entity","state":"on","createdAt":1798786800000,"updatedAt":1798786800000}],
+          "sources": [],
+          "events": [{"id":1,"watchId":1,"kind":"fyi","sourceKind":"external","title":"Old update","checkedAt":1798786900000}]
+        }
+        """#
+        let legacyCopy = try JSONDecoder().decode(WatchCopy.self, from: Data(legacyJson.utf8))
+        #expect(legacyCopy.watches.first?.entityStatusJson == "")
+        #expect(legacyCopy.events.first?.entityFactsJson == "")
+        let legacyStore = try Store.temporary()
+        legacyCopy.restore(into: legacyStore, folders: [], chats: [:], zone: utc)
+        let legacyWatch = try #require(legacyStore.allStandingWatches.first)
+        #expect(legacyWatch.statusFacts.isEmpty)
+        #expect(legacyWatch.statusCheckedAt == nil)
+        #expect(legacyStore.allWatchEvents.first?.statusFacts.isEmpty == true)
+
+        // watchAgain clears prior entity status snapshot.
+        #expect(desk.watchAgain(id, now: t1.addingTimeInterval(60), zone: utc))
+        #expect(desk.watch(id)?.statusFacts.isEmpty == true)
+        #expect(desk.watch(id)?.statusCheckedAt == nil)
+    }
 }
 
 nonisolated private final class LockBox<T>: @unchecked Sendable {

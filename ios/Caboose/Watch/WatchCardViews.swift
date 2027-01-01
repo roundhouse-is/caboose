@@ -315,6 +315,224 @@ struct WatchDraftCardRow: View {
     }
 }
 
+/// Compact structured status card for entity watches (flights, games, conferences).
+/// Shows up to 3 short verified facts as tiles (stacking vertically at large text / AX5),
+/// honest `Checked ...` timestamp, source/quote context, and calm summary prose when no facts exist.
+/// Never draws a live gate/belt claim or adds a red CTA.
+struct EntityStatusCard<Footer: View>: View {
+    let statusWord: String
+    let lampTone: WatchUiRules.LampTone
+    let title: String
+    var typeLabel: String = ""
+    let facts: [WatchStatusFact]
+    let checkedLine: String
+    var sourceLine: String = ""
+    var quote: String = ""
+    var fallbackSummary: String = ""
+    var noteLines: [String] = []
+    var disclaimer: String = ""
+    var statusColor: Color = Ink.soft
+    var border: Color = Ink.edge
+    var accessibilityId: String = "card-entity-status"
+    var onTapHeader: (() -> Void)? = nil
+    @ViewBuilder let footer: () -> Footer
+
+    @Environment(\.dynamicTypeSize) private var type
+
+    private var cleanFacts: [WatchStatusFact] {
+        StandingWatchRules.sanitizeStatusFacts(facts)
+    }
+
+    private var stackFacts: Bool {
+        type >= .xxLarge
+            || type.isAccessibilitySize
+            || cleanFacts.count == 1
+            || cleanFacts.contains { $0.label.count > 14 || $0.value.count > 18 }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let onTapHeader {
+                Button(action: onTapHeader) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        headerRow(showDetails: true)
+                        if !title.isEmpty {
+                            Text(title)
+                                .voice(.strong)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens watch details")
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    headerRow(showDetails: false)
+                    if !title.isEmpty {
+                        Text(title)
+                            .voice(.strong)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+            }
+
+            if !cleanFacts.isEmpty {
+                if stackFacts {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(Array(cleanFacts.enumerated()), id: \.offset) { _, fact in
+                            factTile(fact)
+                        }
+                    }
+                } else {
+                    HStack(alignment: .top, spacing: 8) {
+                        ForEach(Array(cleanFacts.enumerated()), id: \.offset) { _, fact in
+                            factTile(fact)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        }
+                    }
+                }
+                if !fallbackSummary.isEmpty {
+                    Text(fallbackSummary)
+                        .voice(.small, Ink.soft)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } else if !fallbackSummary.isEmpty {
+                Text(fallbackSummary)
+                    .voice(.body)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if !quote.isEmpty {
+                Text("\"\(quote)\"")
+                    .voice(.body)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            let meta = [sourceLine, checkedLine].filter { !$0.isEmpty }.joined(separator: " · ")
+            if !meta.isEmpty {
+                Text(WrapWords.hostBreaks(meta))
+                    .voice(.small, Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            ForEach(Array(noteLines.filter { !$0.isEmpty }.enumerated()), id: \.offset) { _, line in
+                Text(line)
+                    .voice(.small, Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if !disclaimer.isEmpty {
+                Text(disclaimer)
+                    .voice(.small, Ink.faint)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            footer()
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(border)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(accessibilityId)
+    }
+
+    @ViewBuilder private func headerRow(showDetails: Bool) -> some View {
+        if type.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    WatchLamp(tone: lampTone)
+                    Stencil(statusWord, statusColor)
+                }
+                if showDetails {
+                    HStack(spacing: 4) {
+                        Text("Details").voice(.small, Ink.soft)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.bold())
+                            .foregroundStyle(Ink.faint)
+                            .accessibilityHidden(true)
+                    }
+                } else if !typeLabel.isEmpty {
+                    Text(typeLabel).voice(.small, Ink.soft)
+                }
+            }
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                WatchLamp(tone: lampTone).firstLine(of: .label)
+                Stencil(statusWord, statusColor)
+                Spacer(minLength: 8)
+                if showDetails {
+                    Text("Details").voice(.small, Ink.soft)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.bold())
+                        .foregroundStyle(Ink.faint)
+                        .accessibilityHidden(true)
+                } else if !typeLabel.isEmpty {
+                    Text(typeLabel).voice(.small, Ink.soft)
+                }
+            }
+        }
+    }
+
+    private func factTile(_ fact: WatchStatusFact) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Stencil(fact.label, Ink.soft)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(fact.value)
+                .voice(.smallStrong, Ink.text)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Ink.ground, in: .rect(cornerRadius: 9))
+        .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(Ink.line, lineWidth: 1) }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension EntityStatusCard where Footer == EmptyView {
+    init(
+        statusWord: String,
+        lampTone: WatchUiRules.LampTone,
+        title: String,
+        typeLabel: String = "",
+        facts: [WatchStatusFact],
+        checkedLine: String,
+        sourceLine: String = "",
+        quote: String = "",
+        fallbackSummary: String = "",
+        noteLines: [String] = [],
+        disclaimer: String = "",
+        statusColor: Color = Ink.soft,
+        border: Color = Ink.edge,
+        accessibilityId: String = "card-entity-status",
+        onTapHeader: (() -> Void)? = nil
+    ) {
+        self.init(
+            statusWord: statusWord,
+            lampTone: lampTone,
+            title: title,
+            typeLabel: typeLabel,
+            facts: facts,
+            checkedLine: checkedLine,
+            sourceLine: sourceLine,
+            quote: quote,
+            fallbackSummary: fallbackSummary,
+            noteLines: noteLines,
+            disclaimer: disclaimer,
+            statusColor: statusColor,
+            border: border,
+            accessibilityId: accessibilityId,
+            onTapHeader: onTapHeader,
+            footer: { EmptyView() }
+        )
+    }
+}
+
 /// Dedicated client-drawn `WATCH UPDATE` card.
 /// Shows verified quote/URL, source attribution, checked time, header tap -> watch detail,
 /// and max 2 side-by-side buttons (`Done` + `Open page`). Falls back to calm prose when ungrounded.
@@ -365,7 +583,7 @@ struct WatchUpdateCardRow: View {
         case .fyi: "NEW · FYI"
         case .blocked: "BLOCKED"
         case .failed: "FAILED"
-        case .ended: "ENDED"
+        case .ended: WatchUiRules.endedHeaderWord(terminalState: current.terminalState)
         case .baseline: "BASELINE"
         }
     }
@@ -419,6 +637,57 @@ struct WatchUpdateCardRow: View {
                 .voice(.body)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
+        } else if !current.entityFacts.isEmpty || (current.watchKind == StandingWatchType.entity.rawValue && current.eventLevel == .ended) {
+            let border = current.eventLevel == .action && !isDone ? Ink.amber : (current.eventLevel == .blocked || current.eventLevel == .failed ? Ink.red : Ink.edge)
+            let statusColor = current.eventLevel == .action && !isDone ? Ink.amberText : Ink.soft
+            let shownQuote = !current.actionQuote.isEmpty ? current.actionQuote : current.quote
+            let host = !current.host.isEmpty ? current.host : WatchLinks.hostLabel(current.url)
+            let checked = current.checkedAt > 0 ? WatchUiRules.checkedLine(at: Date(ms: current.checkedAt)) : ""
+            let sourceLine = WatchUiRules.entitySourceLine(sourceKind: current.sourceKind, host: host)
+            let followUpLine: String = {
+                let parts = [
+                    current.followUpNote.isEmpty ? nil : current.followUpNote,
+                    current.draftSubject.isEmpty ? nil : "Unsent draft ready",
+                ].compactMap(\.self)
+                return parts.joined(separator: " · ")
+            }()
+            let endedNote = current.eventLevel == .ended
+                ? WatchUiRules.statusDescription(state: .ended, terminalReason: WatchTerminalReason(rawValue: current.terminalState))
+                : ""
+            let fallbackText = current.entityFacts.isEmpty
+                ? (endedNote.isEmpty ? current.summary : endedNote)
+                : endedNote
+            EntityStatusCard(
+                statusWord: headerWord,
+                lampTone: lampTone,
+                title: current.watchTitle.isEmpty ? current.title : (current.title.isEmpty || current.title == current.watchTitle ? current.watchTitle : "\(current.watchTitle) · \(current.title)"),
+                facts: current.entityFacts,
+                checkedLine: checked,
+                sourceLine: sourceLine,
+                quote: shownQuote,
+                fallbackSummary: fallbackText,
+                noteLines: [current.externalNote, followUpLine],
+                disclaimer: current.watchKind == StandingWatchType.entity.rawValue ? StandingWatchRules.cadenceDisclaimer : "",
+                statusColor: statusColor,
+                border: border,
+                accessibilityId: "card-watch-update",
+                onTapHeader: openDetail
+            ) {
+                if let undoAction {
+                    HStack(spacing: 12) {
+                        Text(current.state == "paused" ? "Paused." : "Marked done.")
+                            .voice(.small, Ink.soft)
+                        Spacer(minLength: 8)
+                        Button("Undo") {
+                            undoAction()
+                            self.undoAction = nil
+                        }
+                        .buttonStyle(WordButton(color: Ink.text))
+                    }
+                } else {
+                    cardButtons
+                }
+            }
         } else {
             let border = current.eventLevel == .action && !isDone ? Ink.amber : (current.eventLevel == .blocked || current.eventLevel == .failed ? Ink.red : Ink.edge)
             VStack(alignment: .leading, spacing: 10) {

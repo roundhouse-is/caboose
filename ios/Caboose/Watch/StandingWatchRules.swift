@@ -11,6 +11,9 @@ nonisolated enum StandingWatchRules {
     static let maxSectionHashesBytes = 64 * 1024
     static let maxQuoteChars = 400
     static let maxQueryChars = 400
+    static let maxEntityFacts = 3
+    static let maxEntityFactLabelChars = 24
+    static let maxEntityFactValueChars = 48
     static let maxToldSummaries = 20
     static let maxSeenFingerprints = 200
     static let maxSeenUrls = 200
@@ -512,6 +515,105 @@ nonisolated enum StandingWatchRules {
     private static let landedRx = Pattern(#"(?i)\b(?:landed|arrived)\b"#)
     private static let finalRx = Pattern(#"(?i)\b(?:final|full[- ]?time|match ended|game over)\b"#)
     private static let cancelledRx = Pattern(#"(?i)\b(?:cancelled|canceled)\b"#)
+    private static let liveGateBeltRx = Pattern(#"(?i)\b(?:gates?|boarding\s+gates?|baggage\s+belts?|luggage\s+belts?|baggage\s+claims?|carousels?|belts?|flugsteig(?:e)?|gep[aä]ckb[aä]nd(?:er)?|kofferb[aä]nd(?:er)?)\b"#)
+    private static let liveClaimRx = Pattern(#"(?i)\b(?:live\s+(?:status|updates?|track(?:ing|er)?|alerts?|push|feed)|real[- ]?time)\b"#)
+    private static let scoreDashRx = Pattern(#"(\d)\s*-\s*(\d)"#)
+
+    private static func collapseSpaces(_ raw: String) -> String {
+        raw.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    static func normalizeFactText(_ raw: String) -> String {
+        scoreDashRx.replacing(ResearchGround.normalise(raw)) { "\($0.groups[1])-\($0.groups[2])" }
+    }
+
+    static func isForbiddenEntityFact(_ text: String) -> Bool {
+        let lower = text.lowercased()
+        if lower.contains("http://") || lower.contains("https://") { return true }
+        if text.contains("{") || text.contains("}") || text.contains("<") || text.contains(">") { return true }
+        return liveGateBeltRx.matches(text) || liveClaimRx.matches(text)
+    }
+
+    /// Structural sanitization for decoded or persisted entity facts (no source text needed).
+    static func sanitizeStatusFacts(_ facts: [WatchStatusFact]) -> [WatchStatusFact] {
+        var out: [WatchStatusFact] = []
+        var seenLabels = Set<String>()
+        for fact in facts {
+            let label = collapseSpaces(fact.label)
+            let value = collapseSpaces(fact.value)
+            guard !label.isEmpty, !value.isEmpty,
+                  label.count <= maxEntityFactLabelChars,
+                  value.count <= maxEntityFactValueChars,
+                  !isForbiddenEntityFact(label),
+                  !isForbiddenEntityFact(value) else { continue }
+            let key = normalizeFactText(label)
+            guard seenLabels.insert(key).inserted else { continue }
+            out.append(WatchStatusFact(label: label, value: value))
+            if out.count == maxEntityFacts { break }
+        }
+        return out
+    }
+
+    private static func hasUnnegatedMatch(_ needle: String, in haystack: String) -> Bool {
+        guard !needle.isEmpty else { return false }
+        var searchStart = haystack.startIndex
+        while let range = haystack.range(of: needle, range: searchStart..<haystack.endIndex) {
+            let leftOk: Bool
+            if range.lowerBound == haystack.startIndex {
+                leftOk = true
+            } else {
+                let prev = haystack[haystack.index(before: range.lowerBound)]
+                leftOk = !prev.isLetter && !prev.isNumber
+            }
+            let rightOk: Bool
+            if range.upperBound == haystack.endIndex {
+                rightOk = true
+            } else {
+                let next = haystack[range.upperBound]
+                rightOk = !next.isLetter && !next.isNumber
+            }
+            if leftOk && rightOk {
+                let prefix = haystack[..<range.lowerBound]
+                let negated = prefix.hasSuffix("not ") || prefix.hasSuffix("never ") || prefix.hasSuffix("no ")
+                if !negated { return true }
+            }
+            searchStart = range.upperBound
+        }
+        return false
+    }
+
+    /// Verifies up to 3 short entity facts strictly against verified quote/source text (matching Android `WatchEntityFacts.filterGrounded`).
+    /// Requires each fact value verbatim after normalization (with boundary and negation checks).
+    /// Non-entity watches ignore all facts. Live gate, baggage-belt, live-alert, oversized,
+    /// duplicate-label, and ungrounded facts are dropped silently.
+    static func verifyStatusFacts(
+        _ candidates: [WatchStatusFact],
+        sourceText: String,
+        watchType: StandingWatchType
+    ) -> [WatchStatusFact] {
+        guard watchType == .entity, !candidates.isEmpty else { return [] }
+        let normSource = normalizeFactText(sourceText)
+        guard !normSource.isEmpty else { return [] }
+        var out: [WatchStatusFact] = []
+        var seenLabels = Set<String>()
+
+        for fact in candidates {
+            let label = collapseSpaces(fact.label)
+            let value = collapseSpaces(fact.value)
+            guard !label.isEmpty, !value.isEmpty,
+                  label.count <= maxEntityFactLabelChars,
+                  value.count <= maxEntityFactValueChars,
+                  !isForbiddenEntityFact(label),
+                  !isForbiddenEntityFact(value) else { continue }
+            let normValue = normalizeFactText(value)
+            guard hasUnnegatedMatch(normValue, in: normSource) else { continue }
+            let key = normalizeFactText(label)
+            guard seenLabels.insert(key).inserted else { continue }
+            out.append(WatchStatusFact(label: label, value: value))
+            if out.count == maxEntityFacts { break }
+        }
+        return out
+    }
 
     /// Grounding gate aligned with Android `WatchGate.evaluate`.
     /// Every update (FYI included) requires a verified quote OR a verified new canonical URL.
@@ -913,17 +1015,25 @@ nonisolated enum StandingWatchRules {
         url: String,
         dueDay: String,
         checkedAt: Date,
-        zone: TimeZone = .current
+        zone: TimeZone = .current,
+        statusFacts: [WatchStatusFact] = [],
+        terminalState: String = ""
     ) -> String {
         var lines: [String] = []
         let head = goal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? "Watch update: \(watchTitle)"
             : "Watch update: \(watchTitle) (Goal: \(goal.trimmingCharacters(in: .whitespacesAndNewlines)))"
         lines.append(head)
-        let status = level == .action ? "Action needed" : level.rawValue.uppercased()
+        let status = level == .action
+            ? "Action needed"
+            : (level == .ended && !terminalState.isEmpty ? "ENDED · \(terminalState.uppercased())" : level.rawValue.uppercased())
         lines.append("Status: \(status)" + (dueDay.isEmpty ? "" : " · Due \(dueDay)"))
         if !eventTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             lines.append(eventTitle.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        let cleanFacts = sanitizeStatusFacts(statusFacts)
+        if !cleanFacts.isEmpty {
+            lines.append("Facts: " + cleanFacts.map { "\($0.label): \($0.value)" }.joined(separator: " · "))
         }
         if !quote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             lines.append("Quote: \"\(quote.trimmingCharacters(in: .whitespacesAndNewlines))\"")

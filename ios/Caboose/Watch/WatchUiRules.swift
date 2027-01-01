@@ -83,6 +83,10 @@ nonisolated struct WatchUpdateNote: Codable, Equatable, Sendable {
     var draftTo: String = ""
     var draftSubject: String = ""
     var draftBody: String = ""
+    /// Optional Slice 3 verified entity status facts (matches Android `WatchUpdateNote.entityFacts`).
+    var entityFacts: [WatchStatusFact] = []
+    var terminalState: String = ""
+    var watchKind: String = ""
 
     var watchUUID: UUID? { UUID(uuidString: watchId) }
     var eventUUID: UUID? { UUID(uuidString: eventId) }
@@ -112,7 +116,10 @@ nonisolated struct WatchUpdateNote: Codable, Equatable, Sendable {
         followUpDueDay: String = "",
         draftTo: String = "",
         draftSubject: String = "",
-        draftBody: String = ""
+        draftBody: String = "",
+        entityFacts: [WatchStatusFact] = [],
+        terminalState: String = "",
+        watchKind: String = ""
     ) {
         self.watchId = watchId
         self.eventId = eventId
@@ -138,6 +145,9 @@ nonisolated struct WatchUpdateNote: Codable, Equatable, Sendable {
         self.draftTo = draftTo
         self.draftSubject = draftSubject
         self.draftBody = draftBody
+        self.entityFacts = StandingWatchRules.sanitizeStatusFacts(entityFacts)
+        self.terminalState = terminalState
+        self.watchKind = watchKind
     }
 
     init(from decoder: Decoder) throws {
@@ -166,6 +176,9 @@ nonisolated struct WatchUpdateNote: Codable, Equatable, Sendable {
         draftTo = try c.decodeIfPresent(String.self, forKey: .draftTo) ?? ""
         draftSubject = try c.decodeIfPresent(String.self, forKey: .draftSubject) ?? ""
         draftBody = try c.decodeIfPresent(String.self, forKey: .draftBody) ?? ""
+        entityFacts = StandingWatchRules.sanitizeStatusFacts((try? c.decodeIfPresent([WatchStatusFact].self, forKey: .entityFacts)) ?? [])
+        terminalState = try c.decodeIfPresent(String.self, forKey: .terminalState) ?? ""
+        watchKind = try c.decodeIfPresent(String.self, forKey: .watchKind) ?? ""
     }
 
     /// Ungrounded updates (missing quote AND missing URL) must not render as a card.
@@ -205,6 +218,10 @@ nonisolated struct WatchUpdateNote: Codable, Equatable, Sendable {
         if !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && summary != title {
             parts.append(summary)
         }
+        let cleanFacts = StandingWatchRules.sanitizeStatusFacts(entityFacts)
+        if !cleanFacts.isEmpty {
+            parts.append(cleanFacts.map { "\($0.label): \($0.value)" }.joined(separator: " · "))
+        }
         let q = !quote.isEmpty ? quote : actionQuote
         if !q.isEmpty { parts.append("\"\(q)\"") }
         let checked = checkedAt > 0 ? WatchUiRules.checkedLine(at: Date(ms: checkedAt), now: now, zone: zone) : ""
@@ -225,7 +242,9 @@ nonisolated struct WatchUpdateNote: Codable, Equatable, Sendable {
             url: url,
             dueDay: dueDay.isEmpty ? followUpDueDay : dueDay,
             checkedAt: checkedAt > 0 ? Date(ms: checkedAt) : .now,
-            zone: zone
+            zone: zone,
+            statusFacts: entityFacts,
+            terminalState: terminalState
         )
         if !followUpNote.isEmpty { base += "\nFollow-up: \(followUpNote)" }
         if !followUpActionUrl.isEmpty { base += "\nPortal link: \(followUpActionUrl)" }
@@ -631,6 +650,53 @@ nonisolated enum WatchUiRules {
         case WatchEventSourceKind.mail.rawValue: "Mail"
         default: "Official"
         }
+    }
+
+    static func endedHeaderWord(terminalState: String) -> String {
+        switch terminalState.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case WatchTerminalReason.landed.rawValue: "ENDED · LANDED"
+        case WatchTerminalReason.final.rawValue: "ENDED · FINAL"
+        case WatchTerminalReason.cancelled.rawValue: "ENDED · CANCELLED"
+        default: "ENDED"
+        }
+    }
+
+    static func entitySourceLine(sourceKind: String, host: String) -> String {
+        let h = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch sourceKind {
+        case WatchEventSourceKind.external.rawValue:
+            return h.isEmpty ? "Public search summary" : "Public search summary · \(h)"
+        case WatchEventSourceKind.mail.rawValue:
+            return h.isEmpty ? "Mail" : "Mail · \(h)"
+        default:
+            return h.isEmpty ? "Official" : "Official · \(h)"
+        }
+    }
+
+    /// Picks the latest verified entity status snapshot, refusing stale pre-end facts on ended entity watches.
+    static func latestEntityStatus(
+        kind: StandingWatchType,
+        state: StandingWatchState,
+        terminalReason: WatchTerminalReason?,
+        watchFacts: [WatchStatusFact],
+        watchStatusCheckedAt: Date?,
+        events: [(level: WatchEventLevel, facts: [WatchStatusFact], checkedAt: Date)]
+    ) -> (facts: [WatchStatusFact], checkedAt: Date)? {
+        guard kind == .entity else { return nil }
+        let stored = StandingWatchRules.sanitizeStatusFacts(watchFacts)
+        if !stored.isEmpty, let checked = watchStatusCheckedAt {
+            return (stored, checked)
+        }
+        if state == .ended, let reason = terminalReason, reason.isEntityEnded {
+            guard let endEv = events.first(where: { $0.level == .ended && !StandingWatchRules.sanitizeStatusFacts($0.facts).isEmpty }) else {
+                return nil
+            }
+            return (StandingWatchRules.sanitizeStatusFacts(endEv.facts), endEv.checkedAt)
+        }
+        guard let ev = events.first(where: { !StandingWatchRules.sanitizeStatusFacts($0.facts).isEmpty }) else {
+            return nil
+        }
+        return (StandingWatchRules.sanitizeStatusFacts(ev.facts), ev.checkedAt)
     }
 
     /// Parses the 1-field Add a watch input into a URL, entity query, or topic query.

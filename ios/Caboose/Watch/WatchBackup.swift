@@ -33,6 +33,100 @@ nonisolated struct WatchCopy: Codable, Equatable, Sendable {
         var toldSummariesJson: String = "[]"
         var seenUrlsJson: String = "[]"
         var seenFingerprintsJson: String = "[]"
+        /// Matches Android `WatchRow.entityStatusJson` (`{"facts":[...],"checkedAt":<ms>}`).
+        var entityStatusJson: String = ""
+
+        init(
+            id: Int,
+            title: String,
+            goal: String,
+            kind: String,
+            state: String,
+            notifyPolicy: String = WatchNotifyMode.essential.rawValue,
+            followUpMode: String = WatchFollowUpMode.report.rawValue,
+            externalEnabled: Bool = false,
+            snoozeUntil: Int = 0,
+            eventStartAt: Int = 0,
+            eventEndAt: Int = 0,
+            eventDayChecks: Bool = false,
+            terminalState: String = "",
+            chatId: String? = nil,
+            folderId: Int = 0,
+            stillAt: Int = 0,
+            createdAt: Int,
+            updatedAt: Int,
+            lastAttemptedAt: Int = 0,
+            lastCheckedAt: Int = 0,
+            endedAt: Int = 0,
+            lastRunState: String = "",
+            consecutiveFailures: Int = 0,
+            firstFailureAt: Int = 0,
+            toldSummariesJson: String = "[]",
+            seenUrlsJson: String = "[]",
+            seenFingerprintsJson: String = "[]",
+            entityStatusJson: String = ""
+        ) {
+            self.id = id
+            self.title = title
+            self.goal = goal
+            self.kind = kind
+            self.state = state
+            self.notifyPolicy = notifyPolicy
+            self.followUpMode = followUpMode
+            self.externalEnabled = externalEnabled
+            self.snoozeUntil = snoozeUntil
+            self.eventStartAt = eventStartAt
+            self.eventEndAt = eventEndAt
+            self.eventDayChecks = eventDayChecks
+            self.terminalState = terminalState
+            self.chatId = chatId
+            self.folderId = folderId
+            self.stillAt = stillAt
+            self.createdAt = createdAt
+            self.updatedAt = updatedAt
+            self.lastAttemptedAt = lastAttemptedAt
+            self.lastCheckedAt = lastCheckedAt
+            self.endedAt = endedAt
+            self.lastRunState = lastRunState
+            self.consecutiveFailures = consecutiveFailures
+            self.firstFailureAt = firstFailureAt
+            self.toldSummariesJson = toldSummariesJson
+            self.seenUrlsJson = seenUrlsJson
+            self.seenFingerprintsJson = seenFingerprintsJson
+            self.entityStatusJson = entityStatusJson
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decode(Int.self, forKey: .id)
+            title = try c.decode(String.self, forKey: .title)
+            goal = try c.decode(String.self, forKey: .goal)
+            kind = try c.decode(String.self, forKey: .kind)
+            state = try c.decode(String.self, forKey: .state)
+            notifyPolicy = try c.decodeIfPresent(String.self, forKey: .notifyPolicy) ?? WatchNotifyMode.essential.rawValue
+            followUpMode = try c.decodeIfPresent(String.self, forKey: .followUpMode) ?? WatchFollowUpMode.report.rawValue
+            externalEnabled = try c.decodeIfPresent(Bool.self, forKey: .externalEnabled) ?? false
+            snoozeUntil = try c.decodeIfPresent(Int.self, forKey: .snoozeUntil) ?? 0
+            eventStartAt = try c.decodeIfPresent(Int.self, forKey: .eventStartAt) ?? 0
+            eventEndAt = try c.decodeIfPresent(Int.self, forKey: .eventEndAt) ?? 0
+            eventDayChecks = try c.decodeIfPresent(Bool.self, forKey: .eventDayChecks) ?? false
+            terminalState = try c.decodeIfPresent(String.self, forKey: .terminalState) ?? ""
+            chatId = try c.decodeIfPresent(String.self, forKey: .chatId)
+            folderId = try c.decodeIfPresent(Int.self, forKey: .folderId) ?? 0
+            stillAt = try c.decodeIfPresent(Int.self, forKey: .stillAt) ?? 0
+            createdAt = try c.decode(Int.self, forKey: .createdAt)
+            updatedAt = try c.decode(Int.self, forKey: .updatedAt)
+            lastAttemptedAt = try c.decodeIfPresent(Int.self, forKey: .lastAttemptedAt) ?? 0
+            lastCheckedAt = try c.decodeIfPresent(Int.self, forKey: .lastCheckedAt) ?? 0
+            endedAt = try c.decodeIfPresent(Int.self, forKey: .endedAt) ?? 0
+            lastRunState = try c.decodeIfPresent(String.self, forKey: .lastRunState) ?? ""
+            consecutiveFailures = try c.decodeIfPresent(Int.self, forKey: .consecutiveFailures) ?? 0
+            firstFailureAt = try c.decodeIfPresent(Int.self, forKey: .firstFailureAt) ?? 0
+            toldSummariesJson = try c.decodeIfPresent(String.self, forKey: .toldSummariesJson) ?? "[]"
+            seenUrlsJson = try c.decodeIfPresent(String.self, forKey: .seenUrlsJson) ?? "[]"
+            seenFingerprintsJson = try c.decodeIfPresent(String.self, forKey: .seenFingerprintsJson) ?? "[]"
+            entityStatusJson = try c.decodeIfPresent(String.self, forKey: .entityStatusJson) ?? ""
+        }
     }
 
     struct Source: Codable, Equatable, Sendable {
@@ -81,6 +175,8 @@ nonisolated struct WatchCopy: Codable, Equatable, Sendable {
         var doneAt: Int = 0
         var notifiedAt: Int = 0
         var followUpJson: String = ""
+        /// Matches Android `WatchEventRow.entityFactsJson` (`[{"label":"...","value":"..."}]`).
+        var entityFactsJson: String = ""
 
         init(
             id: Int,
@@ -102,7 +198,8 @@ nonisolated struct WatchCopy: Codable, Equatable, Sendable {
             readAt: Int = 0,
             doneAt: Int = 0,
             notifiedAt: Int = 0,
-            followUpJson: String = ""
+            followUpJson: String = "",
+            entityFactsJson: String = ""
         ) {
             self.id = id
             self.watchId = watchId
@@ -124,6 +221,7 @@ nonisolated struct WatchCopy: Codable, Equatable, Sendable {
             self.doneAt = doneAt
             self.notifiedAt = notifiedAt
             self.followUpJson = followUpJson
+            self.entityFactsJson = entityFactsJson
         }
 
         init(from decoder: Decoder) throws {
@@ -148,6 +246,7 @@ nonisolated struct WatchCopy: Codable, Equatable, Sendable {
             doneAt = try c.decodeIfPresent(Int.self, forKey: .doneAt) ?? 0
             notifiedAt = try c.decodeIfPresent(Int.self, forKey: .notifiedAt) ?? 0
             followUpJson = try c.decodeIfPresent(String.self, forKey: .followUpJson) ?? ""
+            entityFactsJson = try c.decodeIfPresent(String.self, forKey: .entityFactsJson) ?? ""
         }
     }
 
@@ -176,6 +275,42 @@ nonisolated struct WatchCopy: Codable, Equatable, Sendable {
     private static func decodeHashes(_ raw: String) -> [String: String] {
         guard !raw.isEmpty, raw != "{}", let d = raw.data(using: .utf8) else { return [:] }
         return (try? JSONDecoder().decode([String: String].self, from: d)) ?? [:]
+    }
+
+    private struct EntityStatusPayload: Codable {
+        var facts: [WatchStatusFact] = []
+        var checkedAt: Int = 0
+    }
+
+    private static func encodeEntityStatus(_ facts: [WatchStatusFact], checkedAt: Date?) -> String {
+        let clean = StandingWatchRules.sanitizeStatusFacts(facts)
+        guard !clean.isEmpty,
+              let d = try? JSONEncoder().encode(EntityStatusPayload(facts: clean, checkedAt: max(0, checkedAt?.milliseconds ?? 0))) else {
+            return ""
+        }
+        return String(decoding: d, as: UTF8.self)
+    }
+
+    private static func decodeEntityStatus(_ raw: String) -> (facts: [WatchStatusFact], checkedAt: Date?) {
+        guard !raw.isEmpty, let d = raw.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode(EntityStatusPayload.self, from: d) else {
+            return ([], nil)
+        }
+        let clean = StandingWatchRules.sanitizeStatusFacts(decoded.facts)
+        guard !clean.isEmpty else { return ([], nil) }
+        return (clean, decoded.checkedAt > 0 ? Date(milliseconds: decoded.checkedAt) : nil)
+    }
+
+    private static func encodeFacts(_ facts: [WatchStatusFact]) -> String {
+        let clean = StandingWatchRules.sanitizeStatusFacts(facts)
+        guard !clean.isEmpty, let d = try? JSONEncoder().encode(clean) else { return "" }
+        return String(decoding: d, as: UTF8.self)
+    }
+
+    private static func decodeFacts(_ raw: String) -> [WatchStatusFact] {
+        guard !raw.isEmpty, raw != "[]", let d = raw.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode([WatchStatusFact].self, from: d) else { return [] }
+        return StandingWatchRules.sanitizeStatusFacts(decoded)
     }
 
     @MainActor static func of(_ store: Store, zone: TimeZone = .current) -> WatchCopy? {
@@ -217,7 +352,8 @@ nonisolated struct WatchCopy: Codable, Equatable, Sendable {
                 firstFailureAt: w.firstFailureAt?.milliseconds ?? 0,
                 toldSummariesJson: encodeList(w.toldSummaries, max: StandingWatchRules.maxToldSummaries),
                 seenUrlsJson: encodeList(w.seenUrls, max: StandingWatchRules.maxSeenUrls),
-                seenFingerprintsJson: encodeList(w.seenFingerprints, max: StandingWatchRules.maxSeenFingerprints)
+                seenFingerprintsJson: encodeList(w.seenFingerprints, max: StandingWatchRules.maxSeenFingerprints),
+                entityStatusJson: encodeEntityStatus(w.statusFacts, checkedAt: w.statusCheckedAt)
             ))
         }
 
@@ -284,7 +420,8 @@ nonisolated struct WatchCopy: Codable, Equatable, Sendable {
                 readAt: e.readAt?.milliseconds ?? 0,
                 doneAt: e.doneAt?.milliseconds ?? 0,
                 notifiedAt: e.notifiedAt?.milliseconds ?? 0,
-                followUpJson: e.followUpData.isEmpty ? "" : String(decoding: e.followUpData, as: UTF8.self)
+                followUpJson: e.followUpData.isEmpty ? "" : String(decoding: e.followUpData, as: UTF8.self),
+                entityFactsJson: encodeFacts(e.statusFacts)
             ))
             nextEventId += 1
         }
@@ -303,6 +440,7 @@ nonisolated struct WatchCopy: Codable, Equatable, Sendable {
 
         for w in watches {
             let snoozeIso = w.snoozeUntil > 0 ? Day(Date(milliseconds: w.snoozeUntil), zone).iso : ""
+            let entityStatus = Self.decodeEntityStatus(w.entityStatusJson)
             let model = StandingWatch(
                 title: w.title,
                 goal: w.goal,
@@ -325,7 +463,9 @@ nonisolated struct WatchCopy: Codable, Equatable, Sendable {
                 firstFailureAt: w.firstFailureAt > 0 ? Date(milliseconds: w.firstFailureAt) : nil,
                 fault: w.lastRunState,
                 endedAt: w.endedAt > 0 ? Date(milliseconds: w.endedAt) : nil,
-                stillAt: w.stillAt > 0 ? Date(milliseconds: w.stillAt) : nil
+                stillAt: w.stillAt > 0 ? Date(milliseconds: w.stillAt) : nil,
+                statusFacts: entityStatus.facts,
+                statusCheckedAt: entityStatus.checkedAt
             )
             model.toldSummaries = Self.decodeList(w.toldSummariesJson)
             model.seenUrls = Self.decodeList(w.seenUrlsJson)
@@ -412,7 +552,8 @@ nonisolated struct WatchCopy: Codable, Equatable, Sendable {
                 morningKey: e.morningKey,
                 notifiedAt: e.notifiedAt > 0 ? Date(milliseconds: e.notifiedAt) : nil,
                 readAt: e.readAt > 0 ? Date(milliseconds: e.readAt) : nil,
-                doneAt: e.doneAt > 0 ? Date(milliseconds: e.doneAt) : nil
+                doneAt: e.doneAt > 0 ? Date(milliseconds: e.doneAt) : nil,
+                statusFacts: Self.decodeFacts(e.entityFactsJson)
             )
             if !e.followUpJson.isEmpty,
                let d = e.followUpJson.data(using: .utf8),

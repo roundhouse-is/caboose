@@ -634,4 +634,132 @@ import UserNotifications
         #expect(cappedApp.store.watchSources(for: ended.id).first { $0.slot == .official }?.url == oldUrl)
         #expect((await cappedLog.urls).isEmpty)
     }
+
+    // MARK: Slice 3 entity status cards (#553)
+
+    @Test func entityStatusCardNoteBackwardsCompatAndTerminalPresentation() throws {
+        let facts = [
+            WatchStatusFact(label: "Status", value: "Landed"),
+            WatchStatusFact(label: "Café", value: "Müller Straße 東京 🚂"),
+            WatchStatusFact(label: "Terminal", value: "Terminal 1"),
+        ]
+        let note = WatchUpdateNote(
+            watchId: UUID().uuidString,
+            eventId: UUID().uuidString,
+            watchTitle: "Flight NV 412",
+            goal: "Arrival",
+            level: WatchEventLevel.ended.rawValue,
+            title: "Flight NV 412 landed",
+            quote: "Flight NV 412 landed at 17:42.",
+            sourceKind: WatchEventSourceKind.external.rawValue,
+            url: "https://northline.example/status/nv412",
+            host: "northline.example",
+            checkedAt: Date(timeIntervalSince1970: 1_799_000_000).ms,
+            entityFacts: facts,
+            terminalState: WatchTerminalReason.landed.rawValue,
+            watchKind: StandingWatchType.entity.rawValue
+        )
+        let decoded = try #require(WatchUpdateNote.decode(note.encode()))
+        #expect(decoded == note)
+        #expect(decoded.plainProse(zone: .gmt).contains("Terminal: Terminal 1"))
+        #expect(decoded.assistantSummary(zone: .gmt).contains("ENDED · LANDED"))
+        #expect(decoded.assistantSummary(zone: .gmt).contains("Facts: Status: Landed"))
+
+        // Legacy WatchUpdateNote JSON without Slice 3 fields decodes cleanly with empty defaults.
+        let legacyJson = #"{"watchId":"w1","eventId":"e1","watchTitle":"Kestrel","title":"Update","quote":"Delayed","url":"https://kestrel.example/log"}"#
+        let legacy = try #require(WatchUpdateNote.decode(legacyJson))
+        #expect(legacy.entityFacts.isEmpty)
+        #expect(legacy.terminalState.isEmpty)
+        #expect(legacy.watchKind.isEmpty)
+
+        // Facts alone without quote or URL still fall back to prose.
+        let ungroundedWithFacts = WatchUpdateNote(
+            watchId: UUID().uuidString,
+            eventId: UUID().uuidString,
+            watchTitle: "Flight NV 412",
+            title: "Landed",
+            entityFacts: [WatchStatusFact(label: "Status", value: "Landed")]
+        )
+        #expect(!ungroundedWithFacts.isGrounded)
+        #expect(ungroundedWithFacts.shouldUseProseFallback)
+
+        // Ended entity lamp is neutral hollow, never green/amber/red.
+        #expect(WatchUiRules.lampTone(for: .ended) == .hollow)
+        #expect(WatchUiRules.endedHeaderWord(terminalState: "landed") == "ENDED · LANDED")
+        #expect(WatchUiRules.endedHeaderWord(terminalState: "final") == "ENDED · FINAL")
+        #expect(WatchUiRules.endedHeaderWord(terminalState: "cancelled") == "ENDED · CANCELLED")
+        #expect(WatchUiRules.endedHeaderWord(terminalState: "gone") == "ENDED")
+        #expect(WatchUiRules.endedHeaderWord(terminalState: "stopped") == "ENDED")
+        #expect(WatchUiRules.endedHeaderWord(terminalState: "") == "ENDED")
+
+        #expect(WatchUiRules.entitySourceLine(sourceKind: "external", host: "") == "Public search summary")
+        #expect(WatchUiRules.entitySourceLine(sourceKind: "external", host: "northline.example") == "Public search summary · northline.example")
+        #expect(WatchUiRules.entitySourceLine(sourceKind: "official", host: "kestrel.example") == "Official · kestrel.example")
+        #expect(WatchUiRules.entitySourceLine(sourceKind: "mail", host: "") == "Mail")
+
+        // latestEntityStatus refuses stale pre-end facts on ended entity watches and returns nil for non-entity watches.
+        let t0 = Date(milliseconds: 1_798_786_800_000)
+        let staleFacts = [WatchStatusFact(label: "Status", value: "Scheduled")]
+        #expect(WatchUiRules.latestEntityStatus(
+            kind: .entity,
+            state: .ended,
+            terminalReason: .landed,
+            watchFacts: [],
+            watchStatusCheckedAt: nil,
+            events: [(.fyi, staleFacts, t0)]
+        ) == nil)
+        #expect(WatchUiRules.latestEntityStatus(
+            kind: .page,
+            state: .on,
+            terminalReason: nil,
+            watchFacts: staleFacts,
+            watchStatusCheckedAt: t0,
+            events: [(.fyi, staleFacts, t0)]
+        ) == nil)
+
+        // seedUpdateCardIfMissing populates entityFacts, terminalState, and watchKind on ended entity events.
+        let (app, _) = try makeApp()
+        let watch = StandingWatch(
+            title: "Flight NV 412",
+            goal: "Arrival",
+            kind: .entity,
+            state: .ended,
+            terminalReason: .landed,
+            statusFacts: facts,
+            statusCheckedAt: t0
+        )
+        let ev = WatchEvent(
+            watchId: watch.id,
+            sourceKind: WatchEventSourceKind.external.rawValue,
+            level: .ended,
+            title: "Flight NV 412 landed",
+            quote: "Flight NV 412 landed at 17:42.",
+            url: "https://northline.example/status/nv412",
+            checkedAt: t0,
+            dedupeKey: "ended:\(watch.id.uuidString.lowercased()):landed",
+            statusFacts: facts
+        )
+        let chat = Chat(title: "NV 412", system: "System")
+        app.store.context.insert(watch)
+        app.store.context.insert(ev)
+        app.store.context.insert(chat)
+        try app.store.context.save()
+
+        app.watching.seedUpdateCardIfMissing(ev, watch: watch, into: chat)
+        let cardEntry = try #require(chat.entries.first { $0.kind == .watchUpdate })
+        let cardNote = try #require(WatchUpdateNote.decode(cardEntry.text))
+        #expect(cardNote.entityFacts == facts)
+        #expect(cardNote.terminalState == "landed")
+        #expect(cardNote.watchKind == "entity")
+
+        // Dynamically verify shared watch-ui.json entityStatusCard vectors once merged.
+        if let block = try vectors("watch-ui")["entityStatusCard"] {
+            for c in block["endedLampWords"]?.items ?? [] {
+                #expect(WatchUiRules.endedHeaderWord(terminalState: c["terminalState"]?.text ?? "") == c["expect"]?.text)
+            }
+            for c in block["sourceLines"]?.items ?? [] {
+                #expect(WatchUiRules.entitySourceLine(sourceKind: c["sourceKind"]?.text ?? "", host: c["host"]?.text ?? "") == c["expect"]?.text)
+            }
+        }
+    }
 }
