@@ -297,18 +297,18 @@ final class BillLook {
         func bare() -> FolderMail { var b = FolderWork.bare(m); b.place = .out; b.fits = .no; b.found = at; return b }
         if m.own || m.failed || MailText.suspicious(m.subject, m.text) { return bare() }
         let told = (kept?.mails ?? []).filter { $0.byPerson && !$0.isPaper }
-        let facts = BillMail.MailFacts(senderName: BillMail.who(m.name, m.sender), subject: m.subject, files: x.parsed.attachments.map(\.name),
-                                       snippet: String(FolderRead.fresh(m.text).prefix(FolderWork.snippet)), listed: m.newsletter, said: BillMail.examples(told))
+        let facts = BillMail.mailFacts(m, files: x.parsed.attachments.map(\.name), said: BillMail.examples(told), limit: FolderWork.snippet)
         guard let odds = await w.billMail(facts), !odds.isEmpty else { return nil }
         switch BillMail.triage(odds) {
         case BillMail.triageBill, BillMail.triagePaid: out.place = .inside; out.fits = .yes
         case BillMail.triageOther: return bare()
         default:
             // What the model is sure of counts. Where it is not, the person's last word on this sender answers, so nothing is asked twice.
-            switch told.filter({ $0.sender.lowercased() == m.sender.lowercased() }).max(by: { $0.at < $1.at })?.place {
+            let eff = BillMail.effectiveSender(m).sender.lowercased()
+            switch told.filter({ BillMail.effectiveSender($0).sender.lowercased() == eff }).max(by: { $0.at < $1.at })?.place {
             case .inside: out.place = .inside; out.fits = .unsure
             case .out: return bare()
-            default: return unsure(m)
+            default: return BillMail.shouldAsk(odds, hasAmount: BillsPage.amount(m) != nil) ? unsure(m) : bare()
             }
         }
         return out

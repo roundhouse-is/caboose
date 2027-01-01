@@ -343,8 +343,8 @@ nonisolated enum BillsPage {
     struct Maybe: Equatable, Identifiable, Sendable { let sender: String, name: String, mails: [FolderMail]; var id: String { sender } }
 
     static func maybes(_ mails: [FolderMail]) -> [Maybe] {
-        Dictionary(grouping: mails.filter { $0.place == .waits && !$0.isPaper }) { $0.sender.lowercased() }.map { s, l in
-            let l = l.sorted { $0.at > $1.at }, who = BillMail.cleanWho(l[0].name, fallback: s.split(separator: "@").last.map(String.init) ?? "")
+        Dictionary(grouping: mails.filter { $0.place == .waits && !$0.isPaper }) { BillMail.effectiveSender($0).sender.lowercased() }.map { s, l in
+            let l = l.sorted { $0.at > $1.at }, eff = BillMail.effectiveSender(l[0]), who = BillMail.who(eff.name, eff.sender)
             return Maybe(sender: s, name: who.isEmpty ? "A mail" : who, mails: l)
         }.sorted { ($0.mails[0].at, $0.sender) > ($1.mails[0].at, $1.sender) }
     }

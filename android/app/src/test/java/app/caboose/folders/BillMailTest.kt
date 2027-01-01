@@ -266,4 +266,62 @@ class BillMailTest {
             assertEquals(o.str("id"), o.str("expect"), BillMail.mailLine(mail, entries, today))
         }
     }
+
+    @Test fun shouldAskMatchesVectors() {
+        for (e in all.getValue("shouldAsk").jsonArray) {
+            val o = e.jsonObject
+            val odds = (o["odds"] as? JsonObject)?.mapValues { it.value.jsonPrimitive.double }
+            assertEquals(o.str("id"), o.bool("expect"), BillMail.shouldAsk(odds, o.bool("hasAmount")))
+        }
+    }
+
+    @Test fun forwardedFactsMatchVectors() {
+        for (e in all.getValue("forwardedFacts").jsonArray) {
+            val o = e.jsonObject
+            val want = o.getValue("expect").jsonObject
+            val mail = FolderMail(
+                id = 1, account = "a", box = "INBOX", uid = 1,
+                sender = o.str("sender"), senderName = o.str("senderName"),
+                subject = o.str("subject"), at = 1, text = o.str("text"),
+            )
+            val files = o.getValue("files").jsonArray.map { it.jsonPrimitive.content }
+            val facts = BillMail.mailFacts(mail, files)
+            val state = BillMail.state(facts)
+            val id = o.str("id")
+            assertEquals(id, want.bool("forwarded"), facts.forwarded)
+            assertEquals(id, want.str("sender"), facts.senderName)
+            assertEquals(id, want.str("subject"), facts.subject)
+            val snippetHas = want.str("snippetHas")
+            if (snippetHas.isNotEmpty()) assertTrue("$id: ${facts.snippet}", snippetHas in facts.snippet)
+            else if (want.bool("emptySnippet")) assertEquals(id, "", facts.snippet)
+            for (ex in want.getValue("snippetExcludes").jsonArray) {
+                assertFalse("$id leaked ${ex.jsonPrimitive.content}: ${facts.snippet}", ex.jsonPrimitive.content in facts.snippet)
+            }
+            assertEquals(id, want.bool("forwarded"), state["forwarded"]?.jsonPrimitive?.booleanOrNull ?: false)
+            assertTrue("$id leaked @: $state", state.toString().none { it in "@＠﹫" })
+        }
+    }
+
+    @Test fun examplesUseOriginalSenderForForwardedMails() {
+        val fwdInv = FolderMail(
+            id = 1, account = "a", box = "INBOX", uid = 1,
+            sender = "pat@family.example", senderName = "Pat Partner",
+            subject = "Fwd: Invoice R-100", at = 2, place = FolderMail.IN, byPerson = true,
+            text = "Here.\n\n---------- Forwarded message ---------\nFrom: Stromwerk Beispiel <billing@stromwerk.example>\nSubject: Invoice R-100\n\nPlease pay 84.00 EUR.",
+        )
+        val fwdNews = FolderMail(
+            id = 2, account = "a", box = "INBOX", uid = 2,
+            sender = "pat@family.example", senderName = "Pat Partner",
+            subject = "Fwd: Weekly digest", at = 3, place = FolderMail.OUT, byPerson = true,
+            text = "FYI.\n\n---------- Forwarded message ---------\nFrom: Weekly Digest <digest@stats.example>\nSubject: Weekly digest\n\nSummary.",
+        )
+        val examples = BillMail.examples(listOf(fwdInv, fwdNews))
+        assertEquals(
+            listOf(
+                BillMail.Said("Stromwerk Beispiel", "Invoice R-100", true),
+                BillMail.Said("Weekly Digest", "Weekly digest", false),
+            ),
+            examples,
+        )
+    }
 }

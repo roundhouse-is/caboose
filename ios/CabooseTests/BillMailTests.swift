@@ -290,4 +290,61 @@ import Testing
             #expect(BillMail.mailLine(mail, entries: entries, today: today) == s(o, "expect"), "\(s(o, "id"))")
         }
     }
+
+    @Test func shouldAskMatchesVectors() throws {
+        for o in try #require(try doc()["shouldAsk"]?.items) {
+            let odds: [String: Double]?
+            if let fields = o["odds"]?.fields {
+                odds = Dictionary(uniqueKeysWithValues: fields.compactMap { f in f.value.double.map { (f.key, $0) } })
+            } else {
+                odds = nil
+            }
+            #expect(BillMail.shouldAsk(odds, hasAmount: b(o, "hasAmount")) == b(o, "expect"), "\(s(o, "id"))")
+        }
+    }
+
+    @Test func forwardedFactsMatchVectors() throws {
+        for o in try #require(try doc()["forwardedFacts"]?.items) {
+            let want = try #require(o["expect"])
+            let id = s(o, "id")
+            var mail = FolderMail()
+            mail.id = 1; mail.box = 1; mail.uid = 1
+            mail.sender = s(o, "sender"); mail.name = s(o, "senderName")
+            mail.subject = s(o, "subject"); mail.at = Date(timeIntervalSince1970: 1); mail.text = s(o, "text")
+            let files = (o["files"]?.items ?? []).compactMap(\.text)
+            let facts = BillMail.mailFacts(mail, files: files)
+            let state = BillMail.state(facts)
+            #expect(facts.forwarded == b(want, "forwarded"), "\(id)")
+            #expect(facts.senderName == s(want, "sender"), "\(id)")
+            #expect(facts.subject == s(want, "subject"), "\(id)")
+            let snippetHas = s(want, "snippetHas")
+            if !snippetHas.isEmpty {
+                #expect(facts.snippet.contains(snippetHas), "\(id): \(facts.snippet)")
+            } else if b(want, "emptySnippet") {
+                #expect(facts.snippet == "", "\(id)")
+            }
+            for ex in (want["snippetExcludes"]?.items ?? []).compactMap(\.text) {
+                #expect(!facts.snippet.contains(ex), "\(id) leaked \(ex): \(facts.snippet)")
+            }
+            #expect((state["forwarded"]?.flag ?? false) == b(want, "forwarded"), "\(id)")
+            #expect(!state.encoded.unicodeScalars.contains { "@＠﹫".unicodeScalars.contains($0) }, "\(id) leaked @: \(state.encoded)")
+        }
+    }
+
+    @Test func examplesUseOriginalSenderForForwardedMails() {
+        var fwdInv = FolderMail()
+        fwdInv.id = 1; fwdInv.box = 1; fwdInv.uid = 1
+        fwdInv.sender = "pat@family.example"; fwdInv.name = "Pat Partner"
+        fwdInv.subject = "Fwd: Invoice R-100"; fwdInv.at = Date(timeIntervalSince1970: 2); fwdInv.place = .inside; fwdInv.byPerson = true
+        fwdInv.text = "Here.\n\n---------- Forwarded message ---------\nFrom: Stromwerk Beispiel <billing@stromwerk.example>\nSubject: Invoice R-100\n\nPlease pay 84.00 EUR."
+        var fwdNews = FolderMail()
+        fwdNews.id = 2; fwdNews.box = 1; fwdNews.uid = 2
+        fwdNews.sender = "pat@family.example"; fwdNews.name = "Pat Partner"
+        fwdNews.subject = "Fwd: Weekly digest"; fwdNews.at = Date(timeIntervalSince1970: 3); fwdNews.place = .out; fwdNews.byPerson = true
+        fwdNews.text = "FYI.\n\n---------- Forwarded message ---------\nFrom: Weekly Digest <digest@stats.example>\nSubject: Weekly digest\n\nSummary."
+        #expect(BillMail.examples([fwdInv, fwdNews]) == [
+            BillMail.Said(sender: "Stromwerk Beispiel", subject: "Invoice R-100", bill: true),
+            BillMail.Said(sender: "Weekly Digest", subject: "Weekly digest", bill: false),
+        ])
+    }
 }

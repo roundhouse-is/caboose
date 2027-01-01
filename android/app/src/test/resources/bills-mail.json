@@ -337,5 +337,110 @@
       ],
       "next": []
     }
+  ],
+  "shouldAsk": [
+    { "id": "other-below-threshold", "odds": { "bill": 0.35, "paid": 0.1, "other": 0.55 }, "hasAmount": true, "expect": false },
+    { "id": "leans-other-with-amount", "odds": { "bill": 0.45, "paid": 0.0, "other": 0.55 }, "hasAmount": true, "expect": false },
+    { "id": "chat-unsure-tie", "odds": { "bill": 0.5, "paid": 0.0, "other": 0.5 }, "hasAmount": true, "expect": false },
+    { "id": "other-plurality-wins", "odds": { "bill": 0.35, "paid": 0.25, "other": 0.4 }, "hasAmount": true, "expect": false },
+    { "id": "bill-and-paid-tie-other", "odds": { "bill": 0.4, "paid": 0.2, "other": 0.4 }, "hasAmount": true, "expect": false },
+    { "id": "weak-lean-no-amount-drops", "odds": { "bill": 0.55, "paid": 0.0, "other": 0.45 }, "hasAmount": false, "expect": false },
+    { "id": "weak-lean-with-amount-asks", "odds": { "bill": 0.55, "paid": 0.0, "other": 0.45 }, "hasAmount": true, "expect": true },
+    { "id": "split-bill-paid-no-amount-asks", "odds": { "bill": 0.55, "paid": 0.25, "other": 0.2 }, "hasAmount": false, "expect": true },
+    { "id": "split-bill-paid-with-amount-asks", "odds": { "bill": 0.35, "paid": 0.35, "other": 0.3 }, "hasAmount": false, "expect": true },
+    { "id": "below-half-billish-drops", "odds": { "bill": 0.3, "paid": 0.0, "other": 0.2 }, "hasAmount": true, "expect": false },
+    { "id": "null-odds-drops", "odds": null, "hasAmount": true, "expect": false }
+  ],
+  "forwardedFacts": [
+    {
+      "id": "forwarded-invoice-with-amount",
+      "sender": "pat@family.example",
+      "senderName": "Pat Partner",
+      "subject": "Fwd: Invoice R-100",
+      "files": ["invoice-R-100.pdf"],
+      "text": "Here is the invoice.\n\n---------- Forwarded message ---------\nFrom: Stromwerk Beispiel <billing@stromwerk.example>\nDate: Mon, 14 Dec 2026 08:05:00 +0100\nSubject: Invoice R-100\nTo: Pat Partner <pat@family.example>\n\nPlease pay 84.00 EUR by 30 Dec 2026.",
+      "expect": { "forwarded": true, "sender": "Stromwerk Beispiel", "subject": "Invoice R-100", "snippetHas": "84.00 EUR", "snippetExcludes": ["Here is the invoice", "billing@stromwerk.example", "pat@family.example"] }
+    },
+    {
+      "id": "forwarded-invoice-no-amount-pdf",
+      "sender": "pat@family.example",
+      "senderName": "Pat Partner",
+      "subject": "Fwd: Your December invoice",
+      "files": ["dec-invoice.pdf"],
+      "text": "See attached for tax.\n\n---------- Forwarded message ---------\nFrom: billing@stromwerk.example\nSubject: Your December invoice\nTo: pat@family.example\n\nPlease see your attached invoice.",
+      "expect": { "forwarded": true, "sender": "stromwerk.example", "subject": "Your December invoice", "snippetHas": "attached invoice", "snippetExcludes": ["See attached for tax", "@"] }
+    },
+    {
+      "id": "forwarded-german-wg",
+      "sender": "pat@family.example",
+      "senderName": "Pat Partner",
+      "subject": "WG: Rechnung W-44",
+      "files": [],
+      "text": "Hier die Rechnung.\n\nAnfang der weitergeleiteten Nachricht:\n\nVon: \"Wasserwerk Müller Straße\" <rechnungen@wasserwerk.example>\nBetreff: Rechnung W-44\nDatum: 14. Dezember 2026\n\nGuten Tag,\nBitte zahlen Sie 52,10 EUR.",
+      "expect": { "forwarded": true, "sender": "Wasserwerk Müller Straße", "subject": "Rechnung W-44", "snippetHas": "52,10 EUR", "snippetExcludes": ["Hier die Rechnung", "@"] }
+    },
+    {
+      "id": "forwarded-empty-body-keeps-note",
+      "sender": "pat@family.example",
+      "senderName": "Pat Partner",
+      "subject": "Fwd: Invoice R-101",
+      "files": ["r-101.pdf"],
+      "text": "Electricity bill attached.\n\n---------- Forwarded message ---------\nFrom: Stromwerk Beispiel <billing@stromwerk.example>\nSubject: Invoice R-101\nTo: pat@family.example\n",
+      "expect": { "forwarded": true, "sender": "Stromwerk Beispiel", "subject": "Invoice R-101", "snippetHas": "Electricity bill attached.", "snippetExcludes": ["@"] }
+    },
+    {
+      "id": "forwarded-report-uses-original",
+      "sender": "pat@family.example",
+      "senderName": "Pat Partner",
+      "subject": "Fwd: Weekly activity report",
+      "files": [],
+      "text": "FYI\n\n---------- Forwarded message ---------\nFrom: Weekly Digest <digest@stats.example>\nSubject: Weekly activity report\nTo: pat@family.example\n\nTotal sessions: 42.",
+      "expect": { "forwarded": true, "sender": "Weekly Digest", "subject": "Weekly activity report", "snippetHas": "Total sessions: 42.", "snippetExcludes": ["FYI", "@"] }
+    },
+    {
+      "id": "forwarded-newsletter-uses-original",
+      "sender": "pat@family.example",
+      "senderName": "Pat Partner",
+      "subject": "Fwd: Winter news Müller Café 東京 🧾",
+      "files": [],
+      "text": "Read this.\n\n---------- Forwarded message ---------\nFrom: Café News <news@cafe.example>\nSubject: Winter news Müller Café 東京 🧾\nTo: pat@family.example\n\nNew beans in stock.",
+      "expect": { "forwarded": true, "sender": "Café News", "subject": "Winter news Müller Café 東京 🧾", "snippetHas": "New beans in stock.", "snippetExcludes": ["Read this", "@"] }
+    },
+    {
+      "id": "forwarded-no-header-sender-falls-back",
+      "sender": "pat@family.example",
+      "senderName": "Pat Partner",
+      "subject": "Fwd: Invoice R-102",
+      "files": [],
+      "text": "Forwarding.\n\n---------- Forwarded message ---------\nPlease pay 41.00 EUR.",
+      "expect": { "forwarded": true, "sender": "Pat Partner", "subject": "Fwd: Invoice R-102", "snippetHas": "41.00 EUR", "snippetExcludes": ["Forwarding"] }
+    },
+    {
+      "id": "forwarded-no-body-no-note-clean",
+      "sender": "pat@family.example",
+      "senderName": "Pat Partner",
+      "subject": "Fwd: Invoice R-104",
+      "files": ["inv.pdf"],
+      "text": "---------- Forwarded message ---------\nFrom: Stromwerk Beispiel <billing@stromwerk.example>\nSubject: Invoice R-104\nTo: pat@family.example\n",
+      "expect": { "forwarded": true, "sender": "Stromwerk Beispiel", "subject": "Invoice R-104", "snippetHas": "", "emptySnippet": true, "snippetExcludes": ["@"] }
+    },
+    {
+      "id": "forwarded-apple-mail-no-blank-line",
+      "sender": "pat@family.example",
+      "senderName": "Pat Partner",
+      "subject": "Fwd: Invoice N-88",
+      "files": [],
+      "text": "Begin forwarded message:\nFrom: Nordtel GmbH <billing@nordtel.example>\nSubject: Invoice N-88\nAmount: 29.90 EUR",
+      "expect": { "forwarded": true, "sender": "Nordtel GmbH", "subject": "Invoice N-88", "snippetHas": "Amount: 29.90 EUR", "snippetExcludes": ["@"] }
+    },
+    {
+      "id": "direct-mail-strips-divider",
+      "sender": "billing@stromwerk.example",
+      "senderName": "Stromwerk Beispiel",
+      "subject": "Invoice R-103",
+      "files": [],
+      "text": "Amount 84.00 EUR.\n\n--- Older message ---\nOlder quote.",
+      "expect": { "forwarded": false, "sender": "Stromwerk Beispiel", "subject": "Invoice R-103", "snippetHas": "Amount 84.00 EUR.", "snippetExcludes": ["Older quote"] }
+    }
   ]
 }

@@ -295,8 +295,12 @@ object BillsPage {
     /** The mails of one sender that may be bills, the newest first. */
     data class Maybe(val sender: String, val name: String, val mails: List<FolderMail>)
 
-    fun maybes(mails: List<FolderMail>): List<Maybe> = mails.filter { it.place == FolderMail.WAITS && !it.isPaper }.groupBy { it.sender.lowercase() }
-        .map { (s, l) -> l.sortedByDescending { it.at }.let { Maybe(s, BillMail.cleanWho(it.first().senderName, app.caboose.mail.Mime.domain(it.first().sender)).ifEmpty { "A mail" }, it) } }.sortedByDescending { it.mails.first().at }
+    fun maybes(mails: List<FolderMail>): List<Maybe> = mails.filter { it.place == FolderMail.WAITS && !it.isPaper }
+        .groupBy { BillMail.effectiveSender(it).first.lowercase() }
+        .map { (s, l) -> l.sortedByDescending { it.at }.let { sorted ->
+            val (effSender, effName) = BillMail.effectiveSender(sorted.first())
+            Maybe(s, BillMail.who(effName, effSender).ifEmpty { "A mail" }, sorted)
+        } }.sortedByDescending { it.mails.first().at }
     fun maybeTitle(n: Int) = if (n == 1) "1 sender may have sent a bill" else "$n senders may have sent bills"
     fun maybeLine(n: Int) = if (n == 1) "One tap" else "One tap each"
     /** "Sat 19 Dec, and 3 mails like it". */

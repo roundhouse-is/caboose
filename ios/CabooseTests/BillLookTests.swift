@@ -101,7 +101,7 @@ import Testing
             if f == BillMail.harmless { return ["bill": 0, "paid": 0, "other": 1] }
             if !refuses.isEmpty, f.snippet.contains(refuses) { refused += 1; return nil }
             requests += 1; mails += 1; chars += BillMail.state(f).encoded.count + BillMail.question.words.count + BillMail.question.options.reduce(0) { $0 + $1.1.count }
-            let yes = !unsure.isEmpty && f.snippet.contains(unsure) ? 0.45 : f.snippet.hasPrefix("Invoice") ? 0.95 : 0.02
+            let yes = !unsure.isEmpty && f.snippet.contains(unsure) ? 0.55 : f.snippet.hasPrefix("Invoice") ? 0.95 : 0.02
             return ["bill": yes, "paid": 0, "other": 1 - yes]
         }
     }
@@ -487,5 +487,104 @@ import Testing
         }
         let got = BillMail.subjects(l)
         #expect(got.map(\.subject) == ["Rechnung Nr. 7 vom 3. Dezember 2026", "Grüße 東京"] && got.map(\.mails) == [[1, 2], [4]])
+    }
+
+    @Test func uncertainNonBillsAndWeakNoAmountMailsGoAwayQuietlyWhileClearBillsWithoutAmountsStay() async throws {
+        let store = try Store.temporary()
+        let batch: [Sent] = [
+            Sent(uid: 1, from: "pkg@reg.example", name: "Pkg Registry", subject: "Published @acme/cli@2.1.0", at: Self.start, listed: false, text: "Version 2.1.0 is live."),
+            Sent(uid: 2, from: "policy@svc.example", name: "Service Policy", subject: "Updated cancellation policy", at: Self.start, listed: false, text: "Cancellation fee 15.00 EUR applies."),
+            Sent(uid: 3, from: "stats@app.example", name: "Usage Stats", subject: "Weekly activity report", at: Self.start, listed: false, text: "Saved 12.00 EUR in estimates."),
+            Sent(uid: 4, from: "shop@store.example", name: "Corner Store", subject: "Order confirmed #441", at: Self.start, listed: false, text: "Thanks for your order."),
+            Sent(uid: 5, from: "rides@hop.example", name: "HopRide", subject: "Your ride on Tuesday", at: Self.start, listed: false, text: "Total 18.50 EUR."),
+            Sent(uid: 6, from: "billing@stromwerk.example", name: "Stromwerk Beispiel", subject: "Invoice R-901", at: Self.start, listed: false, text: "Your PDF invoice is attached."),
+            Sent(uid: 7, from: "billing@water.example", name: "Water Works", subject: "Water statement", at: Self.start, listed: false, text: "See the attached document."),
+        ]
+        var w = work(store, Clock(), Judge(), Server(batch))
+        w.billSenders = { l in l.map { _ in 0.9 } }
+        w.billMail = { f in
+            if f == BillMail.harmless { return ["bill": 0, "paid": 0, "other": 1] }
+            if f.subject.contains("Published") { return ["bill": 0.45, "paid": 0, "other": 0.55] }
+            if f.subject.contains("cancellation") { return ["bill": 0.45, "paid": 0, "other": 0.55] }
+            if f.subject.contains("report") { return ["bill": 0.35, "paid": 0.15, "other": 0.50] }
+            if f.subject.contains("Order confirmed") { return ["bill": 0.55, "paid": 0, "other": 0.45] }
+            if f.subject.contains("ride") { return ["bill": 0.50, "paid": 0, "other": 0.50] }
+            if f.subject.contains("Invoice R-901") { return ["bill": 0.88, "paid": 0.05, "other": 0.07] }
+            return ["bill": 0.55, "paid": 0.25, "other": 0.20]
+        }
+        let f = w.startBills(boxes: [1], since: "2025-12-22")
+        _ = try await w.look(f.id)
+        let byUid = Dictionary(uniqueKeysWithValues: f.mails.map { ($0.uid, $0.place) })
+        #expect(byUid[1] == .out && byUid[2] == .out && byUid[3] == .out && byUid[4] == .out && byUid[5] == .out)
+        #expect(byUid[6] == .inside && byUid[7] == .waits)
+    }
+
+    @Test func forwardedInvoiceUsesOriginalSenderSubjectAndBodyWhileForwardedReportGoesAway() async throws {
+        let store = try Store.temporary()
+        let batch: [Sent] = [
+            Sent(
+                uid: 1, from: "pat@family.example", name: "Pat Partner", subject: "Fwd: Invoice R-500", at: Self.start, listed: false,
+                text: "Here is the bill.\n\n---------- Forwarded message ---------\nFrom: Stromwerk Beispiel <billing@stromwerk.example>\nDate: Mon, 14 Dec 2026 08:05:00 +0100\nSubject: Invoice R-500\nTo: Pat Partner <pat@family.example>\n\nPlease see your attached invoice."
+            ),
+            Sent(
+                uid: 2, from: "pat@family.example", name: "Pat Partner", subject: "Fwd: Weekly activity report", at: Self.start, listed: false,
+                text: "FYI\n\n---------- Forwarded message ---------\nFrom: Weekly Digest <digest@stats.example>\nDate: Mon, 14 Dec 2026 09:00:00 +0100\nSubject: Weekly activity report\nTo: Pat Partner <pat@family.example>\n\nTotal sessions: 42."
+            ),
+        ]
+        var seen: [BillMail.MailFacts] = []
+        var w = work(store, Clock(), Judge(), Server(batch))
+        w.billSenders = { l in l.map { _ in 0.9 } }
+        w.billMail = { f in
+            if f != BillMail.harmless { seen.append(f) }
+            switch f.senderName {
+            case "Stromwerk Beispiel": return ["bill": 0.9, "paid": 0.05, "other": 0.05]
+            case "Weekly Digest": return ["bill": 0.05, "paid": 0.05, "other": 0.9]
+            default: return ["bill": 0, "paid": 0, "other": 1]
+            }
+        }
+        let f = w.startBills(boxes: [1], since: "2025-12-22")
+        _ = try await w.look(f.id)
+        let invFacts = try #require(seen.first { $0.subject == "Invoice R-500" })
+        #expect(invFacts.forwarded && invFacts.senderName == "Stromwerk Beispiel")
+        #expect(invFacts.snippet.contains("attached invoice") && !invFacts.snippet.contains("Here is the bill"))
+        let reportFacts = try #require(seen.first { $0.subject == "Weekly activity report" })
+        #expect(reportFacts.forwarded && reportFacts.senderName == "Weekly Digest")
+        #expect(reportFacts.snippet.contains("Total sessions: 42") && !reportFacts.snippet.contains("FYI"))
+        let byUid = Dictionary(uniqueKeysWithValues: f.mails.map { ($0.uid, $0.place) })
+        #expect(byUid[1] == .inside && byUid[2] == .out)
+    }
+
+    @Test func notABillMemoryOnAForwardedSenderFollowsTheOriginalSender() async throws {
+        let store = try Store.temporary()
+        let batch: [Sent] = [
+            Sent(
+                uid: 1, from: "pat@family.example", name: "Pat Partner", subject: "Fwd: Shop promo", at: Self.start, listed: false,
+                text: "FYI\n\n---------- Forwarded message ---------\nFrom: Corner Shop <news@shop.example>\nSubject: Shop promo\nTo: Pat Partner <pat@family.example>\n\nSave 19.00 EUR today."
+            ),
+            Sent(
+                uid: 2, from: "pat@family.example", name: "Pat Partner", subject: "Fwd: Invoice R-501", at: Self.start, listed: false,
+                text: "FYI\n\n---------- Forwarded message ---------\nFrom: Stromwerk Beispiel <billing@stromwerk.example>\nSubject: Invoice R-501\nTo: Pat Partner <pat@family.example>\n\nAmount 84.00 EUR."
+            ),
+        ]
+        var w = work(store, Clock(), Judge(), Server(batch))
+        w.billSenders = { l in l.map { _ in 0.9 } }
+        w.billMail = { f in
+            if f == BillMail.harmless { return ["bill": 0, "paid": 0, "other": 1] }
+            return ["bill": 0.55, "paid": 0, "other": 0.45]
+        }
+        let f = w.startBills(boxes: [1], since: "2025-12-22")
+        var prior = FolderMail(
+            id: f.numbered(), box: 1, uid: 99, sender: "pat@family.example", name: "Pat Partner", subject: "Old promo",
+            at: Self.start.addingTimeInterval(-86_400),
+            text: "FYI\n\n---------- Forwarded message ---------\nFrom: Corner Shop <news@shop.example>\nSubject: Old promo\n\nSave 10.00 EUR.",
+            place: .out
+        )
+        prior.messageId = "<prior@mail.example>"
+        prior.byPerson = true
+        f.mails = [prior]
+        _ = try await w.look(f.id)
+        #expect(f.mails.first { $0.uid == 1 }?.place == .out)
+        #expect(f.mails.first { $0.uid == 2 }?.place == .waits)
+        #expect(BillsPage.maybes(f.mails).map(\.name) == ["Stromwerk Beispiel"])
     }
 }

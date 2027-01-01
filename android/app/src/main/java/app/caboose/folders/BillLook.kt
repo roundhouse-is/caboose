@@ -226,13 +226,18 @@ internal class BillLook(private val w: FolderWork, private val f: Folder, privat
         if (m.own || m.failed || MailText.suspicious(m.subject, m.text)) return bare()
         val said = told()
         val files = x.files.map { it.name }.ifEmpty { x.parsed.attachments.map { it.name } }
-        val odds = w.billMail(BillMail.MailFacts(BillMail.who(m.senderName, m.sender), m.subject, files, FolderRead.fresh(m.text).take(FolderWork.SNIPPET), m.newsletter, BillMail.examples(said)))?.ifEmpty { null } ?: return null
+        val odds = w.billMail(BillMail.mailFacts(m, files, BillMail.examples(said), FolderWork.SNIPPET))?.ifEmpty { null } ?: return null
+        val eff = BillMail.effectiveSender(m).first
         // What the model is sure of counts. Where it is not, the person's last word on this sender answers, so nothing is asked twice.
-        val word = said.filter { it.byPerson && it.sender.equals(m.sender, true) }.maxByOrNull { it.at }?.place
+        val word = said.filter { it.byPerson && BillMail.effectiveSender(it).first.equals(eff, true) }.maxByOrNull { it.at }?.place
         return when (BillMail.triage(odds)) {
             BillMail.TRIAGE_BILL, BillMail.TRIAGE_PAID -> m.copy(place = FolderMail.IN, fits = "yes")
             BillMail.TRIAGE_OTHER -> bare()
-            else -> when (word) { FolderMail.IN -> m.copy(place = FolderMail.IN, fits = "unsure"); FolderMail.OUT -> bare(); else -> unsure(m) }
+            else -> when (word) {
+                FolderMail.IN -> m.copy(place = FolderMail.IN, fits = "unsure")
+                FolderMail.OUT -> bare()
+                else -> if (BillMail.shouldAsk(odds, BillsPage.amount(m) != null)) unsure(m) else bare()
+            }
         }
     }
     /** The mails that the person put a word on, read once for each mail that is judged, since they may answer while the look goes on. */

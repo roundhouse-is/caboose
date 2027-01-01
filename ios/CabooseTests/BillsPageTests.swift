@@ -100,6 +100,22 @@ struct BillsPageTests {
         #expect(BillsPage.came(l[0], utc, today) == "Sun 4 Jan 1970, and 1 mail like it")
     }
 
+    @Test func forwardedWaitingMailsAreGroupedAndNamedByOriginalSenderNeverTheForwarder() {
+        let m1 = mail(
+            1, "pat@family.example",
+            "FYI\n\n---------- Forwarded message ---------\nFrom: Stromwerk Beispiel <billing@stromwerk.example>\nSubject: Invoice 1\n\n84.00 EUR",
+            subject: "Fwd: Invoice 1", name: "Pat Partner"
+        )
+        let m2 = mail(
+            2, "pat@family.example",
+            "FYI\n\n---------- Forwarded message ---------\nFrom: billing@water.example\nSubject: Invoice 2\n\n42.00 EUR",
+            subject: "Fwd: Invoice 2", name: "Pat Partner"
+        )
+        let l = BillsPage.maybes([m1, m2])
+        #expect(l.map { "\($0.name)|\($0.sender)" } == ["water.example|billing@water.example", "Stromwerk Beispiel|billing@stromwerk.example"])
+        #expect(l.allSatisfy { !$0.name.contains("@") })
+    }
+
     @Test func aMailThatGaveNoBillStaysInItsListWhenABillWasMarkedPaidByHand() {
         let mails = [mail(1, "a@b.example", place: .inside), mail(2, "b@b.example", place: .inside)].map { m in var m = m; m.read = true; m.readAt = m.at; return m }
         var step = FolderEntry(id: 1, kind: .step, label: FolderBill.pay, words: "Pay B", quote: "", mail: 1, at: .now)

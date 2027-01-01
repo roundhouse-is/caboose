@@ -84,6 +84,20 @@ class BillsPageTest {
         assertEquals("Sun 4 Jan 1970, and 1 mail like it", BillsPage.came(l[0], zone, today))
     }
 
+    @Test fun `forwarded waiting mails are grouped and named by original sender, never the forwarder`() {
+        val m1 = mail(
+            1, "pat@family.example", name = "Pat Partner", subject = "Fwd: Invoice 1",
+            text = "FYI\n\n---------- Forwarded message ---------\nFrom: Stromwerk Beispiel <billing@stromwerk.example>\nSubject: Invoice 1\n\n84.00 EUR",
+        )
+        val m2 = mail(
+            2, "pat@family.example", name = "Pat Partner", subject = "Fwd: Invoice 2",
+            text = "FYI\n\n---------- Forwarded message ---------\nFrom: billing@water.example\nSubject: Invoice 2\n\n42.00 EUR",
+        )
+        val l = BillsPage.maybes(listOf(m1, m2))
+        assertEquals(listOf("water.example" to "billing@water.example", "Stromwerk Beispiel" to "billing@stromwerk.example"), l.map { it.name to it.sender })
+        assertTrue(l.all { '@' !in it.name })
+    }
+
     @Test fun `a mail that gave no bill stays in its list when a bill was marked paid by hand`() {
         val mails = listOf(mail(1, "a@b.example", place = FolderMail.IN), mail(2, "b@b.example", place = FolderMail.IN)).map { it.copy(readAt = 5) }
         val step = FolderEntry(id = 1, folderId = 1, kind = "step", label = FolderBill.PAY, words = "Pay B", quote = "", source = FolderEntry.MAIL, sourceId = 1, at = 1, who = "person", plan = FolderBill.write(FolderBill.Info("B", "5.00", "EUR", "2026-12-20")))
