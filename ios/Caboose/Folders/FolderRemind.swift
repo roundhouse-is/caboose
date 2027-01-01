@@ -402,7 +402,9 @@ nonisolated struct FolderRemind: Sendable {
         return (s.openSteps + s.askedBills).flatMap { e -> [Nudge] in
             guard let by = FolderCheck.date(e.due), !cards.contains(Self.day(.step, by.iso)) else { return [] }
             // A bill is said 3 days ahead, on its day and once on the day after, and nothing more until a paper or the person changes it.
-            if FolderBill.of(e) != nil {
+            // Never fire a full-sum reminder while insurer share is unstated/mismatched, when insurer pays all, or for a paid-full refund bill.
+            if let info = FolderBill.of(e) {
+                if info.unstatedShare || info.shareCurrencyMismatch || info.insurerPaysAll || info.isRefundFlow { return [] }
                 return nudges(.turn, "turn:\(e.id):\(by.iso)", e, [Stage(name: Nudge.before, at: Moment(by.plus(days: -3), Self.morning), end: Moment(by, 0)), Stage(name: "last", at: Moment(by, Self.morning), end: Moment(by.plus(days: 1), 0)),
                                                                    Stage(name: "late", at: Moment(by.plus(days: 1), Self.morning), end: Moment(by.plus(days: 2), 0))])
                     .filter { $0.at.day <= by || !collected.contains(e.id) }
@@ -533,7 +535,10 @@ nonisolated struct FolderRemind: Sendable {
             switch e.kind {
             case .step:
                 // A bill without a day from a mail of long ago is on the page. It is no news.
-                guard e.id == step || asked.contains(e.id), !(FolderBill.of(e) != nil && e.due.isEmpty && Day(e.at, s.zone) < now.day.plus(days: -30)) else { return [] }
+                if let info = FolderBill.of(e) {
+                    if info.unstatedShare || info.shareCurrencyMismatch || info.insurerPaysAll || info.isRefundFlow { return [] }
+                }
+                guard e.id == step || asked.contains(e.id) || isRestReminder(e), !(FolderBill.of(e) != nil && e.due.isEmpty && Day(e.at, s.zone) < now.day.plus(days: -30)) else { return [] }
                 day = FolderCheck.date(e.due)
             // Said once more is no change.
             case .deadline, .appointment:
@@ -614,10 +619,32 @@ nonisolated struct FolderRemind: Sendable {
     /// A step of a medical bill, which no notice names.
     private func unnamed(_ e: FolderEntry, _ i: FolderBill.Info) -> Bool { i.section == BillSections.medical || i.lock || medical.contains(e.id) }
     private var medical: Set<Int> { kept.medical { Set(BillCases.of(s, zone: s.zone, today: now.day).filter(\.medical).flatMap { c in c.papers.map(\.step) + [c.id] }) } }
-    /// "Water works, 84.20 EUR, due today", or the question whether it is paid.
-    private func bill(_ e: FolderEntry, _ i: FolderBill.Info, asks: Bool) -> String {
+    private func restReminderCase(_ e: FolderEntry) -> BillCase? {
+        guard let g = s.groups.first(where: { $0.newest.id == e.id }),
+              g.isInsurerRestReminder({ s.paidBy(s.bills.first { b in b.0.id == $0.id }?.0 ?? e) != nil }),
+              let src = g.shareSource else { return nil }
+        let info = BillJoin.Group.withInsurerShare(g.newest.info, from: src.info)
+        var c = BillCases.case(g.newest.id, info, paid: nil, today: now.day, open: false)
+        c.senderAsksRest = BillTotals.shown(src.info.insurerRest, src.info.currency)
+        if g.hasUnexpectedFee(comparedTo: src.info) { c.reminderFeeFlag = "Fee not assigned yet - check reminder" }
+        c.papers = g.all.map { CasePaper(step: $0.id, mail: 0, label: "", day: nil, info: $0.info) }
+        return c
+    }
+    private func isRestReminder(_ e: FolderEntry) -> Bool { restReminderCase(e) != nil }
+    /// Effective bill info for reminders: carries stated owner share across joined reminders so notices never show the full invoice sum.
+    private func effectiveBill(_ e: FolderEntry, _ i: FolderBill.Info) -> FolderBill.Info {
+        guard let g = s.groups.first(where: { $0.newest.id == e.id }) else { return i }
+        return g.owed
+    }
+    /// "Water works, 84.20 EUR, due today", or the question whether it is paid. Uses owner share only for split bills.
+    private func bill(_ e: FolderEntry, _ raw: FolderBill.Info, asks: Bool) -> String {
+        let i = effectiveBill(e, raw)
         let say = asks ? MorningWords.paid : MorningWords.bill
-        return say(MailText.header(i.from), FolderBill.sum(i) ?? "", last(e), now.day, unnamed(e, i))
+        let base = say(MailText.header(i.from), FolderBill.sum(i) ?? "", last(e), now.day, unnamed(e, i))
+        if !asks, !unnamed(e, i), i.isSplitShare {
+            return "\(base). \(BillsPage.splitShortLine(i))"
+        }
+        return base
     }
     func words(_ n: Nudge) -> String {
         let e = n.entry, what = MailText.header(e?.words ?? ""), i = e.flatMap(FolderBill.of)
@@ -638,6 +665,11 @@ nonisolated struct FolderRemind: Sendable {
             switch e?.kind {
             case .step:
                 guard let e, let i else { return "Your turn: \(what)" + (last(e).map { ", by \($0.full)" } ?? "") }
+                if let rc = restReminderCase(e) {
+                    if unnamed(e, i) { return "A reminder came" }
+                    let fee = rc.reminderFeeFlag.isEmpty ? "" : " \(rc.reminderFeeFlag)"
+                    return "Sender asks for the rest: \(rc.senderAsksRest).\(fee)"
+                }
                 let bill = bill(e, i, asks: false)
                 if let came = paperCame(i) { return unnamed(e, i) ? came : "\(bill). \(came)" }
                 return bill.hasPrefix("A bill") ? "A new\(bill.dropFirst())" : "New bill: \(bill)"

@@ -3,8 +3,8 @@ import Foundation
 /// One payment case of Your bills: a debt with one payee, one amount now, one pay-by day and one state. `id` is the step of the bill that it
 /// comes from. The account, the reference and the code are not here: they are in the bill card that Pay opens.
 nonisolated struct BillCase: Equatable, Identifiable, Sendable {
-    /// The light beside the words of a state. Always with words; red only for what is late.
-    enum Lamp: String, Sendable { case off = "", amber, red, green }
+    /// The light beside the words of a state. Always with words; red only for what is late. Blue marks `Paid full - Refund expected`.
+    enum Lamp: String, Sendable { case off = "", amber, red, green, blue }
     let id: Int, info: FolderBill.Info, due: Day?, paid: Day?, open: Bool
     var name: String
     let amount: String, payBy: String, state: String, lamp: Lamp, spoken: String
@@ -55,6 +55,12 @@ nonisolated struct BillCase: Equatable, Identifiable, Sendable {
     var waits: String { held != nil && question?.accounts == false ? BillsPage.held : "" }
     /// True when the paper itself settles the case (receipt, paid invoice, direct debit), so it has no payment action.
     var settledByPaper: Bool { BillPaper.settled.contains(info.paper) }
+    /// "1,690.00 EUR" when a later reminder repeats the whole bill or rest after the owner paid their share (or insurer pays all).
+    var senderAsksRest = ""
+    /// "Fee not assigned yet - check reminder" when a later reminder adds an unexpected fee on an insurer-shared bill.
+    var reminderFeeFlag = ""
+    /// Step ID of the latest reminder paper associated with `senderAsksRest` or `reminderFeeFlag`, for Check reminder.
+    var reminderStep = 0
     /// Nobody knows whether it is paid, see `BillCases.unknown`.
     var unknown: Bool { state == BillCases.unknownState }
     /// The paper that says what is owed now. An old copy that came later is not it.
@@ -64,7 +70,7 @@ nonisolated struct BillCase: Equatable, Identifiable, Sendable {
     /// The same case as one of which nobody knows whether it is paid.
     var asUnknown: BillCase {
         BillCase(id: id, info: info, due: due, paid: paid, open: open, name: name, amount: amount, payBy: payBy, state: BillCases.unknownState, lamp: .off, spoken: spoken.replacingOccurrences(of: "\(state).", with: "\(BillCases.unknownState)."),
-                 section: section, how: how, paidTo: paidTo, papers: papers, sums: sums, compare: compare, again: again, paidProof: paidProof, asked: asked, earlier: earlier, held: held, otherAccount: otherAccount, besideMedical: besideMedical, rest: rest)
+                 section: section, how: how, paidTo: paidTo, papers: papers, sums: sums, compare: compare, again: again, paidProof: paidProof, asked: asked, earlier: earlier, held: held, otherAccount: otherAccount, besideMedical: besideMedical, rest: rest, senderAsksRest: senderAsksRest, reminderFeeFlag: reminderFeeFlag, reminderStep: reminderStep)
     }
 }
 
@@ -104,27 +110,52 @@ nonisolated enum BillCases {
     /// True for a bill that was found long past its day, with no reminder after it: most likely it was paid, and nothing says so. It is not
     /// called late and gives no notice. A bill that got late while the folder knew it stays late, and so does one that the person said is not paid.
     static func unknown(_ c: BillCase, found: Day?) -> Bool {
-        guard c.open, let due = c.due, let found else { return false }
+        guard c.open, !c.info.unstatedShare, !c.info.shareCurrencyMismatch, !c.info.insurerPaysAll, !c.info.isRefundFlow, let due = c.due, let found else { return false }
         return due < found.plus(days: -longPast) && c.papers.allSatisfy { $0.info.kind.isEmpty && !$0.info.owed } && c.info.kind.isEmpty && c.again.isEmpty && c.rest == nil
     }
 
     /// The case of the bill `info` of step `id`, which the person said was paid on `paid`, or that is still open when that is nil.
     static func `case`(_ id: Int, _ info: FolderBill.Info, paid: Day?, today: Day, open: Bool? = nil, pick: BillSections.Pick? = nil, reminders: Int = 1, paidProof: BillMail.PaidProof? = nil, title: String = "") -> BillCase {
         let pick = pick ?? BillSections.of(info, "")
-        let open = open ?? (paid == nil)
+        let isRefundFlow = info.isRefundFlow
+        let isInsurerAll = info.insurerPaysAll
+        let isUnstated = info.unstatedShare || info.shareCurrencyMismatch
+        let isSplit = info.isSplitShare
+        let open = (isRefundFlow || isInsurerAll) ? false : (open ?? (paid == nil))
         let due = info.due.isEmpty ? nil : Day(info.due)
         let name = [info.named, FolderBill.who(info.creditor.isEmpty ? info.payee : info.creditor), title, nameless].first { !$0.isEmpty }!, asks = BillSide.asks(info)
         let paidTo = !info.creditor.isEmpty && BillSections.payeeKey(info.creditor) != BillSections.payeeKey(info.payee) ? info.payee : ""
-        let amount = BillTotals.shown(info.amount, info.currency)
+        let amount: String = {
+            if isRefundFlow { return BillTotals.shown(info.cashPaidShown, info.cashPaidShownCurrency) }
+            if isInsurerAll { return BillTotals.shown("0.00", info.currency) }
+            if isSplit { return BillTotals.shown(info.ownerShare, info.ownerPayableCurrency) }
+            return BillTotals.shown(info.amount, info.currency)
+        }()
         // A direct debit names the day it takes the money, and a receipt the day it was paid: neither is a day to pay by.
         let settledByPaper = BillPaper.settled.contains(info.paper)
-        let own = settledByPaper ? Day(info.paid) : nil
+        let own = (settledByPaper || isRefundFlow) ? Day(info.paid) : nil
         // A receipt or a paid invoice is proof by itself that the money went, so its day says how it is known.
         let proof = paidProof ?? (settledByPaper && info.paper != BillPaper.debit && !info.paid.isEmpty ? BillMail.PaidProof(how: BillMail.howMail, who: info.payee, day: info.paid) : nil)
         let left = due.map { today.days(to: $0) }
         let state: String, said: String, lamp: BillCase.Lamp
-        if open, asks {
+        if isRefundFlow {
+            if info.isRefundReceived {
+                let w = (own ?? paid).map { "Paid \(short($0, today)) · Refund received" } ?? "Paid full · Refund received"
+                (state, said, lamp) = (w, w, .green)
+            } else {
+                (state, said, lamp) = ("Paid full - Refund expected", "Paid full - Refund expected", .blue)
+            }
+        } else if isInsurerAll {
+            let coin = info.currency.isEmpty ? "" : " \(info.currency)"
+            let w = "0.00\(coin) yours · Insurer pays \(BillTotals.shown(info.wholeBill, info.currency))."
+            (state, said, lamp) = (w, w, .off)
+        } else if open, isUnstated {
+            (state, said, lamp) = ("Check who pays", "Check who pays", .amber)
+        } else if open, asks {
             (state, said, lamp) = (notKnown, notKnown, .amber)
+        } else if isSplit, !open {
+            let w = (own ?? paid).map { "Paid \(short($0, today)) · nothing left open." } ?? "Paid · nothing left open."
+            (state, said, lamp) = (w, w, .green)
         } else if settledByPaper {
             let w = info.paper == BillPaper.debit ? (own.map { $0 < today ? "Collected \(short($0, today)), not checked" : "Collected on \(short($0, today))" } ?? "Direct debit")
                 : (own.map { "Paid \(short($0, today)), by mail" } ?? "Paid, by mail")
@@ -151,13 +182,16 @@ nonisolated enum BillCases {
             (state, said, lamp) = ("To pay", "To pay", .off)
         }
         let payBy: String, payBySaid: String?
-        if !open || settledByPaper || asks { (payBy, payBySaid) = ("", nil) }
+        if !open || settledByPaper || asks || isUnstated || isInsurerAll || isRefundFlow { (payBy, payBySaid) = ("", nil) }
         else if let due, let left {
             (payBy, payBySaid) = left == 0 ? ("Pay by today", "Pay by today.") : ("Pay by \(FolderBill.day(due, today))", "Pay by \(long(due, today)).")
         } else { (payBy, payBySaid) = ("No pay-by day", "No pay-by day.") }
-        let spoken = ["\(name).", "\(said).", spokenAmount(info).map { "\($0)." }, payBySaid].compactMap(\.self).joined(separator: " ")
+        let spoken: String = {
+            if isUnstated { return "\(name). Check who pays." }
+            return ["\(name).", "\(said).", spokenAmount(info).map { "\($0)." }, payBySaid].compactMap(\.self).joined(separator: " ")
+        }()
         // A settled case leaves the open list, so its day also stands in what orders it.
-        return BillCase(id: id, info: info, due: due, paid: settledByPaper ? own : paid, open: open && !settledByPaper, name: name, amount: amount, payBy: payBy, state: state, lamp: lamp, spoken: spoken, section: pick.section, how: pick.how, paidTo: paidTo, paidProof: proof)
+        return BillCase(id: id, info: info, due: due, paid: (settledByPaper || isRefundFlow) ? (own ?? paid) : paid, open: open && !settledByPaper && !isRefundFlow && !isInsurerAll, name: name, amount: amount, payBy: payBy, state: state, lamp: lamp, spoken: spoken, section: pick.section, how: pick.how, paidTo: paidTo, paidProof: proof)
     }
 
     /// "10 Dec", with the year when it is not this year's.
@@ -293,11 +327,15 @@ nonisolated enum BillCases {
             if let paid = rest?.paid { rest?.paid = paid.map { p in var p = p; if p.day.isEmpty { p.day = Day(Date(timeIntervalSince1970: p.at), zone).iso }; return p } }
             // All its parts were paid, the last one on its day.
             let last = rest?.left == 0 ? rest?.paid.last : nil
-            let isOpen = open.contains(newest.id) && !byPaper && last == nil
+            let isRestReminder = g.isInsurerRestReminder { state.paidBy(steps[$0.id]!) != nil }
+            let isOpen = open.contains(newest.id) && !byPaper && last == nil && !g.effectiveInsurerPaysAll && !controller.info.isRefundFlow && !isRestReminder
             let paidEntry = isOpen || byPaper ? nil : paidBy(newest, state)
             let paidProof = paidEntry.flatMap(BillMail.paidOf) ?? last.map { p in BillMail.PaidProof(how: steps[p.step] == nil ? BillMail.howYou : BillMail.howMail, who: controller.info.payee, day: p.day, mail: steps[p.step]?.mail ?? 0) } ?? proofOf(controller.info, steps[controller.id]!.mail)
             let paid = paidProof.flatMap { $0.day.isEmpty ? nil : Day($0.day) } ?? (paidProof?.undated == true ? nil : paidEntry.map { Day($0.at, zone) })
             var info = isOpen ? g.owed : controller.info
+            if let src = g.shareSource, src.id != controller.id, g.appliesInsurerShare(src, to: controller) {
+                info = BillJoin.Group.withInsurerShare(info, from: src.info)
+            }
             // A paper that names no account, such as a copy with a day, does not hide the one that is known.
             if isOpen, info.account.isEmpty, info.noPay.isEmpty, let into = BillJoin.paysInto(g)?.info {
                 info.account = into.account
@@ -327,11 +365,22 @@ nonisolated enum BillCases {
             let late = word.map { w in g.items.contains { !$0.info.kind.isEmpty && steps[$0.id]!.at > w.at } } ?? false
             // The words that a paper of the case is paid which do not settle it: another paper asked again after them.
             let back = g.all.lazy.filter { $0.id != g.newest.id }.compactMap { x in state.paidWords(steps[x.id]!).filter { !g.told(x, $0.at) }.max { $0.at < $1.at } }.first
-            if isOpen, let backEntry = back ?? (late ? word : nil) {
+            if isOpen, !isRestReminder, let backEntry = back ?? (late ? word : nil) {
                 c.earlier = backEntry
                 let backProof = BillMail.paidOf(backEntry)
                 let backDay = backProof.flatMap { $0.day.isEmpty ? nil : Day($0.day) } ?? (backProof?.undated == true ? nil : Day(backEntry.at, zone))
                 c.again = BillMail.againWords(c.name, proof: backProof, paid: backDay, today: today)
+            }
+            if isRestReminder, let src = g.shareSource {
+                let restShown = BillTotals.shown(src.info.insurerRest, src.info.currency)
+                if !restShown.isEmpty {
+                    c.senderAsksRest = restShown
+                    c.reminderStep = g.newest.id
+                }
+            }
+            if g.claims.count > 1, let src = g.shareSource, g.hasUnexpectedFee(comparedTo: src.info) {
+                c.reminderFeeFlag = "Fee not assigned yet - check reminder"
+                c.reminderStep = g.newest.id
             }
             if let word, c.earlier == nil { c.asked = BillMail.paidOf(word); return c.asUnknown }
             // The day its first paper came to the folder. A paper of a mail came with that mail. One that the person put in is no old mail: they know what it is.
@@ -364,7 +413,7 @@ nonisolated enum BillCases {
                     if info.number.isEmpty { info.number = c.info.number }
                     if info.pdfHash.isEmpty { info.pdfHash = c.info.pdfHash }
                     if info.txId.isEmpty { info.txId = c.info.txId }
-                    kept = BillCase(id: kept.id, info: info, due: kept.due, paid: kept.paid, open: kept.open, name: kept.name, amount: kept.amount, payBy: kept.payBy, state: kept.state, lamp: kept.lamp, spoken: kept.spoken, section: kept.section, how: kept.how, paidTo: kept.paidTo, papers: kept.papers, sums: kept.sums, compare: kept.compare, again: kept.again, paidProof: kept.paidProof, asked: kept.asked, earlier: kept.earlier, held: kept.held, otherAccount: kept.otherAccount, besideMedical: kept.besideMedical, rest: kept.rest)
+                    kept = BillCase(id: kept.id, info: info, due: kept.due, paid: kept.paid, open: kept.open, name: kept.name, amount: kept.amount, payBy: kept.payBy, state: kept.state, lamp: kept.lamp, spoken: kept.spoken, section: kept.section, how: kept.how, paidTo: kept.paidTo, papers: kept.papers, sums: kept.sums, compare: kept.compare, again: kept.again, paidProof: kept.paidProof, asked: kept.asked, earlier: kept.earlier, held: kept.held, otherAccount: kept.otherAccount, besideMedical: kept.besideMedical, rest: kept.rest, senderAsksRest: kept.senderAsksRest, reminderFeeFlag: kept.reminderFeeFlag, reminderStep: kept.reminderStep)
                 }
                 mergedCases[target] = kept
                 mergedGroups[target] = BillJoin.Group(mergedGroups[target].all + g.all)
@@ -483,12 +532,14 @@ nonisolated enum BillCases {
     /// "Wednesday 30 December", with the year when it is not this year's.
     static func long(_ d: Day, _ today: Day) -> String { "\(weekdays[d.weekday - 1]) \(d.short)" + (d.year == today.year ? "" : " \(d.year)") }
 
-    /// "189 euros 90" for the currencies with a word, "48.50 CHF" for the rest.
+    /// "189 euros 90" for the currencies with a word, "48.50 CHF" for the rest. Uses owner payable for split-share or insurer-pays-all bills.
     static func spokenAmount(_ i: FolderBill.Info) -> String? {
-        if i.amount.isEmpty { return nil }
-        guard let word = words[i.currency] else { return [i.amount, i.currency].filter { !$0.isEmpty }.joined(separator: " ") }
-        let dot = i.amount.lastIndex(of: ".")
-        let units = dot.map { String(i.amount[..<$0]) } ?? i.amount, cents = dot.map { String(i.amount[i.amount.index(after: $0)...]) } ?? ""
+        let amt = i.isRefundFlow ? i.cashPaidShown : (i.isSplitShare || i.insurerPaysAll) ? i.ownerPayable : i.amount
+        let cur = i.isRefundFlow ? i.cashPaidShownCurrency : (i.isSplitShare || i.insurerPaysAll) ? i.ownerPayableCurrency : i.currency
+        if amt.isEmpty { return nil }
+        guard let word = words[cur] else { return [amt, cur].filter { !$0.isEmpty }.joined(separator: " ") }
+        let dot = amt.lastIndex(of: ".")
+        let units = dot.map { String(amt[..<$0]) } ?? amt, cents = dot.map { String(amt[amt.index(after: $0)...]) } ?? ""
         let noun = units == "1" ? word.one : word.many
         return [units, noun, cents.isEmpty || cents.allSatisfy { $0 == "0" } ? nil : cents].compactMap(\.self).joined(separator: " ")
     }

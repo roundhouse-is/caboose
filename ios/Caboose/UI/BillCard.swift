@@ -17,9 +17,18 @@ struct BillCard: View {
     @State private var copied = false
     @State private var pages: CardPages.Paper?
     @State private var more = false
+    @State private var whoPays = false
 
     private var open: Bool { bill.kind == .pay && !live.closed && !bill.ready && (bill.amber || !bill.keepsOnly) }
-    private var edge: Color { bill.differs.isEmpty ? open ? Ink.amber : Ink.edge : Ink.red }
+    private var edge: Color {
+        if !bill.differs.isEmpty { return Ink.red }
+        if let ins = activeInsurer {
+            if ins.isRefundWaiting { return Ink.blue }
+            if ins.unstatedShare || ins.shareCurrencyMismatch { return Ink.amber }
+            if ins.insurerPaysAll { return Ink.edge }
+        }
+        return open ? Ink.amber : Ink.edge
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -37,17 +46,56 @@ struct BillCard: View {
         .choices($explains, "Pick your bank app in the next list.", note: "If it is missing, tap Save Image and open the picture in your bank app.", explained)
         .choices($otherWays, "Try another way", ways)
         .choices($more, "More for this bill", mores)
+        .sheet(isPresented: $whoPays) {
+            if let ins = activeInsurer {
+                let locked = app.asks(bill, in: chat.store, medical: app.medical(bill, in: chat.store))
+                WhoPaysSheet(
+                    name: bill.payee.value ?? "Bill",
+                    insurer: ins,
+                    sourceMail: nil,
+                    today: Day(.now, .current),
+                    locked: locked,
+                    canEdit: false,
+                    onOpenMail: nil,
+                    onChangeAnswer: nil
+                )
+            }
+        }
+    }
+    private var activeInsurer: Bill.Insurer? {
+        if let ins = bill.insurer { return ins }
+        if let c = live.bill, c.info.insurerInvolved || c.info.shareStated || c.info.isRefundFlow {
+            return Bill.Insurer(from: c.info, senderAsksRest: c.senderAsksRest, reminderFeeFlag: c.reminderFeeFlag)
+        }
+        return nil
     }
     private var head: some View {
-        CardHead(kind: "Bill", word: word, color: bill.differs.isEmpty ? open || bill.left != nil ? Ink.amber : Ink.green : Ink.red)
-            .padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading).background(open && bill.differs.isEmpty ? Ink.amberFill : .clear)
+        let dotColor: Color = {
+            if !bill.differs.isEmpty { return Ink.red }
+            if let ins = activeInsurer {
+                if ins.isRefundWaiting { return Ink.blue }
+                if ins.insurerPaysAll { return Ink.soft }
+                if ins.unstatedShare || ins.shareCurrencyMismatch { return Ink.amber }
+            }
+            return open || bill.left != nil ? Ink.amber : Ink.green
+        }()
+        return CardHead(kind: "Bill", word: word, color: dotColor)
+            .padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading).background(open && bill.differs.isEmpty && activeInsurer?.isRefundWaiting != true && activeInsurer?.insurerPaysAll != true ? Ink.amberFill : .clear)
             .accessibilityElement(children: .ignore).accessibilityLabel("Bill. \(word)").accessibilityAddTraits(.isHeader)
     }
     private var word: String {
         switch bill.kind {
         case .several: "Pick one"
         case .collected, .credit, .nothing: "Nothing to do"
-        case .pay: none ? BillWords.nothingWord(live.there.gone?.why) : live.closed ? "Noted as paid" : bill.left != nil ? "Did you pay it?" : !bill.differs.isEmpty ? "Does not match" : bill.ready ? "Ready" : bill.amber && (bill.whole || bill.keepsOnly) ? "Compare" : bill.keepsOnly ? "To pay" : "Not complete"
+        case .pay:
+            if none { return BillWords.nothingWord(live.there.gone?.why) }
+            if let ins = activeInsurer {
+                if ins.isRefundWaiting { return "Refund expected" }
+                if ins.isRefundReceived { return "Refund received" }
+                if ins.insurerPaysAll { return "Insurer pays" }
+                if ins.unstatedShare || ins.shareCurrencyMismatch { return "Check who pays" }
+            }
+            return live.closed ? "Noted as paid" : bill.left != nil ? "Did you pay it?" : !bill.differs.isEmpty ? "Does not match" : bill.ready ? "Ready" : bill.amber && (bill.whole || bill.keepsOnly) ? "Compare" : bill.keepsOnly ? "To pay" : "Not complete"
         }
     }
 
@@ -60,10 +108,61 @@ struct BillCard: View {
         case .pay, .nothing:
             let medical = app.medical(bill, in: chat.store)
             BillFields(bill: bill, store: chat.store, covered: app.asks(bill, in: chat.store, medical: medical), known: medical != nil, closed: live.closed)
+            if let ins = activeInsurer {
+                insurerSection(ins)
+            }
             // A bill that went into Your bills by itself has its payee kept there, so it does not ask again.
             if bill.kind == .pay, BillsKeep.line(bill, temporary: chat.temporary, yours: app.folders.bills != nil) != .kept { keepQuestion }
             Rows(of: entry) { next }
             yours
+        }
+    }
+    @ViewBuilder private func insurerSection(_ ins: Bill.Insurer) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                WhoPaysPill(label: ins.refundFlow ? "Refund" : "Who pays") { whoPays = true }
+                Spacer(minLength: 0)
+            }
+            if ins.isSplitShare {
+                let owner = BillTotals.shown(ins.ownerShare, ins.ownerCurrency)
+                let whole = BillTotals.shown(ins.wholeBill, ins.ownerCurrency)
+                Text(BillWords.glue("Your part \(owner) of \(whole), the insurer pays the rest.")).voice(.body).fixedSize(horizontal: false, vertical: true)
+                if let shareCents = BillTotals.cents(ins.ownerShare), let restCents = BillTotals.cents(ins.insurerRest) {
+                    InsurerSplitBar(
+                        leadCents: shareCents,
+                        restCents: restCents,
+                        leadLabel: "You: \(owner)",
+                        restLabel: "Insurer: \(BillTotals.shown(ins.insurerRest, ins.ownerCurrency)) (not your debt)"
+                    )
+                }
+            } else if ins.insurerPaysAll {
+                let cur = ins.ownerCurrency
+                Text(BillWords.glue("0.00\(cur.isEmpty ? "" : " \(cur)") yours · Insurer pays \(BillTotals.shown(ins.wholeBill, cur)).")).voice(.body).fixedSize(horizontal: false, vertical: true)
+            } else if ins.unstatedShare || ins.shareCurrencyMismatch {
+                LampLine(text: "Check who pays", lamp: .amber)
+            } else if ins.isRefundWaiting {
+                let cashCur = ins.cashPaidCurrency.isEmpty ? ins.ownerCurrency : ins.cashPaidCurrency
+                let waitCur = ins.refundCurrency.isEmpty ? cashCur : ins.refundCurrency
+                let hasWait = ins.refundState == FolderBill.refundExpected && !ins.refundExpected.isEmpty
+                LampLine(text: "Paid full - Refund expected", lamp: .blue)
+                Text(hasWait
+                    ? "Cash paid \(BillWords.glue(BillTotals.shown(ins.cashPaid, cashCur))) · Waiting \(BillWords.glue(BillTotals.shown(ins.refundExpected, waitCur)))"
+                    : "Cash paid \(BillWords.glue(BillTotals.shown(ins.cashPaid, cashCur))) · Refund expected · sum not stated yet")
+                    .voice(.small, Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if ins.isRefundReceived {
+                let cashCur = ins.cashPaidCurrency.isEmpty ? ins.ownerCurrency : ins.cashPaidCurrency
+                LampLine(text: "Paid full · Refund received", lamp: .green)
+                Text("Cash paid \(BillWords.glue(BillTotals.shown(ins.cashPaid, cashCur)))")
+                    .voice(.small, Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !ins.senderAsksRest.isEmpty {
+                Text("Sender asks for the rest: \(BillWords.glue(ins.senderAsksRest)).").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+            }
+            if !ins.reminderFeeFlag.isEmpty {
+                LampLine(text: ins.reminderFeeFlag, lamp: .amber)
+            }
         }
     }
     /// The person said that there is nothing to pay on it.
@@ -123,7 +222,17 @@ struct BillCard: View {
 
     @ViewBuilder private var next: some View {
         let live = self.live
-        if live.closed { BillDone(bill: bill, there: live.there, temporary: chat.temporary) { chat.unpaid(entry) }; shows }
+        if live.closed { BillDone(bill: bill, there: live.there, insurer: activeInsurer, temporary: chat.temporary) { chat.unpaid(entry) }; shows }
+        else if let ins = activeInsurer, ins.unstatedShare || ins.shareCurrencyMismatch {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Do you pay all of this bill? Answer in Your bills before paying.").voice(.body).fixedSize(horizontal: false, vertical: true)
+                if let fid = bill.keptIn ?? live.there.folder, let step = live.bill?.id ?? (live.there.step == 0 ? nil : live.there.step) {
+                    Button("Check who pays") { router.path.append(.bill(BillPlace(folder: fid, step: step))) }.buttonStyle(MainButton())
+                }
+                Button("Pay") {}.buttonStyle(OutlineButton()).disabled(true)
+            }
+        }
+        else if let ins = activeInsurer, ins.insurerPaysAll || ins.isRefundFlow { EmptyView() }
         else if let d = bill.differs.first { differ(d) }
         else if bill.accounts.count > 1 { accounts }
         else if bill.asksSum { sums }
@@ -312,8 +421,9 @@ struct BillCard: View {
     private func mores() -> [Choice] {
         // The actions both phones have come first, in the order of Android; then what only this phone has.
         var all: [Choice] = []
+        let paidTitle = activeInsurer?.isSplitShare == true ? bill.money.map { "I paid \($0)" } ?? "I paid it" : "I paid it"
         if !bill.keepsOnly, !chat.temporary, bill.reminder == nil { all.append(Choice(label: "Remind me", icon: "bell") { asksReminder = true }) }
-        if !bill.keepsOnly { all.append(Choice(label: "I paid it", icon: "checkmark.circle") { asksReminder = false; chat.paid(entry) }) }
+        if !bill.keepsOnly { all.append(Choice(label: paidTitle, icon: "checkmark.circle") { asksReminder = false; chat.paid(entry) }) }
         // A notice of a fine or a fee has more days than the one to pay by.
         if bill.original != nil, chat.scanning == nil { all.append(Choice(label: "What else does it say?", icon: "text.magnifyingglass") { chat.letter(of: entry) }) }
         if bill.due.value == nil { all.append(Choice(label: "Add the date to pay by", icon: "calendar") { sheet = .form }) }
@@ -373,12 +483,24 @@ struct BillCard: View {
 
 /// What stands on a bill that the person said is paid.
 private struct BillDone: View {
-    let bill: Bill, there: BillPaid.Answer, temporary: Bool, undo: () -> Void
+    let bill: Bill, there: BillPaid.Answer, insurer: Bill.Insurer?, temporary: Bool, undo: () -> Void
     var body: some View {
         Group {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Lamp(color: Ink.green)
-                Text(bill.paid == nil ? BillWords.paidThere(there.bill?.state ?? "") : "Noted as paid on \(bill.paid.flatMap { BillWords.day(BillCheck.day($0)) } ?? ""). " + (temporary ? "This chat is temporary, so it is not kept." : "The bill is filed in this chat.")).voice(.body)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Lamp(color: Ink.green)
+                    if let insurer, insurer.isSplitShare {
+                        Text(bill.paid.flatMap { Day(BillCheck.day($0)) }.map { "Paid \(BillCases.short($0, Day(.now, .current))) · nothing left open." } ?? (there.bill?.state.isEmpty == false ? there.bill!.state : "Paid · nothing left open."))
+                            .voice(.body)
+                    } else {
+                        Text(bill.paid == nil ? BillWords.paidThere(there.bill?.state ?? "") : "Noted as paid on \(bill.paid.flatMap { BillWords.day(BillCheck.day($0)) } ?? ""). " + (temporary ? "This chat is temporary, so it is not kept." : "The bill is filed in this chat.")).voice(.body)
+                    }
+                }
+                if let insurer, insurer.isSplitShare, !insurer.insurerRest.isEmpty {
+                    Text("Insurer rest: \(BillWords.glue(BillTotals.shown(insurer.insurerRest, insurer.ownerCurrency))) (not your debt)")
+                        .voice(.small, Ink.soft)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .accessibilityElement(children: .combine)
             Button("Not paid after all", action: undo).buttonStyle(OutlineButton())

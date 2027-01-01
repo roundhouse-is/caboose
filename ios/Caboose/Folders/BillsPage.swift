@@ -84,6 +84,7 @@ nonisolated enum BillsPage {
         if BillSide.asks(c.info) { return "Did you send this invoice?" }
         if c.compare != nil { return "May be the same bill as another one" }
         if doubted(c.info) { return "There may be nothing to pay" }
+        if c.info.unstatedShare || c.info.shareCurrencyMismatch { return "Check who pays" }
         if c.unknown { return nil }
         if c.info.check, ask(c.info) == .account { return "The account needs a check" }
         if c.info.missing.contains(FolderBill.amount) { return "The amount could not be read" }
@@ -94,7 +95,7 @@ nonisolated enum BillsPage {
     /// `need` on a row of Have a look. Several bills of one mail ask the same, so their sums tell them apart.
     static func look(_ c: BillCase) -> String { [c.asked == nil ? "" : sum(c), need(c) ?? ""].filter { !$0.isEmpty }.joined(separator: ". ") }
     /// True when the page of `c` asks the person for its amount or its day before anything else.
-    static func asks(_ c: BillCase) -> Bool { need(c) != nil && c.compare == nil && c.asked == nil && (c.info.check || !c.info.missing.isEmpty) }
+    static func asks(_ c: BillCase) -> Bool { !c.info.unstatedShare && !c.info.shareCurrencyMismatch && need(c) != nil && c.compare == nil && c.asked == nil && (c.info.check || !c.info.missing.isEmpty) }
     /// Nothing names who sent the bill. The person looks at its paper before they pay anybody.
     static func nameless(_ c: BillCase) -> Bool { c.name == BillCases.nameless }
 
@@ -107,13 +108,17 @@ nonisolated enum BillsPage {
     /// The state of a bill in one line: "Late, 2 days", "Reminder 1, pay by Mon 28 Dec", "Pay by Wed 30 Dec".
     static func line(_ c: BillCase) -> String {
         if let n = need(c) { return n }
+        if !c.senderAsksRest.isEmpty || c.info.insurerPaysAll || c.info.isRefundFlow { return c.state }
         if !c.open || c.unknown || c.payBy.isEmpty { return c.state }
         if c.state == "To pay" { return c.payBy }
         if c.state.hasPrefix("Due ") || c.state.hasPrefix("Late") { return c.state }
         return "\(c.state), \(c.payBy.prefix(1).lowercased() + c.payBy.dropFirst())"
     }
     /// The sum of a bill, blank when none could be read: a currency alone says nothing.
-    static func sum(_ c: BillCase) -> String { c.info.amount.isEmpty ? "" : c.amount }
+    static func sum(_ c: BillCase) -> String {
+        if c.info.isSplitShare || c.info.insurerPaysAll || c.info.isRefundFlow { return c.amount }
+        return c.info.amount.isEmpty ? "" : c.amount
+    }
     static func lamp(_ c: BillCase) -> BillCase.Lamp { need(c) != nil ? .amber : c.lamp }
 
     /// What the bill is for, as far as its paper says: "Treatment on 14 Oct", "Electricity". Blank when nothing does, and for a medical bill while the
@@ -124,8 +129,46 @@ nonisolated enum BillsPage {
         let what = c.info.sub.what.trimmingCharacters(in: .whitespaces), word = c.section == "fines" || c.section == "taxes" ? c.info.paperWord.trimmingCharacters(in: .whitespaces) : "", s = what.isEmpty ? word : what
         return s.prefix(1).uppercased() + s.dropFirst()
     }
-    /// The last line of a row: what was paid of the bill, else what it is for.
-    static func note(_ c: BillCase, _ today: Day, shut: Bool) -> String { c.open && !c.part.isEmpty ? c.part : about(c, today, shut: shut) }
+    /// Exact STE-100 split-bill sentence for a stated partial share.
+    static func splitLine(_ i: FolderBill.Info) -> String {
+        let owner = BillTotals.shown(i.ownerShare, i.ownerPayableCurrency)
+        let whole = BillTotals.shown(i.wholeBill, i.currency)
+        return "Your part \(owner) of \(whole), the insurer pays the rest."
+    }
+    /// Short row/Your-turn line for a stated partial share.
+    static func splitShortLine(_ i: FolderBill.Info) -> String {
+        "Your part of \(BillTotals.shown(i.wholeBill, i.currency)). Insurer pays the rest."
+    }
+    /// Button text for marking a bill paid (owner share amount when split share).
+    static func paidButton(_ c: BillCase) -> String {
+        c.info.isSplitShare && !c.amount.isEmpty ? "I paid \(c.amount)" : "I paid it"
+    }
+    /// Button text for paying a bill (owner share amount when split share).
+    static func payButton(_ c: BillCase) -> String {
+        c.info.isSplitShare && !c.amount.isEmpty ? "Pay \(c.amount)" : "Pay"
+    }
+    /// The last line of a row: insurer reminder/share/refund context, what was paid of the bill, else what it is for.
+    static func note(_ c: BillCase, _ today: Day, shut: Bool) -> String {
+        if !c.senderAsksRest.isEmpty {
+            return "Sender asks for the rest: \(c.senderAsksRest)." + (c.reminderFeeFlag.isEmpty ? "" : " \(c.reminderFeeFlag)")
+        }
+        if c.info.isSplitShare {
+            if c.open { return splitShortLine(c.info) }
+            let rest = BillTotals.shown(c.info.insurerRest, c.info.currency)
+            return rest.isEmpty ? "" : "Insurer rest: \(rest) (not your debt)"
+        }
+        if c.info.isRefundWaiting {
+            let cash = BillTotals.shown(c.info.cashPaidShown, c.info.cashPaidShownCurrency)
+            let wait = c.info.refundState == FolderBill.refundExpected && !c.info.refundExpected.isEmpty
+                ? BillTotals.shown(c.info.refundExpected, c.info.refundCurrency.isEmpty ? c.info.cashPaidShownCurrency : c.info.refundCurrency)
+                : ""
+            return wait.isEmpty ? "Cash paid \(cash) · sum not stated yet" : "Cash paid \(cash) · Waiting \(wait)"
+        }
+        if c.info.isRefundReceived {
+            return "Cash paid \(BillTotals.shown(c.info.cashPaidShown, c.info.cashPaidShownCurrency))"
+        }
+        return c.open && !c.part.isEmpty ? c.part : about(c, today, shut: shut)
+    }
     static func spoken(_ c: BillCase, _ today: Day, shut: Bool) -> String { [c.name, BillCases.spokenAmount(c.info), line(c), note(c, today, shut: shut)].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: ". ") + "." }
 
     /// The days of the bills behind "2 more": "Wed 30 and Thu 31 Dec", or the first and the last of more.
@@ -161,7 +204,7 @@ nonisolated enum BillsPage {
     /// What the sums of the month leave out, or blank. `unknown` are those of the month that may be paid already. The page asks about them and lists them by themselves.
     static func notCounted(_ cases: [BillCase], unknown: Int = 0) -> String {
         let open = cases.filter { $0.open && (!$0.unknown || need($0) != nil) }, none = open.count { $0.info.missing.contains(FolderBill.amount) }
-        let other = open.count { !$0.info.missing.contains(FolderBill.amount) && ($0.info.check || $0.compare != nil || $0.asked != nil || nameless($0)) }
+        let other = open.count { !$0.info.missing.contains(FolderBill.amount) && ($0.info.check || $0.info.unstatedShare || $0.info.shareCurrencyMismatch || $0.compare != nil || $0.asked != nil || nameless($0)) }
         return [none == 0 ? nil : none == 1 ? "1 bill without an amount is not counted." : "\(none) bills without an amount are not counted.",
                 other == 0 ? nil : other == 1 ? "1 bill that needs a look is not counted." : "\(other) bills that need a look are not counted.",
                 unknown == 0 ? nil : unknown == 1 ? "1 older bill may be paid already, so it is not counted." : "\(unknown) older bills may be paid already, so they are not counted."].compactMap(\.self).joined(separator: " ")
@@ -379,10 +422,10 @@ nonisolated enum BillsPage {
     enum Way: String { case upi = "UPI", bank = "BANK", page = "PAGE", code = "CODE", copy = "COPY", paper = "PAPER" }
 
     /// What the page of `c` offers, the best way first, which is its main button. Empty when there is nothing to pay, and while the person is
-    /// asked which of two accounts is right. With `codeFirst` a UPI code is
+    /// asked which of two accounts is right, or while an insurer share is unstated or mismatched. With `codeFirst` a UPI code is
     /// shown to be scanned, for a phone that does not say which app opens its link.
     static func ways(_ c: BillCase, codeFirst: Bool = false) -> [Way] {
-        if !c.open || c.held != nil || BillSide.asks(c.info) || doubted(c.info) { return [] }
+        if !c.open || c.held != nil || BillSide.asks(c.info) || doubted(c.info) || c.info.unstatedShare || c.info.shareCurrencyMismatch || c.info.insurerPaysAll || c.info.isRefundFlow { return [] }
         let l = known(c.info, codeFirst)
         return nameless(c) ? [.paper] + l.filter { $0 != .paper } : l
     }
@@ -393,29 +436,31 @@ nonisolated enum BillsPage {
         let l = [page, code].compactMap(\.self)
         return l.isEmpty ? [.paper] : l
     }
-    /// A code on the bill that asks for the same sum as the bill, or for none. After a fee was added the old code asks for too little.
+    /// A code on the bill that asks for the same sum as the bill (owner payable for split shares), or for none. After a fee or share change the old code asks for too much or too little.
     private static func printed(_ i: FolderBill.Info) -> Payment? {
-        i.codes.lazy.compactMap { BillCode.read($0) }.first { $0.misread != true && ($0.amount == nil || i.amount.isEmpty || BillTotals.cents($0.amount!) == BillTotals.cents(i.amount)) && sameCoin($0, i) && ($0.kind == .upi || $0.account == nil || i.account.isEmpty || $0.account == i.account) }
+        let payable = i.ownerPayable, coin = i.ownerPayableCurrency
+        return i.codes.lazy.compactMap { BillCode.read($0) }.first { $0.misread != true && ($0.amount == nil || payable.isEmpty || BillTotals.cents($0.amount!) == BillTotals.cents(payable)) && sameCoin($0, coin) && ($0.kind == .upi || $0.account == nil || i.account.isEmpty || $0.account == i.account) }
     }
     /// A sign such as € is no code of a currency, so it is no other one.
-    private static func sameCoin(_ p: Payment, _ i: FolderBill.Info) -> Bool { i.currency.count != 3 || !i.currency.allSatisfy(\.isLetter) || p.currency.isEmpty || p.currency.uppercased() == i.currency.uppercased() }
+    private static func sameCoin(_ p: Payment, _ currency: String) -> Bool { currency.count != 3 || !currency.allSatisfy(\.isLetter) || p.currency.isEmpty || p.currency.uppercased() == currency.uppercased() }
     /// The link that hands the payment to a UPI app.
     static func upi(_ i: FolderBill.Info) -> String? { printed(i).flatMap { $0.kind == .upi ? $0.text : nil } }
-    /// What the code sheet draws: the code of the bill, or one made of its account, amount and payee. Nil when there is neither.
+    /// What the code sheet draws: the code of the bill, or one made of its account, owner payable amount and payee. Nil when there is neither.
     static func code(_ i: FolderBill.Info) -> Bill? {
+        let payable = i.ownerPayable, coin = i.ownerPayableCurrency
         if let p = printed(i) {
             var b = Bill()
             b.payee = .init(p.payee, .code); b.account = .init(p.account, .code); b.amount = .init(p.amount, .code); b.reference = .init(p.reference, .code)
             b.currency = p.currency; b.code = p; b.scheme = p.kind == .upi ? "upi" : nil
             return b
         }
-        return !i.account.isEmpty && BillCode.make(payee: i.payee, account: i.account, amount: i.amount.isEmpty ? nil : i.amount, currency: i.currency, reference: i.reference.isEmpty ? nil : i.reference) != nil ? details(i) : nil
+        return !i.account.isEmpty && BillCode.make(payee: i.payee, account: i.account, amount: payable.isEmpty ? nil : payable, currency: coin, reference: i.reference.isEmpty ? nil : i.reference) != nil ? details(i) : nil
     }
-    /// The fields to copy into a bank app.
+    /// The fields to copy into a bank app. Uses owner payable for split-share bills so full insurer sums never reach the bank handoff.
     static func details(_ i: FolderBill.Info) -> Bill {
         func field(_ s: String) -> Bill.Field { .init(s.isEmpty ? nil : s, .printed) }
         var b = Bill()
-        b.payee = field(i.payee); b.account = field(i.account); b.amount = field(i.amount); b.reference = field(i.reference); b.currency = i.currency
+        b.payee = field(i.payee); b.account = field(i.account); b.amount = field(i.ownerPayable); b.reference = field(i.reference); b.currency = i.ownerPayableCurrency
         return b
     }
     /// The same for the payment card, when the person typed the sum. Nil when the paper says it, and then the card reads the paper.
@@ -427,11 +472,18 @@ nonisolated enum BillsPage {
         var typed: Bill?, account = "", folder: UUID?, paper: Int?
         /// The sum of `typed` is what is left of the bill.
         var rest = false
+        /// Insurer split / unstated / refund metadata carried to the chat `BillCard`.
+        var insurer: Bill.Insurer? = nil
     }
     static func said(_ i: FolderBill.Info) -> Said { .init(typed: own(i), account: i.chosen == i.account ? i.chosen : "") }
     static func said(_ c: BillCase, _ folder: UUID? = nil) -> Said {
         var s = said(c.info)
-        if c.rest != nil { s.rest = true; if s.typed == nil { s.typed = details(c.info) } }
+        if c.info.isSplitShare || c.info.insurerInvolved || c.info.isRefundFlow {
+            s.insurer = Bill.Insurer(from: c.info, senderAsksRest: c.senderAsksRest, reminderFeeFlag: c.reminderFeeFlag)
+        }
+        if c.info.isSplitShare {
+            if s.typed == nil { s.typed = details(c.info) }
+        } else if c.rest != nil { s.rest = true; if s.typed == nil { s.typed = details(c.info) } }
         if s.account.isEmpty, c.current?.info.account.isEmpty ?? true { s.account = c.info.account }
         s.folder = folder; s.paper = c.current?.mail
         return s
@@ -441,8 +493,9 @@ nonisolated enum BillsPage {
     struct Changed: Equatable { let line: String, button: String, left: Bool }
     /// What a card for `amount` says of its bill `c`, or nil when the card is right. `left`: the card is for what was left of the bill.
     static func changed(_ c: BillCase?, _ amount: String?, left: Bool) -> Changed? {
-        guard let c, c.open, BillTotals.cents(c.info.amount) != amount.flatMap(BillTotals.cents) else { return nil }
+        guard let c, c.open, !c.info.unstatedShare, !c.info.shareCurrencyMismatch, BillTotals.cents(c.info.ownerPayable) != amount.flatMap(BillTotals.cents) else { return nil }
         if c.rest != nil { return .init(line: "\(c.partly).", button: "Pay what is left", left: true) }
+        if c.info.isSplitShare { return .init(line: splitLine(c.info), button: "Pay \(c.amount)", left: false) }
         return left ? .init(line: "The part you paid was taken back, so \(c.amount) is to pay.", button: "Pay the whole sum", left: false) : nil
     }
     /// "bluebird.example" of a link.

@@ -43,7 +43,7 @@ nonisolated enum RecipeParts {
                 if !needs.isEmpty || senders > 0 { add(.look(needs, senders: senders)) }
             } else if b.block == "totals" {
                 let m = BillTotals.month(cases, today: today)
-                if !first, !m.due.isEmpty || !m.settled.isEmpty || !m.coinless.isEmpty { add(.totals(m, notCounted: BillsPage.notCounted(cases, unknown: m.unknown.count))) }
+                if !first, !m.due.isEmpty || !m.settled.isEmpty || !m.coinless.isEmpty || !m.insurerRest.isEmpty || !m.refundWaiting.isEmpty || m.refundUnstatedCount > 0 { add(.totals(m, notCounted: BillsPage.notCounted(cases, unknown: m.unknown.count))) }
             } else if isBills(b) { all = BillsPage.allLine(cases, today).map { .all($0) } }
             else if isSubs(b) { let l = BillsPage.taken(cases, today); if !l.isEmpty { add(.subs(l)) } }
             else if b.block == "papers", !bills { add(.papers) } else if b.block == "mails", !bills { add(.mails) }

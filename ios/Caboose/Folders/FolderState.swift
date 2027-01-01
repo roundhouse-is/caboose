@@ -351,10 +351,14 @@ nonisolated struct FolderState: Sendable {
         return out
     }
     /// The words that settle a bill: those about it, and for the newest paper of a case those about its copies too, see `BillJoin.Group.told`.
+    /// When a later full-sum reminder arrives after the owner paid their partial share, the earlier share-stated payment keeps owner debt closed.
     private static func shared(_ words: [Int: [FolderEntry]], _ groups: [BillJoin.Group]) -> [Int: [FolderEntry]] {
         guard !words.isEmpty else { return words }
         return groups.reduce(into: words) { out, g in
-            let l = g.all.flatMap { x in (words[x.id] ?? []).filter { g.told(x, $0.at) } }
+            var l = g.all.flatMap { x in (words[x.id] ?? []).filter { g.told(x, $0.at) } }
+            if l.isEmpty, g.isInsurerRestReminder({ words[$0.id]?.isEmpty == false }) {
+                l = g.all.filter { $0.id != g.newest.id && $0.info.shareStated && !$0.info.isRefundFlow }.flatMap { words[$0.id] ?? [] }
+            }
             if !l.isEmpty { out[g.newest.id] = l }
         }
     }
@@ -403,8 +407,8 @@ nonisolated struct FolderState: Sendable {
 
     /// The steps of bills that a later paper of their case has taken over, see `BillJoin.superseded`.
     private var taken: Set<Int> { BillJoin.superseded(groups) }
-    /// The steps of cases that a receipt, paid invoice or direct debit settles, whatever the order within one mail.
-    private var settledCases: Set<Int> { Set(groups.filter(\.done).flatMap { $0.all.map(\.id) }) }
+    /// The steps of cases that a receipt, paid invoice, direct debit, insurer-pays-all, or paid-full refund settles, whatever the order within one mail.
+    private var settledCases: Set<Int> { Set(groups.filter { $0.done || $0.effectiveInsurerPaysAll || $0.newest.info.isRefundFlow }.flatMap { $0.all.map(\.id) }) }
     /// The start and leg of `x` as the chain of newer readings leaves it, as `FolderTrip.of` reads them.
     private func effective(_ x: FolderEntry) -> (String, Leg)? {
         var old: (String, Leg)?
@@ -432,12 +436,12 @@ nonisolated struct FolderState: Sendable {
         }
     }
     private var activeSteps: [FolderEntry] {
-        let taken = taken, settled = settledCases, partly = groups.filter { $0.rest != nil }
+        let taken = taken, settled = settledCases, partly = groups.filter { $0.rest != nil || $0.owed.isSplitShare || $0.owed.unstatedShare || $0.owed.shareCurrencyMismatch }
         return now.filter { e in
             guard e.kind == .step, !over(e), !taken.contains(e.id), !settled.contains(e.id), !covered(e), !(e.label == FolderBill.pay && notOwed.contains(e.mail) && !billSteps.contains(e.id)) else { return false }
             return true
         }.map { e in
-            // What is left to pay of a bill, when a part of it was paid.
+            // What is left to pay of a bill, or the owner's stated share / unstated gate.
             guard let g = partly.first(where: { $0.newest.id == e.id }) else { return e }
             var e = e; e.words = FolderBill.words(g.owed); return e
         }
@@ -464,8 +468,8 @@ nonisolated struct FolderState: Sendable {
     var openSteps: [FolderEntry] { let unknown = unknownBills; return stepCards.filter { $0.yours && !unknown.contains($0.id) } }
     /// The steps of the bills of which nobody knows whether they are paid, see `BillCases.unknown`. They stay on the page, and nothing calls them open, due or late.
     var unknownBills: Set<Int> { Set(unknownCases.flatMap { $0.papers.map(\.step) }) }
-    /// Also what may be a second copy of a bill that is listed: that one asks for the money, or is paid, and the page asks whether they are the same. And what the person may have sent themselves.
-    private var unknownCases: [BillCase] { unknown { bills.isEmpty ? [] : BillCases.of(self, zone: zone, today: today).filter { $0.unknown || $0.open && ($0.compare?.rule == BillJoin.copy || BillSide.asks($0.info)) } } }
+    /// Also what may be a second copy of a bill that is listed, what the person may have sent themselves, and insurer bills whose share is unstated or has a currency mismatch.
+    private var unknownCases: [BillCase] { unknown { bills.isEmpty ? [] : BillCases.of(self, zone: zone, today: today).filter { $0.unknown || $0.open && ($0.compare?.rule == BillJoin.copy || BillSide.asks($0.info) || $0.info.unstatedShare || $0.info.shareCurrencyMismatch) } } }
     /// The open bills that are not called late on the day after theirs, because a direct debit may have paid them and the page asks that then. Notices are planned ahead.
     var collectedBills: Set<Int> {
         guard bills.contains(where: { BillPaper.settled.contains($0.1.paper) }) else { return [] }

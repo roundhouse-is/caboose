@@ -2177,7 +2177,16 @@ struct FolderPage: View {
                                 Button("Reply") { replying = e }.buttonStyle(MainButton()).accessibilityLabel("Reply: \(e.words)")
                             }
                             // A bill to pay is done once it is paid, so its card says so, as the main action.
-                            if e.label == FolderBill.pay {
+                            if e.label == FolderBill.pay, let info = FolderBill.of(e) {
+                                if info.unstatedShare || info.shareCurrencyMismatch {
+                                    Button("Check who pays") { router.path.append(.bill(BillPlace(folder: f.id, step: e.id))) }.buttonStyle(OutlineButton())
+                                } else if info.isSplitShare {
+                                    let owner = BillTotals.shown(info.ownerShare, info.ownerPayableCurrency)
+                                    Button("I paid \(owner)") { did(f, step: e) }.buttonStyle(MainButton()).accessibilityLabel("I paid \(owner): \(e.words)")
+                                } else if !info.insurerPaysAll && !info.isRefundFlow {
+                                    Button("I paid it") { did(f, step: e) }.buttonStyle(MainButton()).accessibilityLabel("I paid it: \(e.words)")
+                                }
+                            } else if e.label == FolderBill.pay {
                                 Button("I paid it") { did(f, step: e) }.buttonStyle(MainButton()).accessibilityLabel("I paid it: \(e.words)")
                             } else {
                                 Button(CoverPart.button(e)) { did(f, step: e) }.buttonStyle(OutlineButton()).accessibilityLabel("\(CoverPart.button(e)): \(e.words)")

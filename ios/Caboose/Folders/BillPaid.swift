@@ -56,6 +56,9 @@ nonisolated enum BillPaid {
             for (n, c) in cases.enumerated() { for p in c.papers {
                 if papers[p.mail] == nil { papers[p.mail] = (n, p.step) }
                 if let sum = BillTotals.cents(p.info.amount) { sums[Sum(cents: sum, due: p.info.due), default: []].append((n, p)) }
+                if p.info.isSplitShare, let share = BillTotals.cents(p.info.ownerPayable) {
+                    sums[Sum(cents: share, due: p.info.due), default: []].append((n, p))
+                }
             } }
         }
 
@@ -106,8 +109,10 @@ nonisolated enum BillPaid {
         func key(_ s: String) -> String { BillJoin.key(s).uppercased() }
         func fits(_ a: String, _ b: String) -> Bool { a.isEmpty || b.isEmpty || a == b }
         let number = key(card.reference), own = key(paper.number), named = !own.isEmpty && (number == own || number == key(paper.reference) && names(card.reference, own))
-        guard named, !card.due.isEmpty, card.due == paper.due, let sum = BillTotals.cents(card.amount), sum == BillTotals.cents(paper.amount) else { return false }
-        return fits(key(card.account), key(paper.account)) && fits(card.currency.uppercased(), paper.currency.uppercased()) && BillJoin.sender(card, paper)
+        guard named, !card.due.isEmpty, card.due == paper.due, let sum = BillTotals.cents(card.amount),
+              sum == BillTotals.cents(paper.amount) || (paper.isSplitShare && sum == BillTotals.cents(paper.ownerPayable)) else { return false }
+        let paperCur = paper.isSplitShare && sum == BillTotals.cents(paper.ownerPayable) ? paper.ownerPayableCurrency : paper.currency
+        return fits(key(card.account), key(paper.account)) && fits(card.currency.uppercased(), paperCur.uppercased()) && BillJoin.sender(card, paper)
     }
     /// Whether `own`, the number of a bill, stands in the words of a transfer. The 12 of a small shop is not in its customer number 4125.
     private static func names(_ reference: String, _ own: String) -> Bool {
@@ -132,12 +137,14 @@ extension FolderWork {
     func tellPaid(_ b: Bill, on: Day? = nil, _ shelf: BillPaid.Shelf? = nil) -> (() -> Void)? {
         let a = (shelf ?? billShelf()).of(b)
         guard a.say == .open, a.kept, let c = a.bill, let f = a.folder.flatMap({ store.folder($0) }) else { return nil }
-        // Nobody can say how much of a sum in another currency that is.
-        if !b.currency.isEmpty, !c.info.currency.isEmpty, b.currency.uppercased() != c.info.currency.uppercased() { return nil }
-        if let amount = b.amount.value, let sum = BillTotals.cents(amount), let owed = BillTotals.cents(c.info.amount), sum < owed {
+        // Nobody can say how much of a sum in another currency that is. Never record a partial payment when owner pays their full stated share.
+        let owedCurrency = c.info.ownerPayableCurrency
+        if !b.currency.isEmpty, !owedCurrency.isEmpty, b.currency.uppercased() != owedCurrency.uppercased() { return nil }
+        if !c.info.unstatedShare, !c.info.shareCurrencyMismatch, let amount = b.amount.value, let sum = BillTotals.cents(amount), let owed = BillTotals.cents(c.info.ownerPayable), sum < owed {
             guard partBill(f, step: c.id, amount: amount) != nil else { return nil }
             return { [self] in if let f = store.folder(f.id) { partBack(f, step: c.id, amount: amount) } }
         }
+        if c.info.unstatedShare || c.info.shareCurrencyMismatch || c.info.insurerPaysAll || c.info.isRefundFlow { return nil }
         let ids = on.map { [paidOn(f, step: a.step, $0)].compactMap(\.self) } ?? (c.unknown ? oldPaid(f, [c.id]) : [done(f, step: c.id)].compactMap(\.self))
         return ids.isEmpty ? nil : { [self] in if let f = store.folder(f.id) { untell(f, ids) } }
     }

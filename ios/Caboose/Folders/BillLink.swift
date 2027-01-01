@@ -54,7 +54,7 @@ nonisolated enum BillLink {
     private static func exact(_ a: FolderBill.Info, _ b: FolderBill.Info) -> Bool {
         func key(_ s: String) -> String { BillJoin.key(s).uppercased() }
         let number = key(a.reference), sum = BillTotals.cents(a.amount)
-        return BillJoin.sender(a, b) && (!number.isEmpty && (number == key(b.reference) || number == key(b.number)) || sum != nil && sum == BillTotals.cents(b.amount) && !a.due.isEmpty && a.due == b.due)
+        return BillJoin.sender(a, b) && (!number.isEmpty && (number == key(b.reference) || number == key(b.number)) || sum != nil && (sum == BillTotals.cents(b.amount) || b.isSplitShare && sum == BillTotals.cents(b.ownerPayable)) && !a.due.isEmpty && a.due == b.due)
     }
 
     static func card(_ b: Bill) -> Card {

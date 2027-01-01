@@ -110,9 +110,57 @@ nonisolated enum BillJoin {
         var head: Item { items[0] }
         /// The paper that says what is owed now.
         var newest: Item { claims[claims.count - 1] }
-        /// The `newest` paper with what is left to pay of it.
+        /// The newest stated partial-share or insurer-pays-all item in this group, if any.
+        var shareSource: Item? {
+            all.last { $0.info.shareStated && !$0.info.isRefundFlow && !$0.info.shareCurrencyMismatch && ($0.info.hasInsurerRest || $0.info.insurerPaysAll) }
+        }
+        /// True when `src`'s stated share metadata applies to `item` (no refund conflict, compatible currency, no different higher owner share).
+        func appliesInsurerShare(_ src: Item, to item: Item) -> Bool {
+            guard !item.info.isRefundFlow, !item.info.shareCurrencyMismatch else { return false }
+            let sameCoin = src.info.currency.isEmpty || item.info.currency.isEmpty || src.info.currency.caseInsensitiveCompare(item.info.currency) == .orderedSame
+            guard sameCoin else { return false }
+            if item.id == src.id { return true }
+            return !item.info.shareStated || BillTotals.cents(item.info.ownerShare) == BillTotals.cents(src.info.ownerShare)
+        }
+        /// Carries `src`'s insurer share fields onto `target` without changing `target`'s paper kind, due day, number, lines, or account.
+        static func withInsurerShare(_ target: FolderBill.Info, from src: FolderBill.Info) -> FolderBill.Info {
+            var o = target
+            o.totalAmount = src.wholeBill
+            o.ownerShare = src.ownerShare
+            o.ownerShareCurrency = src.ownerShareCurrency.isEmpty ? src.currency : src.ownerShareCurrency
+            o.shareQuote = src.shareQuote
+            o.shareSourceMail = src.shareSourceMail
+            o.insurerInvolved = true
+            o.shareStated = true
+            if o.insurerName.isEmpty { o.insurerName = src.insurerName }
+            if src.typed.contains(FolderBill.share), !o.typed.contains(FolderBill.share) { o.typed.append(FolderBill.share) }
+            return o
+        }
+        /// True when this group's effective state is insurer-pays-all (0.00 owner share).
+        var effectiveInsurerPaysAll: Bool {
+            if newest.info.insurerPaysAll { return true }
+            guard let src = shareSource, src.info.insurerPaysAll else { return false }
+            return appliesInsurerShare(src, to: newest)
+        }
+        /// True when a later reminder/follow-up paper arrived asking again after the owner paid their partial share (or when insurer pays all).
+        func isInsurerRestReminder(_ paidAt: (Item) -> Bool) -> Bool {
+            guard claims.count > 1, !settled(newest.info), asks(newest.info), let src = shareSource, appliesInsurerShare(src, to: newest) else { return false }
+            return src.info.insurerPaysAll || all.contains { $0.id != newest.id && $0.info.shareStated && !$0.info.isRefundFlow && paidAt($0) }
+        }
+        /// True when the newest follow-up paper adds a fee/interest/cost line or asks for more than `base.wholeBill` in the same currency.
+        func hasUnexpectedFee(comparedTo base: FolderBill.Info) -> Bool {
+            guard claims.count > 1, !settled(newest.info) else { return false }
+            if fees(newest.info) > 0 { return true }
+            let sameCoin = base.currency.isEmpty || newest.info.currency.isEmpty || base.currency.caseInsensitiveCompare(newest.info.currency) == .orderedSame
+            guard sameCoin, let totalCents = BillTotals.cents(base.wholeBill), let askedCents = BillTotals.cents(newest.info.amount) else { return false }
+            return askedCents > totalCents
+        }
+        /// The `newest` paper with what is left to pay of it (and stated insurer share preserved across reminders).
         var owed: FolderBill.Info {
             var i = newest.info
+            if let src = shareSource, src.id != newest.id, appliesInsurerShare(src, to: newest) {
+                i = Group.withInsurerShare(i, from: src.info)
+            }
             if let rest, rest.left > 0 { i.amount = money(rest.left) }
             return i
         }

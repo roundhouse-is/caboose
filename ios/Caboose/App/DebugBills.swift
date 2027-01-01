@@ -3,7 +3,7 @@ import SwiftData
 import SwiftUI
 
 /// Your bills as its design shows it, with invented companies and sums, for the pictures of its page: `CABOOSE_SEED_BILL` with `page`,
-/// `page-started`, `page-halfway`, `page-done`, `page-nothing`, `page-no-mail`, `page-asked`, `page-same`, `page-account`, `page-closed`, `page-sum`, `page-day`, `page-card`, `page-medical`, `page-paid`, `page-paid-card`, `page-waits`, `page-back`, `page-part`, `page-part-card`, `page-part-back`, `page-part-dollars`, `page-sent`, `page-answers`, `page-names` or `page-checks`. The same as `BillsPageSeed` of the Android app.
+/// `page-started`, `page-halfway`, `page-done`, `page-nothing`, `page-no-mail`, `page-asked`, `page-same`, `page-account`, `page-closed`, `page-sum`, `page-day`, `page-card`, `page-medical`, `page-paid`, `page-paid-card`, `page-waits`, `page-back`, `page-part`, `page-part-card`, `page-part-back`, `page-part-dollars`, `page-sent`, `page-answers`, `page-names`, `page-checks` or `page-insurer`. The same as `BillsPageSeed` of the Android app.
 extension Debug {
     private static var pageSeed: String? { billSeed.flatMap { $0 == "page" || $0.hasPrefix("page-") ? $0 : nil } }
     static var seedsBillsPage: Bool { pageSeed != nil }
@@ -58,7 +58,7 @@ extension Debug {
             ctx.insert(h)
         }
         for b in [harbour, oakpost] { let s = MailBoxSpan(f.id, b); s.uidValidity = 1; s.doneAt = judged == 3_180 ? .now : nil; s.open = judged < 3_180; ctx.insert(s) }
-        if mode == "page" || mode == "page-design" || mode == "page-done" || mode == "page-halfway" || mode == "page-asked" || mode == "page-sent" || mode == "page-answers" || mode == "page-names" || mode == "page-checks" || same.contains(mode) || three.contains(mode) { bills(app, f, mode, harbour, oakpost, today) }
+        if mode == "page" || mode == "page-design" || mode == "page-done" || mode == "page-halfway" || mode == "page-asked" || mode == "page-sent" || mode == "page-answers" || mode == "page-names" || mode == "page-checks" || mode == "page-insurer" || same.contains(mode) || three.contains(mode) { bills(app, f, mode, harbour, oakpost, today) }
         // The card of the first bill in a chat, as Pay on its page leaves it, or that of the last one beside a paid bill.
         let owing = f.entries.filter { FolderBill.of($0) != nil }
         if let e = mode == "page-card" || mode == "page-part-card" || mode == "page-part-back" ? owing.first : mode == "page-paid-card" ? owing.last : nil, let i = FolderBill.of(e) {
@@ -112,6 +112,69 @@ extension Debug {
         }
         func with(_ i: FolderBill.Info, _ change: (inout FolderBill.Info) -> Void) -> FolderBill.Info { var i = i; change(&i); return i }
 
+        // Insurer-shared bills, unstated share, insurer pays all, full-sum reminder with unexpected fee, and paid-full refund expected (all invented).
+        if mode == "page-insurer" {
+            let paidDay = today.day > 1 ? today.plus(days: -1) : today
+            let dueSoon = today.plus(days: 11).iso
+            let dueLater = today.plus(days: 16).iso
+            let coverQuote = "Your deductible for this matter is 150.00 EUR. ClearGuard Legal pays the remaining sum directly."
+            let coverId = mail("ClearGuard Legal", "clearguard.example", "Claim 408-B coverage note", paidDay, "Hello,\n\n\(coverQuote)")
+            bill("Lantern Law", paidDay, with(pay("1840.00", "EUR", dueSoon, "one_off")) {
+                $0.account = iban; $0.number = "LL-408"; $0.join = BillJoin.new; $0.looked = true
+                $0.totalAmount = "1840.00"; $0.ownerShare = "150.00"; $0.ownerShareCurrency = "EUR"
+                $0.insurerInvolved = true; $0.shareStated = true; $0.insurerName = "ClearGuard Legal"
+                $0.shareQuote = coverQuote; $0.shareSourceMail = coverId
+            }, paper: [("Invoice LL-408", ""), ("Total, EUR", "1840.00")])
+            let bramwellQuote = "Your deductible is 150.00 EUR. ClearGuard Legal settles the remaining 1,690.00 EUR."
+            let bramwellCover = mail("ClearGuard Legal", "clearguard.example", "Claim 302 coverage note", paidDay, bramwellQuote)
+            let bramwellFirst = bill("Bramwell Legal", paidDay, with(pay("1840.00", "EUR", paidDay.iso, "one_off")) {
+                $0.account = iban; $0.number = "BL-302"; $0.join = BillJoin.new; $0.looked = true
+                $0.totalAmount = "1840.00"; $0.ownerShare = "150.00"; $0.ownerShareCurrency = "EUR"
+                $0.insurerInvolved = true; $0.shareStated = true; $0.insurerName = "ClearGuard Legal"
+                $0.shareQuote = bramwellQuote; $0.shareSourceMail = bramwellCover
+            }, paper: [("Invoice BL-302", ""), ("Total, EUR", "1840.00")], paid: paidDay, how: BillMail.howYou)
+            bill("Bramwell Legal", today, with(pay("1865.00", "EUR", dueLater, "one_off")) {
+                $0.account = iban; $0.number = "BL-302"; $0.kind = BillJoin.reminder; $0.join = BillJoin.same; $0.into = bramwellFirst; $0.rule = 1; $0.looked = true
+                $0.lines = [BillJoin.Line(label: "claim", amount: "1840.00 EUR"), BillJoin.Line(label: "fee", amount: "25.00 EUR")]
+            }, paper: [("Reminder 1 BL-302", ""), ("Claim", "1840.00"), ("Reminder fee", "25.00"), ("Total, EUR", "1865.00")])
+            bill("Roadway Cover", today, with(pay("1840.00", "EUR", dueLater, "one_off")) {
+                $0.account = iban; $0.number = "RC-112"; $0.join = BillJoin.new; $0.looked = true
+                $0.totalAmount = "1840.00"; $0.insurerInvolved = true; $0.shareStated = false; $0.insurerName = "ClearGuard Legal"
+            }, paper: [("Invoice RC-112", ""), ("Total, EUR", "1840.00")])
+            let medQuote = "Patient co-pay for physiotherapy session (code PT-44) is 40.00 EUR."
+            let medCover = mail("MediSafe Health", "medisafe.example", "Coverage note HC-208", today, medQuote)
+            bill("Harbour Clinic", today, with(pay("420.00", "EUR", dueLater, "medical")) {
+                $0.how = BillSections.model; $0.account = iban; $0.number = "HC-208"; $0.join = BillJoin.new; $0.looked = true
+                $0.totalAmount = "420.00"; $0.ownerShare = "40.00"; $0.ownerShareCurrency = "EUR"
+                $0.insurerInvolved = true; $0.shareStated = true; $0.insurerName = "MediSafe Health"
+                $0.shareQuote = medQuote; $0.shareSourceMail = medCover
+            }, paper: [("Invoice HC-208", ""), ("Total, EUR", "420.00")])
+            let excessQuote = "Ihre Selbstbeteiligung beträgt 300,00 EUR."
+            let excessCover = mail("AutoShield", "autoshield.example", "Claim RG-55", today, excessQuote)
+            bill("Riverbend Garage", today, with(pay("2350.00", "EUR", today.plus(days: 20).iso, "one_off")) {
+                $0.account = iban; $0.number = "RG-55"; $0.join = BillJoin.new; $0.looked = true
+                $0.totalAmount = "2350.00"; $0.ownerShare = "300.00"; $0.ownerShareCurrency = "EUR"
+                $0.insurerInvolved = true; $0.shareStated = true; $0.insurerName = "AutoShield"
+                $0.shareQuote = excessQuote; $0.shareSourceMail = excessCover
+            }, paper: [("Invoice RG-55", ""), ("Total, EUR", "2350.00")])
+            let glassQuote = "Your excess is 0.00 EUR. AutoShield settles 980.00 EUR directly."
+            let glassCover = mail("AutoShield", "autoshield.example", "Claim NG-91", today, glassQuote)
+            bill("Northgate Glass", today, with(pay("980.00", "EUR", "", "one_off")) {
+                $0.account = iban; $0.number = "NG-91"; $0.join = BillJoin.new; $0.looked = true
+                $0.totalAmount = "980.00"; $0.ownerShare = "0.00"; $0.ownerShareCurrency = "EUR"
+                $0.insurerInvolved = true; $0.shareStated = true; $0.insurerName = "AutoShield"
+                $0.shareQuote = glassQuote; $0.shareSourceMail = glassCover
+            }, paper: [("Invoice NG-91", ""), ("Total, EUR", "980.00")])
+            let refundQuote = "Paid 420.00 EUR in full for knee rehabilitation session. MediSafe Health refunds 336.00 EUR."
+            let refundCover = mail("MediSafe Health", "medisafe.example", "Refund CP-2026-42", paidDay, refundQuote)
+            bill("Cedar Physio", paidDay, with(pay("420.00", "EUR", "", "medical")) {
+                $0.how = BillSections.model; $0.paper = BillPaper.paid; $0.paid = paidDay.iso; $0.number = "CP-2026-42"; $0.join = BillJoin.new; $0.looked = true
+                $0.paidFull = true; $0.cashPaid = "420.00"; $0.cashPaidCurrency = "EUR"
+                $0.refundExpected = "336.00"; $0.refundCurrency = "EUR"; $0.refundInsurer = "MediSafe Health"
+                $0.refundQuote = refundQuote; $0.refundSourceMail = refundCover; $0.refundState = FolderBill.refundExpected
+            }, paper: [("Paid invoice CP-2026-42", ""), ("Total paid, EUR", "420.00")])
+            return
+        }
         // Approved design seed: calm home, Nordtel/Kite/Vanta/Nameyard recurring series, Looma AI duplicate compare,
         // plain category shelves, locked medical, uncategorised Korsak Systems, and folded Taxes & fines (all invented).
         if mode == "page-design" {

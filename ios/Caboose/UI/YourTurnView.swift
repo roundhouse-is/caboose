@@ -418,6 +418,8 @@ struct YourTurnSection: View {
             _ = router.open(deal: deal)
         case .subscriptionCancel(let fid, let eid, _):
             router.path.append(.bill(BillPlace(folder: fid, step: eid)))
+        case .billCase(let fid, let stepId):
+            router.path.append(.bill(BillPlace(folder: fid, step: stepId)))
         case .shopGift:
             startGiftIdeas(row)
         case .replyDraft:

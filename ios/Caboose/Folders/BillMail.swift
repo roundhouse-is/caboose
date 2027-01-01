@@ -475,6 +475,36 @@ nonisolated enum BillMail {
         return PaidDraft(to: replyTo.trimmingCharacters(in: .whitespacesAndNewlines), subject: subject, body: body)
     }
 
+    /// Plain factual draft for "Write to insurer" (later full-sum reminder or refund follow-up).
+    /// Sent only through the existing mail approval sheet (ADR 0003); never auto-sends and never includes medical details.
+    static func insurerDraft(_ c: BillCase, paid: Day?, replyTo: String, today: Day) -> PaidDraft {
+        let ref = c.info.reference.isBlank ? c.info.number : c.info.reference
+        let insurerName = c.info.isRefundFlow && !c.info.refundInsurer.isEmpty ? c.info.refundInsurer : c.info.insurerName
+        let greeting = insurerName.isEmpty ? "Hello," : "Hello \(insurerName),"
+        if c.info.isRefundFlow {
+            let cash = BillTotals.shown(c.info.cashPaidShown, c.info.cashPaidShownCurrency)
+            let wait = c.info.refundState == FolderBill.refundExpected && !c.info.refundExpected.isEmpty
+                ? BillTotals.shown(c.info.refundExpected, c.info.refundCurrency.isEmpty ? c.info.cashPaidShownCurrency : c.info.refundCurrency)
+                : ""
+            let subject = ref.isEmpty ? "Refund for \(c.name)" : "Refund for \(ref)"
+            let onText = paid.map { " on \(shortDay($0, today))" } ?? ""
+            let refLine = ref.isEmpty ? "" : "\nReference: \(ref)"
+            let refundLine = wait.isEmpty ? "Please share the expected refund status for this bill." : "Expected refund: \(wait)."
+            let body = "\(greeting)\n\nI paid \(c.name) in full (\(cash))\(onText).\(refLine)\n\n\(refundLine)\n\nThank you."
+            return PaidDraft(to: replyTo.trimmingCharacters(in: .whitespacesAndNewlines), subject: subject, body: body)
+        }
+        let subject = ref.isEmpty ? "Remaining share for \(c.name)" : "Remaining share for \(ref)"
+        let whole = BillTotals.shown(c.info.wholeBill, c.info.currency)
+        let owner = BillTotals.shown(c.info.ownerPayable, c.info.ownerPayableCurrency)
+        let rest = c.senderAsksRest.isEmpty ? BillTotals.shown(c.info.insurerRest, c.info.currency) : c.senderAsksRest
+        let onText = paid.map { " on \(shortDay($0, today))" } ?? ""
+        let refLine = ref.isEmpty ? "" : "\nReference: \(ref)"
+        let paidLine = c.info.insurerPaysAll ? "This bill is covered by the insurer (0.00\(c.info.currency.isEmpty ? "" : " \(c.info.currency)") mine)." : "I paid my part of \(owner)\(onText)."
+        let feeLine = c.reminderFeeFlag.isEmpty ? "" : "\nNote: the reminder may include a new fee that still needs review."
+        let body = "\(greeting)\n\n\(c.name) sent a reminder for \(whole).\(refLine)\n\n\(paidLine) Remaining share: \(rest).\(feeLine)\n\nCould you please confirm settlement with \(c.name)?\n\nThank you."
+        return PaidDraft(to: replyTo.trimmingCharacters(in: .whitespacesAndNewlines), subject: subject, body: body)
+    }
+
     /// Source label for a mail row in Steps. Never shows an email address.
     static func stepMailSource(_ m: FolderMail) -> String {
         let who = cleanWho(m.name)

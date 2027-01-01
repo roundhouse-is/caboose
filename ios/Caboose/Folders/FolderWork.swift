@@ -2622,6 +2622,71 @@ struct FolderWork {
         return old
     }
 
+    /// The person's answer to "Do you pay all of this bill?" (and corrections from Who pays).
+    enum ShareChoice: Equatable, Sendable { case all, part(String), nothing }
+
+    /// Persists the person's answer to who pays an insurer-involved bill, preserving any verbatim quote and source mail.
+    /// Returns the changed entries as they were for Undo, or empty when invalid (or when the bill is in the refund flow).
+    @discardableResult func answerShare(_ f: Folder, step entry: Int, choice: ShareChoice) -> [FolderEntry] {
+        guard f.state == .kept,
+              let g = BillJoin.groups(f.entries.filter { !$0.gone }.compactMap { e in FolderBill.of(e).map { (e, $0) } }).first(where: { $0.all.contains { $0.id == entry } }) else { return [] }
+        let src = g.shareSource ?? g.newest
+        let base = src.info
+        guard !base.isRefundFlow else { return [] }
+        let whole = base.wholeBill
+        let totalCents = BillTotals.cents(whole)
+        let coin = base.currency.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let shareAmount: String
+        switch choice {
+        case .all:
+            guard !whole.isEmpty else { return [] }
+            shareAmount = whole
+        case .nothing:
+            shareAmount = "0.00"
+        case .part(let raw):
+            guard let normalized = BillMail.typedAmount(raw), let cents = BillTotals.cents(normalized), cents > 0 else { return [] }
+            if let totalCents, cents > totalCents { return [] }
+            shareAmount = normalized
+        }
+        let own = Set(g.all.map(\.id))
+        let old = f.entries.filter { own.contains($0.id) }
+        for at in f.entries.indices where own.contains(f.entries[at].id) {
+            guard var i = FolderBill.of(f.entries[at]), !i.isRefundFlow else { continue }
+            i.totalAmount = i.wholeBill.isEmpty ? whole : i.wholeBill
+            i.ownerShare = shareAmount
+            i.ownerShareCurrency = coin.isEmpty ? i.currency.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() : coin
+            i.insurerInvolved = true
+            i.shareStated = true
+            if i.shareQuote.isEmpty { i.shareQuote = base.shareQuote }
+            if i.shareSourceMail == 0 { i.shareSourceMail = base.shareSourceMail }
+            if i.insurerName.isEmpty { i.insurerName = base.insurerName }
+            if !i.typed.contains(FolderBill.share) { i.typed.append(FolderBill.share) }
+            i.looked = true
+            f.entries[at].plan = FolderBill.write(i)
+            f.entries[at].words = FolderBill.words(i)
+        }
+        settle(f)
+        return old
+    }
+
+    /// Marks an expected insurer refund on a paid-full bill as received while keeping full `cashPaid` in spend totals.
+    /// Returns the changed entries as they were for Undo.
+    @discardableResult func markRefundReceived(_ f: Folder, step entry: Int) -> [FolderEntry] {
+        guard f.state == .kept,
+              let g = BillJoin.groups(f.entries.filter { !$0.gone }.compactMap { e in FolderBill.of(e).map { (e, $0) } }).first(where: { $0.all.contains { $0.id == entry } }) else { return [] }
+        let own = Set(g.all.filter { $0.info.isRefundFlow }.map(\.id))
+        guard !own.isEmpty else { return [] }
+        let old = f.entries.filter { own.contains($0.id) }
+        for at in f.entries.indices where own.contains(f.entries[at].id) {
+            guard var i = FolderBill.of(f.entries[at]), i.isRefundFlow else { continue }
+            i.refundState = FolderBill.refundReceived
+            f.entries[at].plan = FolderBill.write(i)
+            f.entries[at].words = FolderBill.words(i)
+        }
+        settle(f)
+        return old
+    }
+
     /// The person says that they paid `amount` of the bill of step `entry`, so the rest stays open. Gives its step as it was, for Undo with
     /// `undo(_:entries:)`, or nil when that is no part of what is left.
     @discardableResult func partBill(_ f: Folder, step entry: Int, amount: String) -> FolderEntry? {

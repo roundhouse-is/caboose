@@ -70,6 +70,29 @@ nonisolated struct Bill: Codable, Equatable, Sendable {
     var owed: Bool?
     /// The person said on the card that it is no bill while Your bills had none of it to say that of.
     var none: Bool?
+    /// Insurer share or refund-expected metadata carried from Your bills onto a chat bill card (omitted when nil for legacy compatibility).
+    struct Insurer: Codable, Equatable, Sendable {
+        var wholeBill = "", ownerShare = "", ownerCurrency = "", shareCurrency = "", insurerRest = "", insurerName = ""
+        var shareQuote = "", shareSourceMail = 0, shareAnsweredByUser = false
+        var unstatedShare = false, shareCurrencyMismatch = false, insurerPaysAll = false
+        var refundFlow = false, refundState = "", cashPaid = "", cashPaidCurrency = ""
+        var refundExpected = "", refundCurrency = "", refundInsurer = "", refundQuote = ""
+        var senderAsksRest = "", reminderFeeFlag = ""
+        var isSplitShare: Bool { !refundFlow && !unstatedShare && !shareCurrencyMismatch && !insurerPaysAll && (BillTotals.cents(ownerShare) ?? 0) > 0 && (BillTotals.cents(insurerRest) ?? 0) > 0 }
+        var isRefundWaiting: Bool { refundFlow && (refundState == FolderBill.refundExpected || refundState == FolderBill.refundUnstated) }
+        var isRefundReceived: Bool { refundFlow && refundState == FolderBill.refundReceived }
+        init(from i: FolderBill.Info, senderAsksRest: String = "", reminderFeeFlag: String = "") {
+            wholeBill = i.wholeBill; ownerShare = i.ownerShare; ownerCurrency = i.ownerPayableCurrency
+            shareCurrency = i.ownerShareCurrency.isEmpty ? i.currency : i.ownerShareCurrency
+            insurerRest = i.insurerRest; insurerName = i.insurerName
+            shareQuote = i.shareQuote; shareSourceMail = i.shareSourceMail; shareAnsweredByUser = i.shareAnsweredByUser
+            unstatedShare = i.unstatedShare; shareCurrencyMismatch = i.shareCurrencyMismatch; insurerPaysAll = i.insurerPaysAll
+            refundFlow = i.isRefundFlow; refundState = i.refundState; cashPaid = i.cashPaidShown; cashPaidCurrency = i.cashPaidShownCurrency
+            refundExpected = i.refundExpected; refundCurrency = i.refundCurrency; refundInsurer = i.refundInsurer; refundQuote = i.refundQuote
+            self.senderAsksRest = senderAsksRest; self.reminderFeeFlag = reminderFeeFlag
+        }
+    }
+    var insurer: Insurer?
 
     /// Old bills that went to the bank app stay kept. A new bill counts only after Keep.
     var isKept: Bool { !forgotten && (keep == .kept || (keep == nil && used)) }
@@ -120,7 +143,16 @@ nonisolated struct Bill: Codable, Equatable, Sendable {
         } else if !said.account.isEmpty, let found = b.account.value, plain(found) != plain(said.account) {
             b.differs.insert(b.account.mark == .code ? .init(field: "account", code: found, print: said.account) : .init(field: "account", code: said.account, print: found), at: 0)
         }
-        return said.typed.map { said.rest ? b.left($0, rest: true) : b.yours($0) } ?? b
+        if let ins = said.insurer { b.insurer = ins }
+        guard let typed = said.typed else { return b }
+        if said.rest { return b.left(typed, rest: true) }
+        if let ins = said.insurer, ins.isSplitShare {
+            var out = b.yours(typed)
+            if out.amount.mark == .typed { out.amount.mark = .printed }
+            out.insurer = ins
+            return out
+        }
+        return b.yours(typed)
     }
     /// The card with the sum that is to pay of the bill `own` now, for a new way to pay: what is left of it, or the whole when `rest` is false. Nobody typed that sum.
     func left(_ own: Bill, rest: Bool) -> Bill {

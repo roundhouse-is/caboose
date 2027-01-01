@@ -67,6 +67,7 @@ nonisolated enum ActionTarget: Equatable, Sendable {
     case shopCarrierAsk(folderId: UUID, actId: Int, trackUrl: String)
     case shopStill(watchId: UUID)
     case subscriptionCancel(folderId: UUID, entryId: Int, cancelBy: String)
+    case billCase(folderId: UUID, stepId: Int)
     case shopGift(GiftTarget)
     /// `last`: it is the last day.
     case pickup(id: String, last: Bool = false, unsure: Bool = false)

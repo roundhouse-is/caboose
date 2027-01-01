@@ -196,10 +196,21 @@ struct FolderRecipe<Head: View, Work: View, Papers: View, Mails: View>: View {
             let lines = BillSeries.monthLines(m)
             let currencyCount = Set(m.due.map(\.currency) + m.settled.map(\.currency)).count
             BillsHead(m.name, currencyCount > 1 ? "Never summed across currencies" : "")
-            if !lines.isEmpty || !notCounted.isEmpty {
+            if !lines.isEmpty || !m.insurerRest.isEmpty || !m.refundWaiting.isEmpty || m.refundUnstatedCount > 0 || !notCounted.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(lines, id: \.self) { line in
                         Text(BillWords.glue(line)).voice(.strong).fixedSize(horizontal: false, vertical: true)
+                    }
+                    if !m.insurerRest.isEmpty {
+                        Sums(label: "Insurer rest (excluded)", sums: m.insurerRest, muted: true)
+                    }
+                    if !m.refundWaiting.isEmpty {
+                        Sums(label: "Refunds waiting (separate)", sums: m.refundWaiting, muted: true)
+                    }
+                    if m.refundUnstatedCount > 0 {
+                        Text(m.refundUnstatedCount == 1 ? "Refund expected · sum not stated yet" : "\(m.refundUnstatedCount) refunds expected · sums not stated yet")
+                            .voice(.small, Ink.soft)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     if !notCounted.isEmpty { Text(notCounted).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
                 }
@@ -359,9 +370,9 @@ private struct DueCard: View {
             .buttonStyle(.plain).accessibilityElement(children: .ignore).accessibilityLabel(BillsPage.spoken(c, today, shut: shut)).accessibilityAddTraits(.isButton).accessibilityHint("Opens the bill")
             if open {
                 ActionPair {
-                    Button("I paid it", action: paid).buttonStyle(OutlineButton()).accessibilityLabel("I paid it: \(c.name)")
+                    Button(BillsPage.paidButton(c), action: paid).buttonStyle(OutlineButton()).accessibilityLabel("\(BillsPage.paidButton(c)): \(c.name)")
                 } main: {
-                    if c.held == nil { Button("Pay", action: tap).buttonStyle(MainButton()).accessibilityLabel("Pay \(c.name)") }
+                    if c.held == nil { Button(BillsPage.payButton(c), action: tap).buttonStyle(MainButton()).accessibilityLabel("\(BillsPage.payButton(c)) \(c.name)") }
                     else { Button("Look at it", action: tap).buttonStyle(MainButton()).accessibilityLabel("Look at the bill of \(c.name)") }
                 }
             }
@@ -370,15 +381,17 @@ private struct DueCard: View {
     }
 }
 
-/// "25.00 EUR" with the sum large. `per` is " a month" of a subscription.
+/// "25.00 EUR" with the sum large (owner share for split bills, cash paid for refund-flow bills). `per` is " a month" of a subscription.
 struct BigMoney: View {
     let c: BillCase
     var per = ""
     @ScaledMetric(relativeTo: .title) private var large: CGFloat = 32
     @ScaledMetric(relativeTo: .body) private var small: CGFloat = 17
     var body: some View {
-        let sum = Text(BillTotals.shown(c.info.amount, "")).font(.system(size: min(large, 48), weight: .heavy)), money = Text((c.info.currency.isEmpty ? "" : "\u{00A0}\(c.info.currency)") + per).font(.system(size: min(small, 36), weight: .bold))
-        Text("\(sum)\(money)").foregroundStyle(Ink.text).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)
+        let shownAmount = c.info.isRefundFlow ? c.info.cashPaidShown : (c.info.isSplitShare || c.info.insurerPaysAll) ? c.info.ownerPayable : c.info.amount
+        let shownCur = c.info.isRefundFlow ? c.info.cashPaidShownCurrency : (c.info.isSplitShare || c.info.insurerPaysAll) ? c.info.ownerPayableCurrency : c.info.currency
+        let sum = Text(BillTotals.shown(shownAmount, "")).font(.system(size: min(large, 48), weight: .heavy)), money = Text((shownCur.isEmpty ? "" : "\u{00A0}\(shownCur)") + per).font(.system(size: min(small, 36), weight: .bold))
+        Text("\(sum)\(money)").foregroundStyle(Ink.text).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -389,7 +402,8 @@ struct BillRow: View {
     let tap: () -> Void
     var body: some View { Covered(covered: hidden) { row(shut: false) } shut: { row(shut: true) } }
     private func row(shut: Bool) -> some View {
-        MoneyRow(name: c.name, amount: BillsPage.sum(c), line: BillsPage.line(c), lamp: BillsPage.lamp(c), third: about ? BillsPage.note(c, today, shut: shut) : c.open ? c.part : "", spoken: BillsPage.spoken(c, today, shut: shut), tap: tap)
+        let showInsurerNote = c.info.isSplitShare || c.info.isRefundFlow || !c.senderAsksRest.isEmpty || !c.reminderFeeFlag.isEmpty
+        return MoneyRow(name: c.name, amount: BillsPage.sum(c), line: BillsPage.line(c), lamp: BillsPage.lamp(c), third: about || showInsurerNote ? BillsPage.note(c, today, shut: shut) : c.open ? c.part : "", spoken: BillsPage.spoken(c, today, shut: shut), tap: tap)
     }
 }
 
@@ -434,7 +448,7 @@ struct NameAndSum: View {
 struct LampLine: View {
     let text: String, lamp: BillCase.Lamp
     @ScaledMetric(relativeTo: .body) private var dotSize: CGFloat = 10
-    private var color: Color? { switch lamp { case .red: Ink.red; case .amber: Ink.amber; case .green: Ink.green; case .off: nil } }
+    private var color: Color? { switch lamp { case .red: Ink.red; case .amber: Ink.amber; case .green: Ink.green; case .blue: Ink.blue; case .off: nil } }
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             if let color { Lamp(color: color, size: min(dotSize, 18)).firstLine(of: .body) }
@@ -468,14 +482,15 @@ struct GoRow: View {
 /// One label with a sum for each currency, one under the other.
 private struct Sums: View {
     let label: String, sums: [BillTotals.Money]
+    var muted = false
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         if !sums.isEmpty {
             let big = type.isAccessibilitySize, layout = big ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
             layout {
-                Text(label).voice(.body, Ink.soft)
+                Text(label).voice(muted ? .small : .body, Ink.soft)
                 if !big { Spacer(minLength: 0) }
-                VStack(alignment: big ? .leading : .trailing, spacing: 2) { ForEach(Array(sums.enumerated()), id: \.offset) { _, m in Text(BillWords.glue(BillTotals.text(m))).voice(.strong).fixedSize(horizontal: false, vertical: true) } }
+                VStack(alignment: big ? .leading : .trailing, spacing: 2) { ForEach(Array(sums.enumerated()), id: \.offset) { _, m in Text(BillWords.glue(BillTotals.text(m))).voice(muted ? .small : .strong, muted ? Ink.soft : Ink.text).fixedSize(horizontal: false, vertical: true) } }
             }
             .frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
         }
@@ -738,6 +753,10 @@ struct BillCasePage: View {
     @State private var asksCoin = false
     @State private var naming = false
     @State private var pickingCategory = false
+    @State private var whoPays = false
+    @State private var changingShare = false
+    @State private var writingInsurer = false
+    @Environment(\.dynamicTypeSize) private var type
     private struct Back: Identifiable { let id = UUID(), said: String, undo: (() -> Void)? }
 
     private var desk: FolderDesk { app.folders }
@@ -753,7 +772,20 @@ struct BillCasePage: View {
                     VStack(alignment: .leading, spacing: 18) {
                         if let c {
                             VStack(alignment: .leading, spacing: 10) {
-                                Text(c.name).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                                let showWhoPays = c.info.insurerInvolved || c.info.shareStated || c.info.isRefundFlow
+                                if type.isAccessibilitySize || !showWhoPays {
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        Text(c.name).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader).frame(maxWidth: .infinity, alignment: .leading)
+                                        if showWhoPays {
+                                            WhoPaysPill(label: c.info.isRefundFlow ? "Refund" : "Who pays") { whoPays = true }
+                                        }
+                                    }
+                                } else {
+                                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                        Text(c.name).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader).frame(maxWidth: .infinity, alignment: .leading)
+                                        WhoPaysPill(label: c.info.isRefundFlow ? "Refund" : "Who pays") { whoPays = true }
+                                    }
+                                }
                                 Rule(heavy: true)
                             }
                             if naming, f.state == .kept {
@@ -812,6 +844,40 @@ struct BillCasePage: View {
                     let day = proof.flatMap { $0.day.isEmpty ? nil : Day($0.day) } ?? (proof?.undated == true ? nil : earlier.map { Day($0.at, state.zone) })
                     BillPaidMailSheet(folder: f, caseName: c.name, initial: BillMail.paidDraft(c, proof: proof, paid: day, replyTo: mail?.sender ?? "", today: today), boxId: mail?.box ?? 0) { msg in
                         writing = false
+                        back = Back(said: msg, undo: nil)
+                    }
+                }
+            }
+            .sheet(isPresented: $whoPays) {
+                if let c {
+                    let locked = app.hides(view.hidden.contains(c.id))
+                    let sourceId = c.info.isRefundFlow ? c.info.refundSourceMail : c.info.shareSourceMail
+                    let sourceMail = state.mails.first { $0.id == sourceId }
+                    WhoPaysSheet(
+                        name: c.name,
+                        insurer: Bill.Insurer(from: c.info, senderAsksRest: c.senderAsksRest, reminderFeeFlag: c.reminderFeeFlag),
+                        sourceMail: sourceMail,
+                        today: today,
+                        locked: locked,
+                        canEdit: f.state == .kept,
+                        onOpenMail: sourceMail.map { m in { look(m, view) } },
+                        onChangeAnswer: { changingShare = true }
+                    )
+                }
+            }
+            .sheet(isPresented: $writingInsurer) {
+                if let c {
+                    let srcId = c.info.isRefundFlow ? c.info.refundSourceMail : c.info.shareSourceMail
+                    let insurerMail = state.mails.first { $0.id == srcId && !$0.isPaper && !$0.own }
+                        ?? state.mails.last { m in !m.isPaper && !m.own && c.papers.contains { $0.mail == m.id } }
+                    let recipientName = c.info.isRefundFlow && !c.info.refundInsurer.isEmpty ? c.info.refundInsurer : (c.info.insurerName.isEmpty ? c.name : c.info.insurerName)
+                    BillPaidMailSheet(
+                        folder: f,
+                        caseName: recipientName,
+                        initial: BillMail.insurerDraft(c, paid: c.paid, replyTo: insurerMail?.sender ?? "", today: today),
+                        boxId: insurerMail?.box ?? 0
+                    ) { msg in
+                        writingInsurer = false
                         back = Back(said: msg, undo: nil)
                     }
                 }
@@ -886,11 +952,42 @@ struct BillCasePage: View {
         let mailText = state.mails.first { $0.id == c.current?.mail }?.text ?? ""
         let proof = BillCategories.proofLine(for: c, autoPay: isAutoPay, failedDebit: BillCategories.isFailedDebit(mailText), today: today)
         let cat = BillCategories.resolve(c, overrides: f.told.merchantCategories)
-        VStack(alignment: .leading, spacing: 4) {
-            if !c.info.amount.isEmpty { BigMoney(c: c, per: !debit ? "" : c.info.sub.billing == BillSubs.month ? " a month" : c.info.sub.billing == BillSubs.year ? " a year" : "") }
+        VStack(alignment: .leading, spacing: 6) {
+            if c.info.isSplitShare && !c.info.ownerShare.isEmpty {
+                Text("Your part").voice(.small, Ink.soft)
+            } else if c.info.unstatedShare || c.info.shareCurrencyMismatch {
+                Text("Whole bill").voice(.small, Ink.soft)
+            } else if c.info.isRefundFlow {
+                Text("Cash paid").voice(.small, Ink.soft)
+            }
+            if !c.info.amount.isEmpty || c.info.isSplitShare || c.info.insurerPaysAll { BigMoney(c: c, per: !debit ? "" : c.info.sub.billing == BillSubs.month ? " a month" : c.info.sub.billing == BillSubs.year ? " a year" : "") }
+            if c.info.isSplitShare {
+                Text(BillWords.glue(BillsPage.splitLine(c.info))).voice(.body).fixedSize(horizontal: false, vertical: true)
+                if let shareCents = BillTotals.cents(c.info.ownerShare), let restCents = BillTotals.cents(c.info.insurerRest) {
+                    InsurerSplitBar(
+                        leadCents: shareCents,
+                        restCents: restCents,
+                        leadLabel: "You: \(BillTotals.shown(c.info.ownerShare, c.info.ownerPayableCurrency))",
+                        restLabel: "Insurer: \(BillTotals.shown(c.info.insurerRest, c.info.currency)) (not your debt)"
+                    )
+                }
+            }
             if !c.partly.isEmpty { Text(BillWords.glue(c.partly)).voice(.strong).fixedSize(horizontal: false, vertical: true) }
             if !about.isEmpty { Text(about).voice(.body).fixedSize(horizontal: false, vertical: true) }
-            LampLine(text: debit && autoPayOverride != false ? c.paid.map { "\($0 < today ? "Taken" : "Will be taken") from your account on \(FolderBill.day($0, today))" } ?? "Taken from your account" : proof.text, lamp: proof.lamp)
+            if !c.info.isRefundFlow {
+                let stateLine = (!c.senderAsksRest.isEmpty || c.info.insurerPaysAll || c.info.isSplitShare && !c.open || c.info.unstatedShare || c.info.shareCurrencyMismatch)
+                    ? c.state
+                    : debit && autoPayOverride != false ? c.paid.map { "\($0 < today ? "Taken" : "Will be taken") from your account on \(FolderBill.day($0, today))" } ?? "Taken from your account" : proof.text
+                let stateLamp = (!c.senderAsksRest.isEmpty || c.info.insurerPaysAll || c.info.isSplitShare && !c.open || c.info.unstatedShare || c.info.shareCurrencyMismatch)
+                    ? c.lamp
+                    : proof.lamp
+                LampLine(text: stateLine, lamp: stateLamp)
+                if !c.open, c.info.isSplitShare, c.senderAsksRest.isEmpty, c.info.hasInsurerRest {
+                    Text("Insurer rest: \(BillWords.glue(BillTotals.shown(c.info.insurerRest, c.info.currency))) (not your debt)")
+                        .voice(.small, Ink.soft)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
             if !c.medical {
                 HStack(spacing: 8) {
                     Text("\(cat.shelf.heading) · \(BillCategories.sourceLabel(for: c, source: cat.source, hidden: locked))")
@@ -917,8 +1014,41 @@ struct BillCasePage: View {
             ForEach([BillsPage.named(c.info), BillsPage.parts(c), BillsPage.typed(c.info), BillVendor.line(c.info, FolderBill.who(c.info.payee)), c.info.counted ? "The day is counted from the date of the bill." : "", c.sums, c.paidTo.isEmpty ? "" : "Paid to \(c.paidTo)",
                      c.how == BillSections.unsure ? "Section not sure: \(BillSections.heading(c.section)). Move it if it is wrong." : ""].filter { !$0.isEmpty }, id: \.self) { Text(BillWords.glue($0)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
         }
+        if c.info.isRefundFlow {
+            RefundStatusCard(
+                bill: c,
+                today: today,
+                locked: locked,
+                open: open,
+                onGotRefund: { gotRefund(f, c) },
+                onWriteInsurer: { writingInsurer = true }
+            )
+        }
+        if open && (c.info.unstatedShare || c.info.shareCurrencyMismatch || changingShare) && !c.info.isRefundFlow {
+            UnstatedSharePrompt(
+                bill: c,
+                correcting: changingShare && !c.info.unstatedShare && !c.info.shareCurrencyMismatch,
+                show: show,
+                onSave: { choice in saveShare(f, c, choice) },
+                onCancel: changingShare ? { changingShare = false } : nil
+            )
+        }
+        if !c.senderAsksRest.isEmpty || !c.reminderFeeFlag.isEmpty {
+            InsurerRestReminderCard(
+                bill: c,
+                open: open,
+                onCheckReminder: {
+                    let targetStep = c.reminderStep == 0 ? c.id : c.reminderStep
+                    if let p = c.papers.first(where: { $0.step == targetStep }) ?? c.papers.last,
+                       let m = state.mails.first(where: { $0.id == p.mail }) {
+                        look(m, view)
+                    }
+                },
+                onWriteInsurer: { writingInsurer = true }
+            )
+        }
         let asked = c.question
-        if open, asked == nil, !BillSide.asks(c.info), !BillsPage.doubted(c.info), c.held == nil {
+        if open, asked == nil, !BillSide.asks(c.info), !BillsPage.doubted(c.info), c.held == nil, !c.info.unstatedShare, !c.info.shareCurrencyMismatch, !c.info.insurerPaysAll, !c.info.isRefundFlow {
             statusPanel(f, c, state: state, mcKey: mcKey, isAutoPay: isAutoPay)
         }
         if open, c.info.currency.isEmpty, BillTotals.cents(c.info.amount) != nil {
@@ -959,12 +1089,18 @@ struct BillCasePage: View {
                 if asked != nil { Button("I paid it") { paid(f, c) }.buttonStyle(OutlineButton()) } else { Button("I paid it") { paid(f, c) }.buttonStyle(MainButton()) }
                 Button("Not paid yet") { owed(f, c) }.buttonStyle(OutlineButton())
             }
-        } else if open, c.open {
+        } else if open, c.open, !c.info.unstatedShare, !c.info.shareCurrencyMismatch, !changingShare {
             let main = ways(c).first
             VStack(alignment: .leading, spacing: 8) {
                 // While two papers are compared or a sender asks again, that question is the main one.
-                if let main { if asked != nil || !c.again.isEmpty { Button(name(main)) { go(main, f, c, view, state) }.buttonStyle(OutlineButton()) } else { Button(name(main)) { go(main, f, c, view, state) }.buttonStyle(MainButton()) } }
+                if let main {
+                    let payLabel = main == .bank ? BillsPage.payButton(c) : name(main)
+                    if asked != nil || !c.again.isEmpty { Button(payLabel) { go(main, f, c, view, state) }.buttonStyle(OutlineButton()) } else { Button(payLabel) { go(main, f, c, view, state) }.buttonStyle(MainButton()) }
+                }
                 if asksPart { PartField(bill: c, close: { asksPart = false }, show: show) { part(f, c, $0) } }
+                else if c.info.isSplitShare {
+                    Button(BillsPage.paidButton(c)) { paid(f, c) }.buttonStyle(OutlineButton())
+                }
                 else if BillTotals.cents(c.info.amount) == nil { Button("I paid it") { paid(f, c) }.buttonStyle(OutlineButton()) }
                 else { ActionPair { Button("I paid it") { paid(f, c) }.buttonStyle(OutlineButton()) } main: { Button("I paid a part") { asksPart = true }.buttonStyle(OutlineButton()) } }
                 if let hint = main.flatMap({ hint($0, c) }) { Text(hint).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
@@ -1102,6 +1238,21 @@ struct BillCasePage: View {
     // MARK: What the person says of it
 
     private func paid(_ f: Folder, _ c: BillCase) { if let undo = BillsPaid.mark(app, f, [c]) { back = Back(said: BillsPage.didPay([c.name]), undo: undo) } }
+    private func saveShare(_ f: Folder, _ c: BillCase, _ choice: FolderWork.ShareChoice) {
+        changingShare = false
+        let old = desk.word(f) { $0.answerShare(f, step: c.id, choice: choice) }
+        guard !old.isEmpty else { return }
+        let msg: String = switch choice {
+        case .all: "All of it saved"
+        case .nothing: "Insurer pays saved"
+        case .part(let s): "Your part \(BillTotals.shown(BillMail.typedAmount(s) ?? s, c.info.currency)) saved"
+        }
+        back = Back(said: BillsPage.did(c.name, msg)) { undo(f, old) }
+    }
+    private func gotRefund(_ f: Folder, _ c: BillCase) {
+        let old = desk.word(f) { $0.markRefundReceived(f, step: c.id) }
+        if !old.isEmpty { back = Back(said: BillsPage.did(c.name, "Refund received")) { undo(f, old) } }
+    }
     /// The whole of what is left is no part, so that marks the bill paid.
     private func part(_ f: Folder, _ c: BillCase, _ amount: String) {
         asksPart = false

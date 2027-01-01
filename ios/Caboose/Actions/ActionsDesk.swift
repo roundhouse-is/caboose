@@ -218,9 +218,12 @@ final class ActionsDesk {
                 }
                 continue
             }
+            let cases = BillCases.of(s, zone: zone, today: today)
+            let casesById = Dictionary(cases.map { ($0.id, $0) }) { a, _ in a }
             for entry in s.openSteps where entry.sure {
                 if f.isBills { drawn[f.id, default: []].insert(entry.id) }
-                let reply = FolderReply.canReply(s, entry)
+                let splitCase = f.isBills ? casesById[entry.id].flatMap { $0.info.isSplitShare ? $0 : nil } : nil
+                let reply = splitCase == nil && FolderReply.canReply(s, entry)
                 let rowId = "folder:\(f.id.uuidString):\(reply ? "reply" : "step"):\(entry.id)"
                 let by = FolderCheck.date(entry.due)
                 let about = by.map { "turn:\(entry.id):\($0.iso)" } ?? "step:\(entry.id)"
@@ -231,7 +234,7 @@ final class ActionsDesk {
                     ActionInput(
                         id: rowId,
                         kind: reply ? .folderReply : .folderStep,
-                        title: entry.words,
+                        title: splitCase.map { "Pay \($0.name), \($0.amount)" } ?? entry.words,
                         fromKind: "Folder",
                         fromName: f.shown,
                         at: Int64(entry.at.timeIntervalSince1970 * 1000),
@@ -239,13 +242,35 @@ final class ActionsDesk {
                         folderId: f.id.uuidString,
                         folderName: f.shown,
                         snoozedUntil: snoozed,
-                        primaryButton: reply ? "" : CoverPart.button(entry),
+                        primaryButton: splitCase.map(BillsPage.paidButton) ?? (reply ? "" : CoverPart.button(entry)),
+                        detail: splitCase.map { BillsPage.splitShortLine($0.info) } ?? "",
                         target: reply ? .folderReply(folderId: f.id, entryId: entry.id) : .folderStep(folderId: f.id, entryId: entry.id)
                     )
                 )
             }
-            let cases = BillCases.of(s, zone: zone, today: today)
-            if f.isBills { books.append(BillPaid.Book(f.id, open: true, mails: f.mails, entries: f.entries, cases: cases)) }
+            if f.isBills {
+                books.append(BillPaid.Book(f.id, open: true, mails: f.mails, entries: f.entries, cases: cases))
+                // Calm Have a look row for unstated insurer shares or currency mismatches (never a full-sum payment reminder).
+                for c in cases where c.open && (c.info.unstatedShare || c.info.shareCurrencyMismatch) {
+                    let at = f.entries.first { $0.id == c.id }?.at ?? f.created
+                    out.append(
+                        ActionInput(
+                            id: "folder:\(f.id.uuidString):whopays:\(c.id)",
+                            kind: .folderDecide,
+                            title: "Check who pays \(c.name)",
+                            fromKind: "Folder",
+                            fromName: f.shown,
+                            at: Int64(at.timeIntervalSince1970 * 1000),
+                            dueDay: nil,
+                            folderId: f.id.uuidString,
+                            folderName: f.shown,
+                            primaryButton: "Open",
+                            detail: c.info.shareCurrencyMismatch ? "Different currencies stated" : "Insurer mentioned, no share stated",
+                            target: .billCase(folderId: f.id, stepId: c.id)
+                        )
+                    )
+                }
+            }
             for sub in BillSubs.of(cases, today) {
                 guard let row = BillSubs.cancelRow(sub, today, kept: Set(told.kept)) else { continue }
                 let at = f.entries.first { $0.id == sub.id }?.at ?? f.created

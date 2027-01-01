@@ -125,6 +125,28 @@ nonisolated enum FolderBill {
         func visibleShareQuote(locked: Bool) -> String { locked ? "" : shareQuote }
         /// Returns `refundQuote` only when unlocked, so locked medical bills keep treatment/diagnosis sentences hidden.
         func visibleRefundQuote(locked: Bool) -> String { locked ? "" : refundQuote }
+        /// True when the bill is in the separate full-payment-then-refund flow (never mixed with partial share).
+        var isRefundFlow: Bool { paidFull || !refundState.isEmpty }
+        /// True while waiting for an expected insurer refund (stated or unstated).
+        var isRefundWaiting: Bool { isRefundFlow && (refundState == FolderBill.refundExpected || refundState == FolderBill.refundUnstated) }
+        /// True once the expected insurer refund has been received/closed.
+        var isRefundReceived: Bool { isRefundFlow && refundState == FolderBill.refundReceived }
+        /// True when the insurer covers 100% of the bill (stated or answered `Nothing, the insurer pays`).
+        var insurerPaysAll: Bool { shareStated && !isRefundFlow && !shareCurrencyMismatch && BillTotals.cents(ownerShare) == 0 }
+        /// True when a valid, positive insurer rest exists in the same currency.
+        var hasInsurerRest: Bool { (BillTotals.cents(insurerRest) ?? 0) > 0 }
+        /// True for a stated partial share where the owner pays part (> 0) and the insurer pays the rest (> 0).
+        var isSplitShare: Bool { shareStated && !isRefundFlow && !shareCurrencyMismatch && (BillTotals.cents(ownerShare) ?? 0) > 0 && hasInsurerRest }
+        /// True when the person answered or corrected who pays on this bill.
+        var shareAnsweredByUser: Bool { typed.contains(FolderBill.share) }
+        /// Amount the owner owes (`ownerShare` for split share, `0.00` for insurer pays all, else `amount`).
+        var ownerPayable: String { isSplitShare ? ownerShare : insurerPaysAll ? "0.00" : amount }
+        /// Currency of `ownerPayable`.
+        var ownerPayableCurrency: String { isSplitShare && !ownerShareCurrency.isEmpty ? ownerShareCurrency : currency }
+        /// Full cash paid upfront on a refund-flow bill (never netted against `refundExpected`).
+        var cashPaidShown: String { cashPaid.isEmpty ? wholeBill : cashPaid }
+        /// Currency of `cashPaidShown`.
+        var cashPaidShownCurrency: String { cashPaidCurrency.isEmpty ? currency : cashPaidCurrency }
         /// Whom the bill is from, as it is shown.
         var from: String { named.isEmpty ? payee : named }
         /// All the ways to pay that stand on it, the best first: `account`, `code`, `link`, and always `paper`.
@@ -261,7 +283,7 @@ nonisolated enum FolderBill {
         }
         private enum CodingKeys: String, CodingKey { case number, amount, currency, loose }
     }
-    static let noDay = "noDay", owed = "owed", side = "side"
+    static let noDay = "noDay", owed = "owed", side = "side", share = "share"
     /// The reason of `Info.why` and `Info.noPay` when a bill may be paid already, see `BillSide.filled`.
     static let paid = "paid"
     static let account = "account", code = "code", link = "link", paper = "paper", amount = "amount", day = "day"
@@ -702,6 +724,17 @@ nonisolated enum FolderBill {
     /// what happened, not what to do. The same as Android's `FolderBill.pay`.
     static func words(_ i: Info) -> String {
         let who = i.from.isEmpty ? [] : ["\(i.from),"], money = sum(i).map { [$0] } ?? []
+        if i.isRefundFlow {
+            let cash = BillTotals.shown(i.cashPaidShown, i.cashPaidShownCurrency)
+            return (["Paid full"] + who + (cash.isEmpty ? [] : [cash])).joined(separator: " ")
+        }
+        if i.unstatedShare || i.shareCurrencyMismatch {
+            return i.from.isEmpty ? "Check who pays" : "Check who pays, \(i.from)"
+        }
+        if i.insurerPaysAll {
+            let coin = i.currency.isEmpty ? "" : " \(i.currency)"
+            return "0.00\(coin) yours · Insurer pays \(BillTotals.shown(i.wholeBill, i.currency))."
+        }
         switch i.paper {
         case BillPaper.debit: return (["Collected"] + who + money).joined(separator: " ")
         case BillPaper.receipt, BillPaper.paid: return (["Paid"] + who + money).joined(separator: " ")
@@ -709,8 +742,13 @@ nonisolated enum FolderBill {
         }
     }
 
-    /// "84.20 EUR", or nil when the paper gives no sum.
-    static func sum(_ i: Info) -> String? { i.amount.isEmpty ? nil : [i.amount, i.currency].filter { !$0.isEmpty }.joined(separator: " ") }
+    /// "84.20 EUR", or nil when the paper gives no sum. Uses owner share when a stated split or insurer-pays-all applies.
+    static func sum(_ i: Info) -> String? {
+        if i.isSplitShare || i.insurerPaysAll {
+            return [i.ownerPayable, i.ownerPayableCurrency].filter { !$0.isEmpty }.joined(separator: " ")
+        }
+        return i.amount.isEmpty ? nil : [i.amount, i.currency].filter { !$0.isEmpty }.joined(separator: " ")
+    }
 
     /// The line that names the pay-by day, else the one that says how many days, else the one with the amount.
     private static func quote(_ lines: [String], due: String, amount: String) -> String {
@@ -745,6 +783,30 @@ nonisolated enum FolderBill {
     /// names no step: Your turn under it does. Nil when the folder holds no bill, or a model's sentence stands.
     static func line(boxes: Set<Int>, said: String, _ state: FolderState, today: Day) -> String? {
         guard !readsMail(boxes: boxes, state.mails) || said.isBlank, let (e, i) = newest(state) else { return nil }
+        if i.isRefundWaiting {
+            let cash = BillTotals.shown(i.cashPaidShown, i.cashPaidShownCurrency)
+            let wait = !i.refundExpected.isEmpty ? BillTotals.shown(i.refundExpected, i.refundCurrency.isEmpty ? i.cashPaidShownCurrency : i.refundCurrency) : ""
+            return "Paid full - Refund expected. Cash paid \(cash)." + (wait.isEmpty ? " Refund expected · sum not stated yet." : " Waiting: \(wait).")
+        }
+        if i.isRefundReceived {
+            let cash = BillTotals.shown(i.cashPaidShown, i.cashPaidShownCurrency)
+            return "Paid full · Refund received. Cash paid \(cash)."
+        }
+        if i.unstatedShare || i.shareCurrencyMismatch {
+            let who = i.from.isEmpty ? "A bill" : "A bill from \(i.from)"
+            return "Check who pays. \(who)."
+        }
+        if i.insurerPaysAll {
+            let coin = i.currency.isEmpty ? "" : " \(i.currency)"
+            return "0.00\(coin) yours · Insurer pays \(BillTotals.shown(i.wholeBill, i.currency))."
+        }
+        if i.isSplitShare {
+            let owner = BillTotals.shown(i.ownerShare, i.ownerPayableCurrency), whole = BillTotals.shown(i.wholeBill, i.currency)
+            let split = "Your part \(owner) of \(whole), the insurer pays the rest."
+            guard state.stepCards.contains(where: { $0.id == e.id }) else { return split }
+            guard let d = Day(i.due) else { return "\(split) It names no day." }
+            return d < today ? "\(split) The pay-by day was \(day(d, today))." : "\(split) To pay by \(day(d, today))."
+        }
         let head = (i.from.isEmpty ? "A bill" : "A bill from \(i.from)") + (sum(i).map { ", \($0)" } ?? "")
         let paid = Day(i.paid)
         if i.paper == BillPaper.debit {
