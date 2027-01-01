@@ -510,6 +510,12 @@ struct FolderPage: View {
             .toolbarBackground(Ink.ground, for: .navigationBar).toolbarBackgroundVisibility(.visible, for: .navigationBar)
             .background(Ink.ground.ignoresSafeArea(edges: .bottom))
             .onAppear(perform: appeared)
+            .onChange(of: desk.notes[id]) { _, n in
+                if let n {
+                    desk.notes.removeValue(forKey: id)
+                    back = Back(said: n, undo: nil)
+                }
+            }
             .onDisappear {
                 onScreen = false
                 if let folder, folder.isHealth { app.lock.screenLeft(screenToken) }

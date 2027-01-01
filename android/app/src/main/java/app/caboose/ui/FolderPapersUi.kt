@@ -74,7 +74,11 @@ internal fun PapersPart(
     billAgain: ((FolderMail) -> Unit)? = null,
     say: suspend (String) -> Unit,
 ) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    LaunchedEffect(id) { FolderDesk.told.value?.takeIf { it.first == id }?.let { FolderDesk.told.value = null; say(it.second) } }
+    LaunchedEffect(id) {
+        FolderDesk.told.collect { note ->
+            if (note?.first == id && FolderDesk.told.compareAndSet(note, null)) say(note.second)
+        }
+    }
     val ctx = LocalContext.current
     PaperGroupsPart(groups, missing, acts, if (acts.open) ({ FolderDesk.look(ctx, id, now = true) }) else null, billLine, billAgain, say)
     if (bringState?.active == true) {

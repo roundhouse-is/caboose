@@ -226,4 +226,22 @@ import UIKit
         #expect(!st.facts("Visit of Tom", today: mid).contains("(over)"))
         #expect(st.own(When.date("2027-02-14T09:00:00+01:00")!).contains("Tom visiting"))
     }
+
+    /// Offered pictures whose files are gone are filtered out, and bringing a missing picture returns an error.
+    @Test func missingOfferedPictureIsFilteredAndBringReportsMissingFile() async throws {
+        let f = try kept(), o = Folder(name: "Visit of Ines", at: sent)
+        o.state = .offer; store.context.insert(o); store.number(o)
+        let name = "\(UUID().uuidString).jpg", c = Chat(title: "Ines", system: "")
+        let url = store.media.appending(path: name)
+        try FileManager.default.createDirectory(at: store.media, withIntermediateDirectories: true)
+        try jpeg().write(to: url)
+        store.context.insert(c)
+        let slip = FolderSlip(o.id), asked = said(0, "Her boarding pass", name), card = Entry(order: 1, role: .system, kind: .folder, text: slip.text)
+        for e in [asked, card] { store.context.insert(e); e.chat = c }
+        try store.context.save()
+        #expect(FolderCard.presentPictures(o, in: store).map(\.file) == [name])
+        try FileManager.default.removeItem(at: url)
+        #expect(FolderCard.presentPictures(o, in: store).isEmpty)
+        #expect(await app.folders.bring(f, pictures: [asked]) == "This picture is not on this iPhone any more.")
+    }
 }
