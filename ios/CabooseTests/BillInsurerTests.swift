@@ -648,7 +648,7 @@ import Testing
         #expect(rows.count == 2)
         #expect(rows.allSatisfy { $0.kind == .folderDecide && $0.title.hasPrefix("Check who pays ") })
         for r in rows {
-            if case .billCase(let fid, _) = r.target { #expect(fid == f.id) } else { Issue.record("expected .billCase target") }
+            if case .billCase(let fid, _) = r.input.target { #expect(fid == f.id) } else { Issue.record("expected .billCase target") }
         }
     }
 
