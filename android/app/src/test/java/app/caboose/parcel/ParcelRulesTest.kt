@@ -85,7 +85,7 @@ class ParcelRulesTest {
     }
     @Test fun `one parcel is one record`() = each("merge") { c, n ->
         var at = 0
-        fun one(o: JsonObject) = Parcel(carrier = "Parcelway", number = o.s("number"), place = o.s("place"), code = o.s("code"), until = ParcelUntil(o.s("day"), o.s("basis").ifEmpty { "none" }, ++at * 1000L), trust = o.s("trust").ifEmpty { "checked" },
+        fun one(o: JsonObject) = Parcel(carrier = "Parcelway", number = o.s("number"), shop = o.s("shop"), place = o.s("place"), code = o.s("code"), until = ParcelUntil(o.s("day"), o.s("basis").ifEmpty { "none" }, ++at * 1000L), trust = o.s("trust").ifEmpty { "checked" },
             state = o.s("state").ifEmpty { "waiting" }, stateAt = at * 1000L, mine = o.b("mine"), real = o.b("real"), news = o.s("news"), asks = o.s("asks"), mails = listOf(ParcelMail(messageId = "<$at@x>", at = at * 1000L, sender = o.s("sender").ifEmpty { "info@parcelway.example" })))
         val first = (c["first"] as? JsonObject)?.let { listOf(one(it).copy(id = "1")) }.orEmpty()
         val all = ParcelJoin.add(first, one(c["then"]!!.jsonObject)) { "2" }

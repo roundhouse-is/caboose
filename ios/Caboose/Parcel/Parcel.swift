@@ -443,6 +443,7 @@ nonisolated enum ParcelJoin {
         if !a.number.isEmpty, !b.number.isEmpty { return a.number == b.number && (a.carrier.isEmpty || b.carrier.isEmpty || a.carrier == b.carrier) }
         if a.carrier != b.carrier { return false }
         if !a.code.isEmpty, !b.code.isEmpty { return a.code == b.code }
+        if !a.shop.isEmpty, !b.shop.isEmpty, a.shop != b.shop { return false }
         return !a.place.isEmpty && a.place == b.place && a.state == Parcel.waiting && abs(a.at - b.at) < 14 * day
     }
 

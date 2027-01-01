@@ -400,6 +400,7 @@ object ParcelJoin {
         if (a.number.isNotEmpty() && b.number.isNotEmpty()) return a.number == b.number && (a.carrier.isEmpty() || b.carrier.isEmpty() || a.carrier == b.carrier)
         if (a.carrier != b.carrier) return false
         if (a.code.isNotEmpty() && b.code.isNotEmpty()) return a.code == b.code
+        if (a.shop.isNotEmpty() && b.shop.isNotEmpty() && a.shop != b.shop) return false
         return a.place.isNotEmpty() && a.place == b.place && a.state == Parcel.WAITING && Math.abs(a.at - b.at) < 14 * 86_400_000L
     }
 

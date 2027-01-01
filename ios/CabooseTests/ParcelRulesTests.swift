@@ -106,7 +106,7 @@ struct ParcelRulesTests {
             func one(_ o: JSON?, id: String = "") -> Parcel {
                 at += 1
                 var p = Parcel()
-                p.id = id; p.carrier = "Parcelway"; p.number = s(o, "number"); p.place = s(o, "place"); p.code = s(o, "code"); p.until = ParcelUntil(day: s(o, "day"), basis: s(o, "basis", "none"), at: at * 1000); p.trust = s(o, "trust", "checked"); p.state = s(o, "state", "waiting")
+                p.id = id; p.carrier = "Parcelway"; p.number = s(o, "number"); p.shop = s(o, "shop"); p.place = s(o, "place"); p.code = s(o, "code"); p.until = ParcelUntil(day: s(o, "day"), basis: s(o, "basis", "none"), at: at * 1000); p.trust = s(o, "trust", "checked"); p.state = s(o, "state", "waiting")
                 p.stateAt = at * 1000; p.mine = o.map { b($0, "mine") } ?? false; p.real = o.map { b($0, "real") } ?? false; p.news = s(o, "news"); p.asks = s(o, "asks"); p.mails = [ParcelMail(messageId: "<\(at)@x>", at: at * 1000, sender: s(o, "sender", "info@parcelway.example"))]
                 return p
             }
