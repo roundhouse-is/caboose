@@ -16,7 +16,7 @@ class TripWaysTest {
     private fun JsonObject.l(k: String) = this[k]?.jsonArray.orEmpty().map { it.jsonObject }
 
     @Test fun noTrainIsLost() {
-        val cases = doc.l("cases"); assertEquals(9, cases.size); val wrong = ArrayList<String>()
+        val cases = doc.l("cases"); assertEquals(10, cases.size); val wrong = ArrayList<String>()
         for (c in cases) for (turn in if (c.s("orders") == "true") listOf(false, true) else listOf(false)) {
             val days = c.l("mails").map { Instant.parse(it.s("at")).toEpochMilli() }.let { if (turn) it.reversed() else it }
             val mails = c.l("mails").mapIndexed { i, m -> FolderMail(id = m.s("id").toLong(), folderId = 1, account = "1", box = "all", uid = i + 1L, sender = "post@rail.example", senderName = "Beispielbahn", subject = "Ticket", at = days[i], text = m.s("text"), place = FolderMail.IN, paper = if (m.s("paper") == "true") FolderMail.ATTACHED else "") }

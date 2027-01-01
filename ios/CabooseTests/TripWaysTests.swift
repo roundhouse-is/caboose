@@ -8,7 +8,7 @@ import Testing
 
     @Test func noTrainIsLost() throws {
         let doc = try vectors("trip-ways"), zone = try #require(TimeZone(identifier: s(doc, "zone"))), cases = doc["cases"]?.items ?? []
-        #expect(cases.count == 9)
+        #expect(cases.count == 10)
         for c in cases {
             for turn in c["orders"]?.flag == true ? [false, true] : [false] {
                 let rows = c["mails"]?.items ?? [], days = rows.compactMap { ISO8601DateFormatter().date(from: s($0, "at")) }, at = turn ? days.reversed() : days

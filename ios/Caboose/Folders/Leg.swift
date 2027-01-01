@@ -235,6 +235,13 @@ nonisolated struct Leg: Hashable, Sendable {
         return BookingTerms.near(a.to, b.from) || BookingTerms.near(a.from, b.to)
     }
 
+    /// True when both legs know both endpoints and share no station: two separate rides that happen to use the same line number.
+    private static func disjoint(_ a: Leg, _ b: Leg) -> Bool {
+        a.from.known && a.to.known && b.from.known && b.to.known &&
+            !BookingTerms.near(a.from, b.from) && !BookingTerms.near(a.to, b.to) &&
+            !BookingTerms.near(a.to, b.from) && !BookingTerms.near(a.from, b.to)
+    }
+
     /// How surely two entries are about the same booking, 0 for not at all. Two different booking numbers are two bookings. A flight keeps its
     /// number when it is moved by a day, and within one booking another number on the same way at about the same time stands in for it.
     static func rank(_ x: FolderEntry, _ y: FolderEntry) -> Int {
@@ -242,7 +249,7 @@ nonisolated struct Leg: Hashable, Sendable {
         if a.notCovered != b.notCovered && !(!a.booking.isEmpty && !b.booking.isEmpty && match(a.booking, b.booking)) { return 0 }
         let booked = match(a.booking, b.booking), apart = day(x).flatMap { d in day(y).map { abs(d.days(to: $0)) } }
         if a.moves {
-            if onward(a, b) { return 0 }
+            if onward(a, b) || disjoint(a, b) { return 0 }
             if match(a.number, b.number) { return apart == nil ? 2 : apart == 0 ? 4 : apart == 1 ? 3 : booked && (route(a, b) || !a.to.known || !b.to.known) ? 1 : 0 }
             if !a.number.isEmpty, !b.number.isEmpty { return booked && route(a, b) && apart.map { $0 <= 1 } == true ? 1 : 0 }
             if apart == 0, route(a, b) { return 2 }
@@ -282,7 +289,7 @@ nonisolated struct Leg: Hashable, Sendable {
             guard source(d) == source(s), d.letter == s.letter else { return false }
             if rank(d, s) > 0 { return true }
             guard let a = of(d), let b = of(s) else { return false }
-            return a.moves && a.type == b.type && match(a.number, b.number) && !onward(a, b)
+            return a.moves && a.type == b.type && match(a.number, b.number) && !onward(a, b) && !disjoint(a, b)
         }
         return all.filter { d in d.kind != .plan || d.doubt == nil || !sure.contains { same(d, $0) } }
     }

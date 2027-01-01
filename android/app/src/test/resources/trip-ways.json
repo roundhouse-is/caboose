@@ -490,6 +490,61 @@
         ],
         "next": "Train RE 5 to Nordhafen leaves 08:05"
       }
+    },
+    {
+      "id": "two-same-number-trains-on-one-day-apart",
+      "about": "Two trains of one line on one day whose routes do not touch are two bookings, so neither is lost.",
+      "now": "2027-02-09T06:00",
+      "orders": true,
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-01-10T09:00:00Z",
+          "paper": false,
+          "text": "Fahrkarte\n09.02.2027 Almfeld ab 08:05 Birkenhafen an 09:10 R 7",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "train",
+              "state": "booked",
+              "start": "2027-02-09T08:05",
+              "from": "Almfeld",
+              "to": "Birkenhafen",
+              "quote": "09.02.2027 Almfeld ab 08:05 Birkenhafen an 09:10 R 7",
+              "until": "2027-02-09T09:10",
+              "number": "R 7"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "at": "2027-01-11T09:00:00Z",
+          "paper": false,
+          "text": "Fahrkarte\n09.02.2027 Dornstadt ab 14:00 Eschenau an 15:10 R 7",
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "plan",
+              "type": "train",
+              "state": "booked",
+              "start": "2027-02-09T14:00",
+              "from": "Dornstadt",
+              "to": "Eschenau",
+              "quote": "09.02.2027 Dornstadt ab 14:00 Eschenau an 15:10 R 7",
+              "until": "2027-02-09T15:10",
+              "number": "R 7"
+            }
+          ]
+        }
+      ],
+      "expect": {
+        "trains": [
+          "2027-02-09T08:05 Almfeld Birkenhafen",
+          "2027-02-09T14:00 Dornstadt Eschenau"
+        ],
+        "next": "Train R 7 to Birkenhafen leaves 08:05"
+      }
     }
   ]
 }
