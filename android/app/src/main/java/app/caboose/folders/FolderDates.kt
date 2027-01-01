@@ -30,6 +30,7 @@ object FolderDates {
     private val iso = Regex("(?<!\\d)(\\d{4})-(\\d{2})-(\\d{2})(?!\\d)")
     private val dayFirst = Regex("(?<![\\d.,])(\\d{1,2})(?:st|nd|rd|th|er|\\.|º)?\\s+(?:of |de |d')?(\\p{L}{3,12})\\b\\.?,?(?:\\s+(?:de )?(\\d{4})(?!\\d))?")
     private val monthFirst = Regex("(?<!\\p{L})(\\p{L}{3,12})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?![\\d:.,]?\\d)(?:,?\\s+(\\d{4})(?!\\d))?")
+    private val monthFirstRange = Regex("(?<!\\p{L})((\\p{L}{3,12})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?)\\s*(?:[-\\u2013]|to)\\s*((\\d{1,2})(?:st|nd|rd|th)?(?![\\d:.,]?\\d)(?!\\s*(?:am|pm|a\\.m|p\\.m|uhr|h\\b))(?:,?\\s+(\\d{4})(?!\\d))?)", RegexOption.IGNORE_CASE)
     private val numeric = Regex("(?<![\\d./-])(\\d{1,2})([./-])(\\d{1,2})\\2(\\d{4}|\\d{2})(?!\\d)")
     private val dayMonth = Regex("(?<![\\d./-])(\\d{1,2})\\.(\\d{1,2})\\.(?![\\d])")
     /** As airlines print it: "28DEC", "28DEC26" and "28-Dec-2026". */
@@ -57,11 +58,13 @@ object FolderDates {
     fun find(text: String, paper: String = text): List<SeenDay> {
         val out = ArrayList<SeenDay>()
         val order = order(paper)
-        fun add(m: MatchResult, d: Int?, mo: Int?, y: Int?, unsure: Boolean = false) {
-            if (d == null || mo == null || d !in 1..31 || mo !in 1..12 || out.any { it.at.first <= m.range.last && m.range.first <= it.at.last }) return
-            val name = before.find(text.substring(maxOf(0, m.range.first - 30), m.range.first))?.groupValues?.get(1) ?: after.find(text.substring(m.range.last + 1))?.groupValues?.get(1)
-            out += SeenDay(d, mo, y, name?.let(::key)?.takeIf { it !in SMALL }?.let { shortDays[it] }?.let(DayOfWeek::of), unsure, m.range)
+        fun overlaps(r: IntRange) = out.any { it.at.first <= r.last && r.first <= it.at.last }
+        fun add(at: IntRange, d: Int?, mo: Int?, y: Int?, unsure: Boolean = false) {
+            if (d == null || mo == null || d !in 1..31 || mo !in 1..12 || overlaps(at)) return
+            val name = before.find(text.substring(maxOf(0, at.first - 30), at.first))?.groupValues?.get(1) ?: after.find(text.substring(at.last + 1))?.groupValues?.get(1)
+            out += SeenDay(d, mo, y, name?.let(::key)?.takeIf { it !in SMALL }?.let { shortDays[it] }?.let(DayOfWeek::of), unsure, at)
         }
+        fun add(m: MatchResult, d: Int?, mo: Int?, y: Int?, unsure: Boolean = false) = add(m.range, d, mo, y, unsure)
         for (m in iso.findAll(text)) m.destructured.let { (y, mo, d) -> add(m, d.toInt(), mo.toInt(), y.toInt()) }
         for (m in joined.findAll(text)) m.destructured.let { (d, _, mo, y) -> add(m, d.toInt(), month(mo), y.toIntOrNull()?.let { if (it < 100) 2000 + it else it }) }
         for (m in numeric.findAll(text)) m.destructured.let { (a, sep, b, y) ->
@@ -80,6 +83,16 @@ object FolderDates {
             }
         }
         for (m in dayFirst.findAll(text)) m.destructured.let { (d, mo, y) -> add(m, d.toInt(), months[key(mo)], y.toIntOrNull()) }
+        for (m in monthFirstRange.findAll(text)) {
+            val g1 = m.groupValues[1]; val mo = months[key(m.groupValues[2])]; val d1 = m.groupValues[3].toIntOrNull()
+            val g4 = m.groupValues[4]; val d2 = m.groupValues[5].toIntOrNull(); val y = m.groupValues[6].toIntOrNull()
+            val r1 = m.range.first until m.range.first + g1.length
+            val r2 = (m.range.last - g4.length + 1)..m.range.last
+            if (mo != null && d1 != null && d2 != null && d1 in 1..31 && d2 in 1..31 && d1 < d2 && !overlaps(r1) && !overlaps(r2)) {
+                add(r1, d1, mo, y)
+                add(r2, d2, mo, y)
+            }
+        }
         for (m in monthFirst.findAll(text)) m.destructured.let { (mo, d, y) -> add(m, d.toInt(), months[key(mo)], y.toIntOrNull()) }
         return out.sortedBy { it.at.first }
     }
@@ -101,8 +114,8 @@ object FolderDates {
             val d = when {
                 s.year != null -> runCatching { LocalDate.of(s.year, s.month, s.day) }.getOrNull()
                 else -> {
-                    val thisYear = runCatching { LocalDate.of(today.year, s.month, s.day) }.getOrNull()
-                    if (thisYear != null && !thisYear.isBefore(today)) thisYear else runCatching { LocalDate.of(today.year + 1, s.month, s.day) }.getOrNull()
+                    val since = today.minusMonths(1)
+                    (today.year - 1..today.year + 1).mapNotNull { y -> runCatching { LocalDate.of(y, s.month, s.day) }.getOrNull() }.firstOrNull { it.isAfter(since) }
                 }
             }
             return Fixed(d, false)

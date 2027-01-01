@@ -210,4 +210,11 @@ import Testing
         #expect(!tail.contains("f7"))
         #expect(FolderAsk.pick("f7", [w]).map(\.folder) == [f], "an old chat's f id is accepted quietly")
     }
+
+    @Test func monthFirstRangeKeepsBothDaysAndYear() {
+        #expect(FolderDates.find("Feb 9 - 12, 2027").map { [$0.year, $0.month, $0.day] } == [[2027, 2, 9], [2027, 2, 12]])
+        #expect(FolderDates.find("Feb 9 - 12pm").map { [$0.year, $0.month, $0.day] } == [[nil, 2, 9]])
+        #expect(FolderDates.find("Feb 9 - 12 Mar 2027").map { [$0.year, $0.month, $0.day] } == [[nil, 2, 9], [2027, 3, 12]])
+        #expect(FolderDates.find("Tue Feb 9 - 12, 2027").first?.weekday == 2)
+    }
 }

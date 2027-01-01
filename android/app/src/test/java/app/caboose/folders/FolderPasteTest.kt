@@ -165,4 +165,16 @@ class FolderPasteTest {
         assertTrue("a long paste is still words of the person", kept2.isNotEmpty())
         assertFalse("no part marker in a long paste", kept2.any { "[part" in it.second })
     }
+
+    @Test fun monthFirstRangeKeepsBothDaysAndYearAndClockSharesRangeSuffix() {
+        assertEquals(listOf(Triple(2027, 2, 9), Triple(2027, 2, 12)), FolderDates.find("Feb 9 - 12, 2027").map { Triple(it.year, it.month, it.day) })
+        assertEquals(listOf(Triple(null, 2, 9)), FolderDates.find("Feb 9 - 12pm").map { Triple(it.year, it.month, it.day) })
+        assertEquals(listOf(Triple(null, 2, 9), Triple(2027, 3, 12)), FolderDates.find("Feb 9 - 12 Mar 2027").map { Triple(it.year, it.month, it.day) })
+        assertEquals(java.time.DayOfWeek.TUESDAY, FolderDates.find("Tue Feb 9 - 12, 2027").first().weekday)
+        // Repro: FolderCheck.clock must read "11 - 12pm" as 11:00 and not 23:00, and share the suffix for "9 - 10pm".
+        assertTrue(FolderCheck.clock("11 - 12pm", java.time.LocalTime.of(11, 0)))
+        assertFalse(FolderCheck.clock("11 - 12pm", java.time.LocalTime.of(23, 0)))
+        assertTrue(FolderCheck.clock("9 - 10pm", java.time.LocalTime.of(21, 0)))
+        assertFalse(FolderCheck.clock("9 - 10pm", java.time.LocalTime.of(9, 0)))
+    }
 }

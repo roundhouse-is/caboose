@@ -145,11 +145,31 @@ object FolderCheck {
 
     // Android takes a set that begins with a colon for a named class of letters.
     private val hour = Regex("(?<![\\d.,:])(\\d{1,2})(?:[.:h](\\d{2}))?(?![\\d:])\\s*(am|pm|a\\.m|p\\.m)?", RegexOption.IGNORE_CASE)
+    private val rangeSep = Regex("^\\s*(?:[-\\u2013]|to)\\s*$", RegexOption.IGNORE_CASE)
     /** True when the time [t] stands in [quote], in one of the ways people write it. */
-    internal fun clock(quote: String, t: LocalTime) = hour.findAll(quote).any { m ->
-        val h = m.groupValues[1].toInt(); val half = m.groupValues[3].lowercase().take(1)
-        val full = when (half) { "p" -> if (h < 12) h + 12 else h; "a" -> if (h == 12) 0 else h; else -> h }
-        full == t.hour && (m.groupValues[2].toIntOrNull() ?: 0) == t.minute
+    internal fun clock(quote: String, t: LocalTime): Boolean {
+        val matches = hour.findAll(quote).toList()
+        return matches.indices.any { i ->
+            val m = matches[i]
+            val h = m.groupValues[1].toInt(); val min = m.groupValues[2].toIntOrNull() ?: 0
+            var half = m.groupValues[3].lowercase().take(1)
+            if (half.isEmpty() && h in 1..12 && i + 1 < matches.size) {
+                val next = matches[i + 1]
+                val nextHalf = next.groupValues[3].lowercase().take(1)
+                val nextH = next.groupValues[1].toInt(); val nextMin = next.groupValues[2].toIntOrNull() ?: 0
+                if (nextHalf in setOf("a", "p") && nextH in 1..12 && rangeSep.matches(quote.substring(m.range.last + 1, next.range.first))) {
+                    half = when {
+                        // "11 - 12pm" starts in the morning and "11 - 12am" at night.
+                        nextH == 12 && h < 12 -> if (nextHalf == "p") "a" else "p"
+                        h == 12 && nextH < 12 -> nextHalf
+                        h < nextH || h == nextH && min < nextMin -> nextHalf
+                        else -> ""
+                    }
+                }
+            }
+            val full = when (half) { "p" -> if (h < 12) h + 12 else h; "a" -> if (h == 12) 0 else h; else -> h }
+            full == t.hour && min == t.minute
+        }
     }
 
     /** The lines of [text] from [by] before to [by] after the place [at]. */

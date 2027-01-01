@@ -85,6 +85,7 @@ nonisolated enum FolderDates {
     private static let iso = Finder(#"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)"#)
     private static let dayFirst = Finder(#"(?<![\d.,])(\d{1,2})(?:st|nd|rd|th|er|\.|º)?\s+(?:of |de |d')?(\p{L}{3,12})\b\.?,?(?:\s+(?:de )?(\d{4})(?!\d))?"#)
     private static let monthFirst = Finder(#"(?<!\p{L})(\p{L}{3,12})\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?![\d:.,]?\d)(?:,?\s+(\d{4})(?!\d))?"#)
+    private static let monthFirstRange = Finder(#"(?i)(?<!\p{L})((\p{L}{3,12})\.?\s+(\d{1,2})(?:st|nd|rd|th)?)\s*(?:[-\u2013]|to)\s*((\d{1,2})(?:st|nd|rd|th)?(?![\d:.,]?\d)(?!\s*(?:am|pm|a\.m|p\.m|uhr|h\b))(?:,?\s+(\d{4})(?!\d))?)"#)
     private static let numeric = Finder(#"(?<![\d./-])(\d{1,2})([./-])(\d{1,2})\2(\d{4}|\d{2})(?!\d)"#)
     private static let fullNumeric = Finder(#"(?<![\d./-])(\d{1,2})([./-])(\d{1,2})\2(\d{4})(?!\d)"#)
     private static let dayMonth = Finder(#"(?<![\d./-])(\d{1,2})\.(\d{1,2})\.(?![\d])"#)
@@ -111,8 +112,9 @@ nonisolated enum FolderDates {
     static func find(_ text: String, _ paper: String? = nil) -> [SeenDay] {
         let whole = text as NSString, order = order(paper ?? text)
         var out: [SeenDay] = []
+        func overlaps(_ r: NSRange) -> Bool { out.contains { NSIntersectionRange($0.at, r).length > 0 } }
         func add(_ at: NSRange, _ d: Int?, _ m: Int?, _ y: Int?, unsure: Bool = false) {
-            guard let d, let m, (1...31).contains(d), (1...12).contains(m), !out.contains(where: { NSIntersectionRange($0.at, at).length > 0 }) else { return }
+            guard let d, let m, (1...31).contains(d), (1...12).contains(m), !overlaps(at) else { return }
             let from = max(0, at.location - 30), front = whole.substring(with: NSRange(location: from, length: at.location - from))
             let name = before.groups(front).first?[1] ?? after.groups(whole.substring(from: at.upperBound)).first?[1]
             out.append(SeenDay(day: d, month: m, year: y, weekday: name.map(key).flatMap { small.contains($0) ? nil : shortDays[$0] }, unsure: unsure, at: at))
@@ -132,6 +134,17 @@ nonisolated enum FolderDates {
             if order == 1 || order == 2 { add(m.at, a, b, nil) } else { add(m.at, a, b, nil, unsure: a != b && a <= 12 && b <= 12) }
         }
         for m in dayFirst.all(in: text) { add(m.at, n(m.groups[1]), m.groups[2].flatMap { months[key($0)] }, n(m.groups[3])) }
+        for m in monthFirstRange.all(in: text) {
+            guard let g1 = m.groups[1], let mo = m.groups[2].flatMap({ months[key($0)] }), let d1 = n(m.groups[3]),
+                  let g4 = m.groups[4], let d2 = n(m.groups[5]), (1...31).contains(d1), (1...31).contains(d2), d1 < d2 else { continue }
+            let r1 = NSRange(location: m.at.location, length: (g1 as NSString).length)
+            let len2 = (g4 as NSString).length
+            let r2 = NSRange(location: NSMaxRange(m.at) - len2, length: len2)
+            guard !overlaps(r1), !overlaps(r2) else { continue }
+            let y = n(m.groups[6])
+            add(r1, d1, mo, y)
+            add(r2, d2, mo, y)
+        }
         for m in monthFirst.all(in: text) { add(m.at, n(m.groups[2]), m.groups[1].flatMap { months[key($0)] }, n(m.groups[3])) }
         return out.sorted { $0.at.location < $1.at.location }
     }
@@ -152,8 +165,8 @@ nonisolated enum FolderDates {
             if let y = s.year {
                 d = Day(String(format: "%04d-%02d-%02d", y, s.month, s.day))
             } else {
-                let thisYear = Day(String(format: "%04d-%02d-%02d", today.year, s.month, s.day))
-                d = thisYear.flatMap { $0 >= today ? $0 : $0.plus(months: 12) }
+                let since = today.plus(months: -1)
+                d = ((today.year - 1)...(today.year + 1)).compactMap { Day(String(format: "%04d-%02d-%02d", $0, s.month, s.day)) }.first { $0 > since }
             }
             return Fixed(day: d)
         }

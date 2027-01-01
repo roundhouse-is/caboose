@@ -12,6 +12,7 @@
   {"about": "the odd one out of a month with more days", "days": ["2027-01-05", "2027-02-05", "2027-02-06"], "text": "on the 5th again", "fits": "", "ask": true},
   {"about": "a day with its month needs no folder", "days": ["2027-01-05", "2027-02-05"], "text": "on 5 February", "fits": "2027-02-05", "ask": false},
   {"about": "a named month without a year is the next one", "days": [], "today": "2026-12-22", "text": "on 5 January", "fits": "2027-01-05", "ask": false},
+  {"about": "a day earlier in the same year stays in that year", "days": [], "today": "2027-01-11", "text": "4 Jan", "fits": "2027-01-04", "ask": false},
   {"about": "a dotted day and month without a year is the next one", "days": [], "today": "2026-12-22", "text": "on 5.2.", "fits": "2027-02-05", "ask": false},
   {"about": "a day with its month and year", "days": [], "text": "on 5 February 2028", "fits": "2028-02-05", "ask": false},
   {"about": "a day after the month", "days": [], "text": "the 5th of February", "fits": "2027-02-05", "ask": false},
