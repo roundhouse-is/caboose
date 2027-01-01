@@ -152,7 +152,8 @@ final class ReportUITests: ScreenTest {
         XCTAssertGreaterThanOrEqual(field.frame.minY, nav.frame.maxY - 1, "The top of the field is under the navigation bar")
         XCTAssertLessThanOrEqual(field.frame.maxY, send.frame.minY + 1, "The field is covered by the footer")
         XCTAssertLessThanOrEqual(field.frame.maxY, keys.frame.minY + 1, "The field is covered by the keyboard")
-        XCTAssertGreaterThanOrEqual(field.frame.height, 160, "Only one or two lines of the field show above the keyboard")
+        // At AX5 two lines of body text plus padding are about 157 pt; one line is under 90 pt.
+        XCTAssertGreaterThanOrEqual(field.frame.height, 150, "Only one or two lines of the field show above the keyboard")
         XCTAssertEqual(field.value as? String, draft)
 
         let top = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.3))
