@@ -50,8 +50,9 @@ nonisolated enum BookingTerms {
         if old.address.isBlank, !firm.isEmpty, plain(old.name) == firm { return false }
         if o.address.isBlank, !firm.isEmpty, plain(o.name) == firm { return false }
         if o.address.isBlank, plain(o.name) == plain(old.name) { return false }
-        if !old.address.isBlank, !o.address.isBlank, !o.address.contains(","), TripFrame.same(TripFrame.town(old), o.address) { return false }
         let ot = TripFrame.town(old), nt = TripFrame.town(o)
+        if !firm.isEmpty && (plain(ot) == firm || plain(nt) == firm) { return false }
+        if !old.address.isBlank, !o.address.isBlank, !o.address.contains(","), TripFrame.same(ot, o.address) { return false }
         return !ot.isEmpty && !nt.isEmpty && !TripFrame.same(ot, nt)
     }
 

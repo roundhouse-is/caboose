@@ -62,8 +62,9 @@ object BookingTerms {
         if (old.address.isBlank() && firm.isNotEmpty() && plain(old.name) == firm) return false
         if (o.address.isBlank() && firm.isNotEmpty() && plain(o.name) == firm) return false
         if (o.address.isBlank() && plain(o.name) == plain(old.name)) return false
-        if (old.address.isNotBlank() && o.address.isNotBlank() && ',' !in o.address && TripFrame.same(TripFrame.town(old), o.address)) return false
         val ot = TripFrame.town(old); val nt = TripFrame.town(o)
+        if (firm.isNotEmpty() && (plain(ot) == firm || plain(nt) == firm)) return false
+        if (old.address.isNotBlank() && o.address.isNotBlank() && ',' !in o.address && TripFrame.same(ot, o.address)) return false
         return ot.isNotEmpty() && nt.isNotEmpty() && !TripFrame.same(ot, nt)
     }
 
