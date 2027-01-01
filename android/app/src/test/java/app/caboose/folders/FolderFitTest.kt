@@ -191,4 +191,51 @@ class FolderFitTest {
             assertEquals("second=$second place", want, dao.mailsOnce(id).single { it.messageId == "<party@m.example>" }.let { it.place to it.why })
         }
     }
+
+    @Test fun aNumberedOrThreadedCompanyMailThroughSortAndPlaceWaits() = runBlocking {
+        val zone = ZoneId.of("Europe/Berlin")
+        for (second in listOf(false, true, null)) {
+            val time = 1_798_800_000_000L
+            var couldCalls = 0
+            val dao = FakeFolders()
+            val items = listOf(
+                Full(Header(1, "counsel@hartmann-law.example", "Hartmann Law", "Contract", time + 1_000, "<seed@m.example>"), "alex@post.example", Parsed(emptyMap(), "Terms for KL-4471902.", emptyList(), emptyList())),
+                Full(Header(2, "counsel@hartmann-law.example", "Hartmann Law", "Garden party", time + 2_000, "<num@m.example>"), "alex@post.example", Parsed(emptyMap(), "About the contract. Ref KL-4471902.", emptyList(), emptyList())),
+                Full(Header(3, "counsel@hartmann-law.example", "Hartmann Law", "Garden party", time + 3_000, "<thr@m.example>", references = "<seed@m.example>"), "alex@post.example", Parsed(emptyMap(), "About the contract, bring a cake.", emptyList(), emptyList())),
+            )
+            val box = object : MailBackend {
+                override val own = "alex@post.example"
+                override fun list(folder: String, criteria: String, limit: Int) = if (criteria.contains("contract", ignoreCase = true)) items else emptyList()
+                override fun get(folder: String, uid: Long) = items.firstOrNull { it.header.uid == uid }
+                override fun file(folder: String, uid: Long, to: java.io.File, alive: () -> Unit, pick: (List<MailFile>) -> MailFile) = throw UnsupportedOperationException()
+                override fun saveDraft(raw: ByteArray) {}
+                override fun send(to: List<String>, raw: ByteArray) = fail("nothing is sent")
+                override fun replies(messageId: String): List<Header> = emptyList()
+            }
+            val otherId = dao.insert(Folder(name = "Other", state = Folder.KEPT, createdAt = time, checkedAt = time))
+            dao.insertMails(listOf(FolderMail(folderId = otherId, account = "1", box = "all", uid = 9, messageId = "<other@m.example>", sender = "counsel@hartmann-law.example", senderName = "Hartmann Law", subject = "Old matter", at = time, text = "Old.", place = FolderMail.IN, byPerson = true, fits = "yes", foundAt = time, readAt = 1)))
+            val work = FolderWork(
+                dao,
+                { listOf(Linked("1", "alex@post.example", MailStore(MapKv()), null) { box }) },
+                { FolderModel(10_000) { system, _ ->
+                    assertEquals(FolderRead.SORT, system)
+                    """{"mails":[{"mail":"1","fits":"no","number":""},{"mail":"2","fits":"no","number":""},{"mail":"3","fits":"yes","number":"KL-4471902"}]}"""
+                } },
+                { time },
+                zone,
+                "English",
+                could = { q, _ -> couldCalls++; assertEquals(FolderRead.COULD, q); second },
+            )
+            val foundId = work.find("Contract", listOf("contract"))!!
+            assertNotEquals(otherId, foundId)
+            assertEquals("second=$second calls could", 2, couldCalls)
+            val wantFits = if (second == false) "no" else "unsure"
+            val mails = dao.mailsOnce(foundId)
+            for (mid in listOf("<num@m.example>", "<thr@m.example>")) {
+                val got = mails.single { it.messageId == mid }
+                assertEquals("second=$second $mid fits", wantFits, got.fits)
+                assertEquals("second=$second $mid place", FolderMail.WAITS to FolderFit.UNSURE, got.place to got.why)
+            }
+        }
+    }
 }

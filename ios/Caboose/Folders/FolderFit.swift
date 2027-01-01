@@ -134,7 +134,7 @@ nonisolated enum FolderFit {
         if m.own { return (known ? .inside : .out, nil) }
         if m.failed { return (.waits, .failed) }
         if !froms.contains(where: here.senders.contains) { return (.waits, .sender) }
-        if known { return m.fits == .no && !person(m) ? (.waits, .unsure) : (.inside, nil) }
+        if known { return (m.fits == .no || m.fits == .unsure) && !person(m) ? (.waits, .unsure) : (.inside, nil) }
         if others.contains(where: { $0.numbers.contains { has(m, $0) } }) { return (.out, nil) }
         if !m.number.isEmpty, m.fits != .no || !person(m) { return two(m, others).flatMap { $0.place == .out ? $0 : nil } ?? (.waits, .number) }
         if m.newsletter || m.fits == .no { return (.out, nil) }

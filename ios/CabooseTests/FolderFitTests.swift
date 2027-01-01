@@ -193,4 +193,38 @@ import Testing
             #expect(couldCalls.value == 1 && got.place == wantPlace && got.why == wantWhy)
         }
     }
+
+    @Test func aNumberedOrThreadedCompanyMailThroughSortAndPlaceWaits() async throws {
+        final class Counter { var value = 0 }
+        let cases: [(Bool?, FolderMail.Fits)] = [(false, .no), (true, .unsure), (nil, .unsure)]
+        for (second, wantFits) in cases {
+            let time = Date(timeIntervalSince1970: 1_798_800_000)
+            let couldCalls = Counter()
+            let store = try Store.temporary()
+            var b = Mailbox("alex@post.example", Provider(name: "Other", imap: "i", smtp: "s"))
+            b.id = 1
+            let other = Folder(name: "Other", at: time)
+            other.state = .kept; other.checked = time; store.context.insert(other)
+            var old = FolderMail()
+            old.id = other.numbered(); old.box = 1; old.uid = 9; old.messageId = "<other@m.example>"
+            old.sender = "counsel@hartmann-law.example"; old.name = "Hartmann Law"; old.subject = "Old matter"
+            old.at = time; old.text = "Old."; old.place = .inside; old.byPerson = true; old.fits = .yes; old.found = time
+            other.mails = [old]
+            try store.context.save()
+            let seed = Mail(uid: 1, from: "counsel@hartmann-law.example", name: "Hartmann Law", to: "alex@post.example", subject: "Contract", date: time + 1, id: "<seed@m.example>", unread: false, parsed: Parsed(text: "Terms for KL-4471902.", links: []))
+            let num = Mail(uid: 2, from: "counsel@hartmann-law.example", name: "Hartmann Law", to: "alex@post.example", subject: "Garden party", date: time + 2, id: "<num@m.example>", unread: false, parsed: Parsed(text: "About the contract. Ref KL-4471902.", links: []))
+            var thrParsed = Parsed(text: "About the contract, bring a cake.", links: [])
+            thrParsed.headers["references"] = "<seed@m.example>"
+            let thr = Mail(uid: 3, from: "counsel@hartmann-law.example", name: "Hartmann Law", to: "alex@post.example", subject: "Garden party", date: time + 3, id: "<thr@m.example>", unread: false, parsed: thrParsed)
+            let box = FolderTests.Box([seed, num, thr], own: "alex@post.example")
+            var w = FolderWork(store: store, mail: MailDesk(boxes: { [b] }, works: { _ in true }, found: FoundAddresses(), open: { _ in box }), model: { FolderModel(room: 10_000) { _, _ in "{\"mails\":[{\"mail\":\"1\",\"fits\":\"no\",\"number\":\"\"},{\"mail\":\"2\",\"fits\":\"no\",\"number\":\"\"},{\"mail\":\"3\",\"fits\":\"yes\",\"number\":\"KL-4471902\"}]}" } }, now: { time }, zone: TimeZone(identifier: "Europe/Berlin")!, language: "English")
+            w.could = { q, _ in couldCalls.value += 1; #expect(q.name == FolderRead.could.name); return second }
+            let found = try #require(try await w.find("Contract", ["contract"]))
+            #expect(found.id != other.id && couldCalls.value == 2)
+            for mid in ["<num@m.example>", "<thr@m.example>"] {
+                let got = try #require(found.mails.first { $0.messageId == mid })
+                #expect(got.fits == wantFits && got.place == .waits && got.why == .unsure)
+            }
+        }
+    }
 }

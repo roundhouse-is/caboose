@@ -126,7 +126,7 @@ object FolderFit {
             m.own -> (if (numbered || thread) IN else OUT) to ""
             m.failed -> WAITS to FAILED
             froms.none { it in here.senders } -> WAITS to SENDER
-            numbered || thread -> if (m.fits == "no" && !person(m)) WAITS to UNSURE else IN to ""
+            numbered || thread -> if ((m.fits == "no" || m.fits == "unsure") && !person(m)) WAITS to UNSURE else IN to ""
             others.any { o -> o.numbers.any { has(m, it) } } -> OUT to ""
             m.number.isNotEmpty() && !(m.fits == "no" && person(m)) -> two(m, others)?.takeIf { it.first == OUT } ?: (WAITS to NUMBER)
             m.newsletter || m.fits == "no" -> OUT to ""
