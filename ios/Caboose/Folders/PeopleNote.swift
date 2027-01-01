@@ -10,6 +10,7 @@ nonisolated struct PersonNote: Codable, Equatable, Sendable {
         if label == PeopleNote.secretNote { return "Private note" }
         return switch kind {
         case .like: "Likes"
+        case .allergy: "Allergies"
         case .next: "For next time"
         case .owe: "Open between you"
         case .person: "Close to them"
@@ -87,13 +88,14 @@ Each note has:
 - "person": whose page of the notebook it goes to, by the name in the message, with the family name when it stands there. What is told of somebody's child, partner or parent goes to that somebody.
 - "whose": the child, partner or parent that it is about, by name or else by what they are. Else "".
 - "who": "known" for somebody in the user's life, "public" for a famous, historical or invented person or one in a book.
-- "kind": "like" for what they like, dislike, collect, do for fun or cannot eat; "close" for who their child, partner or parent is; "birthday" for a birthday or an age; "date" for a day that counts in their life, such as a wedding, a move or an exam; "next" for what the user wants to ask or tell them; "owe" for what is lent, owed or promised between them and the user.
+- "kind": "like" for what they like, dislike, collect or do for fun; "allergy" for allergies, intolerances or what they cannot eat or drink; "close" for who their child, partner or parent is; "birthday" for a birthday or an age; "date" for a day that counts in their life, such as a wedding, a move or an exam; "next" for what the user wants to ask or tell them; "owe" for what is lent, owed or promised between them and the user.
 - "words": the note without the name, short, in the words and the language of the message. For "close" what they are, such as son.
 - "name": for "close" the name of the child, partner or parent. Else "".
 - "day": 2019-06-14, or --06-14 without a year, or 2019, or age:5, or turns:5 when they will be that old. Else "".
 No note for a question, for a text, a message or a present that the user wants from the assistant, for the user themselves, for animals, for what the user has already said to somebody, for a text to translate, for who comes, calls, sends something, travels or meets the user, for a meal, a visit or an appointment, and for she or he without a name.
 Examples:
 Paul hates olives -> {"notes":[{"person":"Paul","whose":"","who":"known","kind":"like","words":"hates olives","name":"","day":""}],"private":false,"joke":false,"doubt":false,"asked":false}
+Paul is allergic to peanuts -> {"notes":[{"person":"Paul","whose":"","who":"known","kind":"allergy","words":"allergic to peanuts","name":"","day":""}],"private":false,"joke":false,"doubt":false,"asked":false}
 Evas Tochter heißt Lina und wird sechs -> {"notes":[{"person":"Eva","whose":"","who":"known","kind":"close","words":"Tochter","name":"Lina","day":"turns:6"}],"private":false,"joke":false,"doubt":false,"asked":false}
 Eva's husband Ben paints -> {"notes":[{"person":"Eva","whose":"Ben","who":"known","kind":"close","words":"husband","name":"Ben","day":""},{"person":"Eva","whose":"Ben","who":"known","kind":"like","words":"paints","name":"","day":""}],"private":false,"joke":false,"doubt":false,"asked":false}
 Remind me to ask Paul how the exam went -> {"notes":[{"person":"Paul","whose":"","who":"known","kind":"next","words":"Ask how the exam went","name":"","day":""}],"private":false,"joke":false,"doubt":false,"asked":true}
@@ -113,7 +115,8 @@ Write to Eva that I am late -> {"notes":[],"private":false,"joke":false,"doubt":
 
     static func input(_ text: String, _ today: Day) -> String { "Today is \(today.full.split(separator: " ")[0]) \(today.iso).\nMessage:\n\(text)" }
 
-    private static let kinds: [String: FolderEntry.Kind] = ["like": .like, "dislike": .like, "close": .person, "birthday": .date, "date": .date, "next": .next, "owe": .owe]
+    private static let kinds: [String: FolderEntry.Kind] = ["like": .like, "dislike": .like, "allergy": .allergy, "intolerance": .allergy, "close": .person, "birthday": .date, "date": .date, "next": .next, "owe": .owe]
+    private static let allergyWords = Finder(#"(?i)allerg|alerg|unvertr[äa]g|vertr[äa]gt?\s+kein|intoleran|anaphyla|anafila|celiac|coeliac|z[öo]liak|\b(?:can(?:not|['\u2019]t)|can\s+not)\s+(?:eat|drink)\b"#)
     private static let most = 3, longestWords = 200, enough = 0.7
 
     /// What `raw`, the answer of the model, has of `text` that may be kept. Nil when the answer cannot be read.
@@ -124,7 +127,8 @@ Write to Eva that I am late -> {"notes":[],"private":false,"joke":false,"doubt":
         var out: [Found] = [], harmless = false
         for o in list {
             func s(_ k: String) -> String { (o[k]?.word ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ") }
-            guard let kind = kinds[s("kind").lowercased()] else { continue }
+            guard let rawKind = kinds[s("kind").lowercased()] else { continue }
+            let kind: FolderEntry.Kind = rawKind == .like && allergyWords.hit(s("words")) ? .allergy : rawKind
             let who = s("who").lowercased()
             var name = s("person"), whose = stands(s("whose"), text) ? s("whose") : ""
             if who == "public" || who == "self" || !stands(name, text) { continue }
@@ -132,11 +136,12 @@ Write to Eva that I am late -> {"notes":[],"private":false,"joke":false,"doubt":
             if !whose.isEmpty, book.named(name, text).none, !book.named(whose, text).none { swap(&name, &whose) }
             // What is owed between them and the user is about money, and an allergy or no coffee is what they like or not. The decision model
             // can take both for private.
-            let plain = kind == .owe || kind == .like
+            let taste = kind == .like || kind == .allergy
+            let plain = kind == .owe || taste
             let secret = told("private") || (say?.secret ?? 0) >= secretAt && (!plain || (say?.plain ?? 0) < plainAt || kind == .owe && !ours(text))
             if plain, !secret { harmless = true }
             // What to say next time only the user knows.
-            let firm = !secret && sure(text, say) && !told("doubt") && !quoted(text) && (kind != .like && s("kind").lowercased() != "date" || own(text, s("words"))) && !(kind == .like && turned(text, s("words"))) && !(s("kind").lowercased() == "date" && guessed(given(s), text, today)) && (told("asked") || kind != .next && (say?.other ?? 1) < otherSure)
+            let firm = !secret && sure(text, say) && !told("doubt") && !quoted(text) && (!taste && s("kind").lowercased() != "date" || own(text, s("words"))) && !(taste && turned(text, s("words"))) && !(s("kind").lowercased() == "date" && guessed(given(s), text, today)) && (told("asked") || kind != .next && (say?.other ?? 1) < otherSure)
             // "My brother Jonas" and "Tante Vera" are Jonas and Vera.
             if flat(text).contains("\(flat(whose)) \(flat(name))") { whose = "" }
             let at = book.named(name, text)
@@ -174,7 +179,7 @@ Write to Eva that I am late -> {"notes":[],"private":false,"joke":false,"doubt":
                 // A note about Lea that names Ada is not read right.
                 if f.notes.contains(where: { n in book.there(n.words).contains { $0.id != f.person } }) { f.state = .which; f.person = 0; f.name = ""; f.options = there }
                 else if !whom.isSuperset(of: there) { f.options = there }
-            } else if f.state == .keep, own, f.notes.contains(where: { $0.kind == .like }) { f.options = [f.person, user] }
+            } else if f.state == .keep, own, f.notes.contains(where: { $0.kind == .like || $0.kind == .allergy }) { f.options = [f.person, user] }
             if !done.contains(where: { $0.state == f.state && $0.person == f.person && $0.name == f.name && $0.options == f.options }) { done.append(f) }
         }
         return done
@@ -244,7 +249,7 @@ Write to Eva that I am late -> {"notes":[],"private":false,"joke":false,"doubt":
         case .date:
             guard let words = own(), let d = self.day(day, text, today) ?? named(day, text, today) else { return nil }
             return PersonNote(kind: kind, words: words, value: d.iso, label: People.once)
-        case .like: return (turned(text, words ?? "") ? String(sentence(text, words ?? "").prefix(longestWords)) : own()).map { PersonNote(kind: kind, words: $0) }
+        case .like, .allergy: return (turned(text, words ?? "") ? String(sentence(text, words ?? "").prefix(longestWords)) : own()).map { PersonNote(kind: kind, words: $0) }
         // Who promised or lent it to whom is easily turned round by other words, so the user's own sentence stands there.
         case .owe: return PersonNote(kind: kind, words: sentence(text, s("words")), due: due(day, text, today))
         default: return own().map { PersonNote(kind: kind, words: $0, due: due(day, text, today)) }
@@ -308,7 +313,7 @@ Write to Eva that I am late -> {"notes":[],"private":false,"joke":false,"doubt":
         switch n.kind {
         case .person: p.close.contains { People.alike(n.value, $0.name) }
         case .date: (n.of != 0 ? p.close.first { $0.id == n.of }?.dates ?? [] : p.dates).contains { $0.label == n.label && $0.value == n.value }
-        default: (p.likes + p.open(p.next) + p.open(p.owe)).contains { $0.kind == n.kind && gist($0.words) == gist(n.words) }
+        default: (p.likes + p.allergies + p.open(p.next) + p.open(p.owe)).contains { $0.kind == n.kind && gist($0.words) == gist(n.words) }
         }
     }
 

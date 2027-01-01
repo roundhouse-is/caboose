@@ -17,11 +17,11 @@ object People {
     const val NAME = "Your people"
     /** Why no mail, paper or reading goes into this folder. */
     const val ONLY = "Your people holds only what you write there."
-    const val PERSON = "person"; const val DATE = "date"; const val LIKE = "like"
+    const val PERSON = "person"; const val DATE = "date"; const val LIKE = "like"; const val ALLERGY = "allergy"
     /** For next time, and what is open between the person and the user. */
     const val NEXT = "next"; const val OWE = "owe"
     /** The kinds that only Your people has. The rest of the app draws and reminds of none of them. */
-    val KINDS = setOf(DATE, LIKE, NEXT, OWE)
+    val KINDS = setOf(DATE, LIKE, ALLERGY, NEXT, OWE)
 
     /** The labels of a date. The value of a birthday is a [Birth.value]. */
     const val BIRTHDAY = "birthday"; const val ONCE = "once"; const val YEARLY = "yearly"
@@ -117,7 +117,7 @@ object People {
     // The folder
 
     /** One person of the list, or somebody [close] to one, with what is known of them. */
-    class Person(val entry: FolderEntry, val dates: List<FolderEntry>, val likes: List<FolderEntry>, val next: List<FolderEntry>, val owe: List<FolderEntry>, val close: List<Person>) {
+    class Person(val entry: FolderEntry, val dates: List<FolderEntry>, val likes: List<FolderEntry>, val allergies: List<FolderEntry>, val next: List<FolderEntry>, val owe: List<FolderEntry>, val close: List<Person>) {
         val id get() = entry.id
         val birthday = dates.firstOrNull { it.label == BIRTHDAY }
         val away get() = entry.label == AWAY
@@ -129,7 +129,7 @@ object People {
         fun open(l: List<FolderEntry>) = l.filter { it.label != DONE }
         val done get() = (next + owe).filter { it.label == DONE }.sortedWith(compareByDescending<FolderEntry> { it.value }.thenByDescending { it.id })
         /** This person and all that goes with them, for Take it out. */
-        val all: List<FolderEntry> get() = listOf(entry) + dates + likes + next + owe + close.flatMap { it.all }
+        val all: List<FolderEntry> get() = listOf(entry) + dates + allergies + likes + next + owe + close.flatMap { it.all }
     }
 
     /** [sure] is the one that is meant, on whose page [close] stands when it is somebody close to them. [maybe] are several, and [away] says that one who is put away may be meant. */
@@ -142,7 +142,7 @@ object People {
         private val held = entries.filter { !it.gone }.sortedBy { it.id }
         private val about = held.groupBy { it.about }
         private fun person(e: FolderEntry, deep: Boolean): Person { val l = about[e.id].orEmpty()
-            return Person(e, l.filter { it.kind == DATE }, l.filter { it.kind == LIKE }, l.filter { it.kind == NEXT }, l.filter { it.kind == OWE }, if (deep) l.filter { it.kind == PERSON }.map { person(it, false) } else emptyList())
+            return Person(e, l.filter { it.kind == DATE }, l.filter { it.kind == LIKE }, l.filter { it.kind == ALLERGY }, l.filter { it.kind == NEXT }, l.filter { it.kind == OWE }, if (deep) l.filter { it.kind == PERSON }.map { person(it, false) } else emptyList())
         }
         private val everybody = about[0L].orEmpty().filter { it.kind == PERSON }.map { person(it, true) }.sortedWith(compareBy({ flat(it.name) }, { it.id }))
         /** The list from A to Z, and those who are put away. */
@@ -251,6 +251,7 @@ object People {
                 Part("Open between you", steps(p.owe), true),
                 Part("Close to ${short(p)}", p.close.map(::close)),
                 Part("Dates", (dates.filter { it.label == BIRTHDAY } + future.sortedBy(::at) + past.sortedByDescending(::at)).map(::date)),
+                Part("Allergies", p.allergies.map { Row(it.id, it.words) }),
                 Part("Likes", p.likes.map { Row(it.id, it.words) }),
                 Part("", if (p.done.isEmpty()) emptyList() else listOf(Row(0, "Done", "${p.done.size}"))),
             ).filter { it.rows.isNotEmpty() })
@@ -333,6 +334,7 @@ object People {
                 p.close.forEach { c -> add("Close to them: " + listOf(c.name, if (c.named) c.entry.words.trim() else "", c.birthday?.let { if (it.value.startsWith(AGE)) ageOf(it) else "born " + birth(it) }.orEmpty()).filter { it.isNotEmpty() }.joinToString(", ")) }
                 p.birthday?.let { add((if (it.value.startsWith(AGE)) "Age: " else "Birthday: ") + birth(it)) }
                 p.dates.filter { it.label != BIRTHDAY }.forEach { e -> FolderCheck.date(e.value)?.let { d -> add("${e.words}: " + if (e.label == YEARLY) "every year on ${d.format(DAY)}" else d.format(DAY_YEAR) + time(e)) } }
+                p.allergies.forEach { add("Allergies: ${it.words}") }
                 p.likes.forEach { add("Likes: ${it.words}") }
                 fun due(e: FolderEntry) = e.words + (FolderCheck.date(e.due)?.let { ", by ${it.format(DAY_YEAR)}" } ?: "")
                 p.open(p.next).forEach { add("For next time: ${due(it)}") }

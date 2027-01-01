@@ -26,6 +26,7 @@ enum class FolderAdd(val label: String, val note: String) {
     NEXT("For next time", "Something to ask or to tell"),
     OWE("Open between you", "A promise, or something lent"),
     CLOSE("Someone close", "Partner, child, parent, pet"),
+    ALLERGY("Allergy", "Cannot eat, or allergic to"),
     LIKE("What they like", "Or what they do not"),
     PACK("Packing list", Packing.ASK);
 
@@ -42,7 +43,7 @@ enum class FolderAdd(val label: String, val note: String) {
             return when {
                 state != Folder.KEPT || locked || page == ShopPage.ORDER -> emptyList()
                 page == ShopPage.SHOPPING -> listOf(mails + listOf(RECEIPT, WATCH, IDEA))
-                page == People.PERSON -> listOf(listOf(NEXT, OWE, CLOSE, DATE, LIKE))
+                page == People.PERSON -> listOf(listOf(NEXT, OWE, CLOSE, DATE, ALLERGY, LIKE))
                 kind == Folder.PEOPLE -> listOf(listOf(PERSON, CONTACTS, BIRTHDAYS), listOf(DATE, NOTE))
                 else -> listOf(
                     mails + papers + (if (kind == Folder.HEALTH) listOf(FILES) else emptyList()),

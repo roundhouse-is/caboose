@@ -8,7 +8,7 @@ nonisolated enum People {
     /// Why no mail, paper or reading goes into this folder.
     static let only = "Your people holds only what you write there."
     /// The kinds that only Your people has. The rest of the app draws and reminds of none of them.
-    static let kinds: Set<FolderEntry.Kind> = [.date, .like, .next, .owe]
+    static let kinds: Set<FolderEntry.Kind> = [.date, .like, .allergy, .next, .owe]
 
     /// The labels of a date. The value of a birthday is a `Birth.value`.
     static let birthday = "birthday", once = "once", yearly = "yearly"
@@ -128,7 +128,7 @@ nonisolated enum People {
 
     /// One person of the list, or somebody `close` to one, with what is known of them.
     struct Person: Identifiable, Sendable {
-        let entry: FolderEntry, dates: [FolderEntry], likes: [FolderEntry], next: [FolderEntry], owe: [FolderEntry], close: [Person]
+        let entry: FolderEntry, dates: [FolderEntry], likes: [FolderEntry], allergies: [FolderEntry], next: [FolderEntry], owe: [FolderEntry], close: [Person]
         var id: Int { entry.id }
         var birthday: FolderEntry? { dates.first { $0.label == People.birthday } }
         var away: Bool { entry.label == People.away }
@@ -143,7 +143,7 @@ nonisolated enum People {
         func open(_ l: [FolderEntry]) -> [FolderEntry] { l.filter { $0.label != People.done } }
         var done: [FolderEntry] { (next + owe).filter { $0.label == People.done }.sorted { ($0.value, $0.id) > ($1.value, $1.id) } }
         /// This person and all that goes with them, for Take it out.
-        var all: [FolderEntry] { [entry] + dates + likes + next + owe + close.flatMap(\.all) }
+        var all: [FolderEntry] { [entry] + dates + allergies + likes + next + owe + close.flatMap(\.all) }
     }
 
     /// `sure` is the one that is meant, on whose page `close` stands when it is somebody close to them. `maybe` are several, and `away` says that
@@ -167,7 +167,7 @@ nonisolated enum People {
             func person(_ e: FolderEntry, _ deep: Bool) -> Person {
                 let l = about[e.id] ?? []
                 func of(_ k: FolderEntry.Kind) -> [FolderEntry] { l.filter { $0.kind == k } }
-                return Person(entry: e, dates: of(.date), likes: of(.like), next: of(.next), owe: of(.owe), close: deep ? of(.person).map { person($0, false) } : [])
+                return Person(entry: e, dates: of(.date), likes: of(.like), allergies: of(.allergy), next: of(.next), owe: of(.owe), close: deep ? of(.person).map { person($0, false) } : [])
             }
             everybody = (about[0] ?? []).filter { $0.kind == .person }.map { person($0, true) }.sorted { (People.flat($0.name), $0.id) < (People.flat($1.name), $1.id) }
             people = everybody.filter { !$0.away }; away = everybody.filter(\.away)
@@ -240,6 +240,7 @@ nonisolated enum People {
                 Part(head: "Open between you", rows: steps(p.owe), ticks: true),
                 Part(head: "Close to \(short(p))", rows: p.close.map(close)),
                 Part(head: "Dates", rows: (dates.filter { $0.label == People.birthday } + future + past).map(date)),
+                Part(head: "Allergies", rows: p.allergies.map { Row(id: $0.id, title: $0.words) }),
                 Part(head: "Likes", rows: p.likes.map { Row(id: $0.id, title: $0.words) }),
                 Part(head: "", rows: p.done.isEmpty ? [] : [Row(id: 0, title: "Done", line: "\(p.done.count)")]),
             ].filter { !$0.rows.isEmpty })
@@ -413,7 +414,7 @@ nonisolated enum People {
                 }
                 if let b = p.birthday { l.append((b.value.hasPrefix(People.age) ? "Age: " : "Birthday: ") + birth(b)) }
                 for e in p.dates where e.label != People.birthday { if let d = FolderCheck.date(e.value) { l.append("\(e.words): " + (e.label == People.yearly ? "every year on \(d.short)" : d.long + time(e))) } }
-                l += p.likes.map { "Likes: \($0.words)" } + p.open(p.next).map { "For next time: \(due($0))" } + p.open(p.owe).map { "Open between them and the user: \(due($0))" }
+                l += p.allergies.map { "Allergies: \($0.words)" } + p.likes.map { "Likes: \($0.words)" } + p.open(p.next).map { "For next time: \(due($0))" } + p.open(p.owe).map { "Open between them and the user: \(due($0))" }
                 return [p.name + (p.entry.words.isBlank || !p.named ? "" : ": \(words(p.entry))")] + l.map { "- \($0)" }
             }
         }

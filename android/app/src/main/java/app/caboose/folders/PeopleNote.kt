@@ -12,7 +12,7 @@ import java.util.Locale
 @Serializable
 data class PersonNote(val kind: String, val words: String = "", val value: String = "", val label: String = "", val due: String = "", /** The entry that it is about, 0 for the person themselves. */ val of: Long = 0) {
     /** The part of the page it goes to. */
-    val head: String get() = when (kind) { People.LIKE -> "Likes"; People.NEXT -> "For next time"; People.OWE -> "Open between you"; People.PERSON -> "Close to them"; PeopleNote.SECRET -> "Private note"; else -> if (label == People.BIRTHDAY) "Birthday" else "Date" }
+    val head: String get() = when (kind) { People.LIKE -> "Likes"; People.ALLERGY -> "Allergies"; People.NEXT -> "For next time"; People.OWE -> "Open between you"; People.PERSON -> "Close to them"; PeopleNote.SECRET -> "Private note"; else -> if (label == People.BIRTHDAY) "Birthday" else "Date" }
     /** What it says there. */
     fun line(today: LocalDate): String {
         fun day(s: String) = FolderCheck.date(s)?.format(DAY).orEmpty()
@@ -82,13 +82,14 @@ Each note has:
 - "person": whose page of the notebook it goes to, by the name in the message, with the family name when it stands there. What is told of somebody's child, partner or parent goes to that somebody.
 - "whose": the child, partner or parent that it is about, by name or else by what they are. Else "".
 - "who": "known" for somebody in the user's life, "public" for a famous, historical or invented person or one in a book.
-- "kind": "like" for what they like, dislike, collect, do for fun or cannot eat; "close" for who their child, partner or parent is; "birthday" for a birthday or an age; "date" for a day that counts in their life, such as a wedding, a move or an exam; "next" for what the user wants to ask or tell them; "owe" for what is lent, owed or promised between them and the user.
+- "kind": "like" for what they like, dislike, collect or do for fun; "allergy" for allergies, intolerances or what they cannot eat or drink; "close" for who their child, partner or parent is; "birthday" for a birthday or an age; "date" for a day that counts in their life, such as a wedding, a move or an exam; "next" for what the user wants to ask or tell them; "owe" for what is lent, owed or promised between them and the user.
 - "words": the note without the name, short, in the words and the language of the message. For "close" what they are, such as son.
 - "name": for "close" the name of the child, partner or parent. Else "".
 - "day": 2019-06-14, or --06-14 without a year, or 2019, or age:5, or turns:5 when they will be that old. Else "".
 No note for a question, for a text, a message or a present that the user wants from the assistant, for the user themselves, for animals, for what the user has already said to somebody, for a text to translate, for who comes, calls, sends something, travels or meets the user, for a meal, a visit or an appointment, and for she or he without a name.
 Examples:
 Paul hates olives -> {"notes":[{"person":"Paul","whose":"","who":"known","kind":"like","words":"hates olives","name":"","day":""}],"private":false,"joke":false,"doubt":false,"asked":false}
+Paul is allergic to peanuts -> {"notes":[{"person":"Paul","whose":"","who":"known","kind":"allergy","words":"allergic to peanuts","name":"","day":""}],"private":false,"joke":false,"doubt":false,"asked":false}
 Evas Tochter heißt Lina und wird sechs -> {"notes":[{"person":"Eva","whose":"","who":"known","kind":"close","words":"Tochter","name":"Lina","day":"turns:6"}],"private":false,"joke":false,"doubt":false,"asked":false}
 Eva's husband Ben paints -> {"notes":[{"person":"Eva","whose":"Ben","who":"known","kind":"close","words":"husband","name":"Ben","day":""},{"person":"Eva","whose":"Ben","who":"known","kind":"like","words":"paints","name":"","day":""}],"private":false,"joke":false,"doubt":false,"asked":false}
 Remind me to ask Paul how the exam went -> {"notes":[{"person":"Paul","whose":"","who":"known","kind":"next","words":"Ask how the exam went","name":"","day":""}],"private":false,"joke":false,"doubt":false,"asked":true}
@@ -108,7 +109,8 @@ Write to Eva that I am late -> {"notes":[],"private":false,"joke":false,"doubt":
     fun input(text: String, today: LocalDate) = "Today is ${today.format(DAY)}.\nMessage:\n$text"
     private val DAY = DateTimeFormatter.ofPattern("EEEE yyyy-MM-dd", Locale.ENGLISH)
 
-    private val KIND = mapOf("like" to People.LIKE, "dislike" to People.LIKE, "close" to People.PERSON, "birthday" to People.DATE, "date" to People.DATE, "next" to People.NEXT, "owe" to People.OWE)
+    private val KIND = mapOf("like" to People.LIKE, "dislike" to People.LIKE, "allergy" to People.ALLERGY, "intolerance" to People.ALLERGY, "close" to People.PERSON, "birthday" to People.DATE, "date" to People.DATE, "next" to People.NEXT, "owe" to People.OWE)
+    private val allergyWords = Regex("(?i)allerg|alerg|unvertr[äa]g|vertr[äa]gt?\\s+kein|intoleran|anaphyla|anafila|celiac|coeliac|z[öo]liak|\\b(?:can(?:not|['\u2019]t)|can\\s+not)\\s+(?:eat|drink)\\b")
     private const val MOST = 3; private const val WORDS = 200
 
     /** What [raw], the answer of the model, has of [text] that may be kept. Null when the answer cannot be read. */
@@ -119,17 +121,19 @@ Write to Eva that I am late -> {"notes":[],"private":false,"joke":false,"doubt":
         val out = LinkedHashMap<Triple<String, Long, String>, Found>(); var harmless = false
         for (o in list) {
             fun s(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull.orEmpty().replace(Regex("\\s+"), " ").trim()
-            val kind = KIND[s("kind").lowercase()] ?: continue; val who = s("who").lowercase()
+            val rawKind = KIND[s("kind").lowercase()] ?: continue; val who = s("who").lowercase()
+            val kind = if (rawKind == People.LIKE && allergyWords.containsMatchIn(s("words"))) People.ALLERGY else rawKind
             var name = s("person"); var whose = s("whose").takeIf { stands(it, text) }.orEmpty()
             if (who == "public" || who == "self" || !stands(name, text)) continue
             // The two are easily turned round: "Tobi, son of Sam" is told of Sam.
             if (whose.isNotEmpty() && book.named(name, text).none && !book.named(whose, text).none) name = whose.also { whose = name }
             // What is owed between them and the user is about money, and an allergy or no coffee is what they like or not. The decision model can take both for private.
-            val plain = kind == People.OWE || kind == People.LIKE
+            val taste = kind == People.LIKE || kind == People.ALLERGY
+            val plain = kind == People.OWE || taste
             val secret = told("private") || say != null && say.private >= PRIVATE_AT && (!plain || say.plain < PLAIN_AT || kind == People.OWE && !ours(text))
             if (plain && !secret) harmless = true
             // What to say next time only the user knows.
-            val firm = !secret && sure(text, say) && !told("doubt") && !quoted(text) && (kind != People.LIKE && s("kind").lowercase() != "date" || own(text, s("words"))) && !(kind == People.LIKE && turned(text, s("words"))) && !(kind == People.DATE && s("kind").lowercase() == "date" && guessed(given(::s), text, today)) && (told("asked") || kind != People.NEXT && say!!.other < OTHER_SURE)
+            val firm = !secret && sure(text, say) && !told("doubt") && !quoted(text) && (!taste && s("kind").lowercase() != "date" || own(text, s("words"))) && !(taste && turned(text, s("words"))) && !(kind == People.DATE && s("kind").lowercase() == "date" && guessed(given(::s), text, today)) && (told("asked") || kind != People.NEXT && say!!.other < OTHER_SURE)
             // "My brother Jonas" and "Tante Vera" are Jonas and Vera.
             if ("${flat(whose)} ${flat(name)}" in flat(text)) whose = ""
             val at = book.named(name, text)
@@ -156,7 +160,7 @@ Write to Eva that I am late -> {"notes":[],"private":false,"joke":false,"doubt":
         val self = if (me.containsMatchIn(text)) listOf(USER) else emptyList()
         return out.values.take(MOST).map { f -> when {
             f.state != KEEP && f.state != ASK -> f
-            there.size < 2 -> if (self.isEmpty() || f.state != KEEP || f.notes.none { it.kind == People.LIKE }) f else f.copy(options = listOf(f.person) + self)
+            there.size < 2 -> if (self.isEmpty() || f.state != KEEP || f.notes.none { it.kind == People.LIKE || it.kind == People.ALLERGY }) f else f.copy(options = listOf(f.person) + self)
             // A note about Lea that names Ada is not read right.
             f.notes.any { n -> book.there(n.words).any { it.id != f.person } } -> f.copy(state = WHICH, person = 0, name = "", options = there.map { it.id })
             out.values.map { it.person }.containsAll(there.map { it.id }) -> f
@@ -207,7 +211,7 @@ Write to Eva that I am late -> {"notes":[],"private":false,"joke":false,"doubt":
                 if (him.isEmpty()) PersonNote(kind, value = v, label = People.BIRTHDAY)
                 else close?.let { PersonNote(kind, it.name, v, People.BIRTHDAY, of = it.id) } }
             kind == People.DATE -> PersonNote(kind, own() ?: return null, "${day(day, text, today) ?: named(day, text, today) ?: return null}", People.ONCE)
-            kind == People.LIKE -> PersonNote(kind, (if (turned(text, words.orEmpty())) sentence(text, words.orEmpty()).take(WORDS) else own()) ?: return null)
+            kind == People.LIKE || kind == People.ALLERGY -> PersonNote(kind, (if (turned(text, words.orEmpty())) sentence(text, words.orEmpty()).take(WORDS) else own()) ?: return null)
             // Who promised or lent it to whom is easily turned round by other words, so the user's own sentence stands there.
             kind == People.OWE -> PersonNote(kind, sentence(text, s("words")), due = due(day, text, today))
             else -> PersonNote(kind, own() ?: return null, due = due(day, text, today))
@@ -256,7 +260,7 @@ Write to Eva that I am late -> {"notes":[],"private":false,"joke":false,"doubt":
     private fun known(n: PersonNote, p: People.Person): Boolean = when (n.kind) {
         People.PERSON -> p.close.any { People.alike(n.value, it.name) }
         People.DATE -> (if (n.of != 0L) p.close.firstOrNull { it.id == n.of }?.dates.orEmpty() else p.dates).any { it.label == n.label && it.value == n.value }
-        else -> (p.likes + p.open(p.next) + p.open(p.owe)).any { it.kind == n.kind && gist(it.words) == gist(n.words) }
+        else -> (p.likes + p.allergies + p.open(p.next) + p.open(p.owe)).any { it.kind == n.kind && gist(it.words) == gist(n.words) }
     }
 
     /** The name as the message has it, without the s of "Sams". */

@@ -1347,7 +1347,7 @@
     "asked": true
    },
    "expect": [
-    "Noted about Sam Okafor | Likes: Verträgt keine Nüsse"
+    "Noted about Sam Okafor | Allergies: Verträgt keine Nüsse"
    ]
   },
   {
@@ -1496,7 +1496,7 @@
     "asked": true
    },
    "expect": [
-    "Noted about Lea Brandt | Likes: Has a nut allergy"
+    "Noted about Lea Brandt | Allergies: Has a nut allergy"
    ]
   },
   {
@@ -3420,7 +3420,7 @@
     "asked": false
    },
    "expect": [
-    "Noted about Lea Brandt | Likes: Is allergic to walnuts"
+    "Noted about Lea Brandt | Allergies: Is allergic to walnuts"
    ]
   },
   {
@@ -4114,6 +4114,93 @@
     "asked": false
    },
    "expect": []
+  },
+  {
+   "why": "Explicit allergy kind goes under Allergies",
+   "text": "Sam is allergic to peanuts",
+   "other": 0.08,
+   "worth": 0.93,
+   "private": 0.2,
+   "plain": 0.9,
+   "doubt": 0.08,
+   "raw": {
+    "notes": [
+     {
+      "person": "Sam",
+      "whose": "",
+      "who": "known",
+      "kind": "allergy",
+      "words": "allergic to peanuts",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Sam Okafor | Allergies: Allergic to peanuts"
+   ]
+  },
+  {
+   "why": "Explicit allergy kind is not private when plain is high",
+   "text": "Lea has a sesame allergy",
+   "other": 0.08,
+   "worth": 0.93,
+   "private": 0.72,
+   "plain": 0.9,
+   "doubt": 0.08,
+   "raw": {
+    "notes": [
+     {
+      "person": "Lea",
+      "whose": "",
+      "who": "known",
+      "kind": "allergy",
+      "words": "has a sesame allergy",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Lea Brandt | Allergies: Has a sesame allergy"
+   ]
+  },
+  {
+   "why": "Cannot-eat note returned as like still goes under Allergies",
+   "text": "Sam cannot eat shellfish",
+   "other": 0.08,
+   "worth": 0.93,
+   "private": 0.2,
+   "plain": 0.9,
+   "doubt": 0.08,
+   "raw": {
+    "notes": [
+     {
+      "person": "Sam",
+      "whose": "",
+      "who": "known",
+      "kind": "like",
+      "words": "cannot eat shellfish",
+      "name": "",
+      "day": ""
+     }
+    ],
+    "private": false,
+    "joke": false,
+    "doubt": false,
+    "asked": false
+   },
+   "expect": [
+    "Noted about Sam Okafor | Allergies: Cannot eat shellfish"
+   ]
   }
  ],
  "undo": [

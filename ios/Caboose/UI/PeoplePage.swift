@@ -7,7 +7,7 @@ nonisolated struct PeoplePlace: Hashable { enum What: Hashable { case person(Int
 
 /// What a sheet of Your people is for: the entry or the person `id`, 0 for the list.
 struct PeopleAsk: Identifiable, Equatable {
-    enum What { case person, edit, contacts, calendar, whoDate, whoNote, note, date, next, owe, like, line, change, secretNew, secret, secretChange }
+    enum What { case person, edit, contacts, calendar, whoDate, whoNote, note, date, next, owe, allergy, like, line, change, secretNew, secret, secretChange }
     let what: What; var id = 0
 }
 
@@ -148,7 +148,7 @@ struct PeoplePage: View {
         .background { Color.clear.choices($more, p?.name ?? "") { p.map(choices) ?? [] } }
         .modifier(PeopleSheets(folder: folder, book: book, ask: $ask, say: say))
         .sheet(isPresented: $adding) { if let p { PeopleAdd(title: "Add to \(p.name)", rows: FolderAdd.rows(kind: Folder.people, page: .person, state: .kept, locked: false, mail: false)) { r in
-            switch r { case .next: ask = PeopleAsk(what: .next, id: p.id); case .owe: ask = PeopleAsk(what: .owe, id: p.id); case .close: ask = PeopleAsk(what: .person, id: p.id); case .date: ask = PeopleAsk(what: .date, id: p.id); default: ask = PeopleAsk(what: .like, id: p.id) }
+            switch r { case .next: ask = PeopleAsk(what: .next, id: p.id); case .owe: ask = PeopleAsk(what: .owe, id: p.id); case .close: ask = PeopleAsk(what: .person, id: p.id); case .date: ask = PeopleAsk(what: .date, id: p.id); case .allergy: ask = PeopleAsk(what: .allergy, id: p.id); default: ask = PeopleAsk(what: .like, id: p.id) }
         } } }
         // The page of somebody who was taken out has nothing left to show, and neither has an empty list.
         .onChange(of: empty(book), initial: true) { _, none in if none { router.path.removeAll { $0 == .people(place) } } }
@@ -188,7 +188,7 @@ struct PeoplePage: View {
             Text("Nothing else is written here yet.").voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 14).plainRow().listRowSeparator(.hidden)
             if open, !p.away {
                 if p.birthday == nil { GoRow(title: "Birthday", line: "The day, with or without the year") { ask = PeopleAsk(what: .edit, id: p.id) }.plainRow() }
-                ForEach([(FolderAdd.next, PeopleAsk.What.next), (.close, .person), (.date, .date), (.like, .like)], id: \.0) { r, what in GoRow(title: r.label, line: r.note) { ask = PeopleAsk(what: what, id: p.id) }.plainRow() }
+                ForEach([(FolderAdd.next, PeopleAsk.What.next), (.close, .person), (.date, .date), (.allergy, .allergy), (.like, .like)], id: \.0) { r, what in GoRow(title: r.label, line: r.note) { ask = PeopleAsk(what: what, id: p.id) }.plainRow() }
             }
         }
         // It is there for everybody, so that it does not tell of whom something is written.
@@ -316,7 +316,7 @@ struct PeopleSheets: ViewModifier {
             }
         case .note: if let p = book.person(a.id) {
             SheetPage(title: "A note about \(book.short(p))") {
-                list([FolderAdd.next, .owe, .like].enumerated().map { ($1.label, $1.note, $0) }) { go([.next, .owe, .like][$0], p.id) }
+                list([FolderAdd.next, .owe, .allergy, .like].enumerated().map { ($1.label, $1.note, $0) }) { go([.next, .owe, .allergy, .like][$0], p.id) }
             }
         }
         case .person:
@@ -337,10 +337,12 @@ struct PeopleSheets: ViewModifier {
         case .next, .owe: if let p = book.person(a.id) {
             StepForm(title: a.what == .next ? "For next time with \(book.short(p))" : "Open between you and \(book.short(p))", kind: a.what == .next ? .next : .owe, old: nil) { d in var e = d; e.about = p.id; save("Added", add: [e], open: p.id) }
         }
+        case .allergy: if let p = book.person(a.id) { AllergyForm(title: "An allergy for \(book.short(p))", old: nil) { d in var e = d; e.about = p.id; save("Added", add: [e], open: p.id) } }
         case .like: if let p = book.person(a.id) { LikeForm(title: "What \(book.short(p)) likes", old: nil) { d in var e = d; e.about = p.id; save("Added", add: [e], open: p.id) } }
         case .change: if let e = entry(a.id) {
             switch e.kind {
             case .date: DateForm(title: "Change the date", old: e) { save("Changed", change: [$0]) }
+            case .allergy: AllergyForm(title: "Change it", old: e) { save("Changed", change: [$0]) }
             case .like: LikeForm(title: "Change it", old: e) { save("Changed", change: [$0]) }
             default: StepForm(title: "Change it", kind: e.kind, old: e) { save("Changed", change: [$0]) }
             }
@@ -361,7 +363,7 @@ struct PeopleSheets: ViewModifier {
     private func list(_ l: [(String, String, Int)], _ tap: @escaping (Int) -> Void) -> some View {
         VStack(alignment: .leading, spacing: 0) { ForEach(l, id: \.2) { r in if r.2 != l.first?.2 { Rule() }; GoRow(title: r.0, line: r.1) { tap(r.2) }.padding(.vertical, 4) } }.padding(.horizontal, 14).card()
     }
-    private func kind(_ e: FolderEntry) -> String { switch e.kind { case .next: FolderAdd.next.label; case .owe: FolderAdd.owe.label; case .date: FolderAdd.date.label; default: "Likes" } }
+    private func kind(_ e: FolderEntry) -> String { switch e.kind { case .next: FolderAdd.next.label; case .owe: FolderAdd.owe.label; case .date: FolderAdd.date.label; case .allergy: "Allergies"; default: "Likes" } }
     /// What is known of one line, with Change it and Take it out.
     @ViewBuilder private func line(_ e: FolderEntry) -> some View {
         let whose = e.kind == .person ? holder(e.id) : e.label == People.birthday ? holder(e.about ?? 0) : nil
@@ -500,6 +502,18 @@ private struct PrivateForm: View {
     init(title: String, old: String, keep: @escaping (String) -> Void) { self.title = title; self.keep = keep; _words = State(initialValue: old) }
     var body: some View {
         FormPage(title: title, ready: !words.isBlank, keep: { keep(trim(words)) }) { LabelledField(label: "Note", placeholder: "What only you should read", text: $words, lines: 12, first: true) }
+    }
+}
+
+private struct AllergyForm: View {
+    let title: String, old: FolderEntry?
+    let keep: (FolderEntry) -> Void
+    @State private var words: String
+    init(title: String, old: FolderEntry?, keep: @escaping (FolderEntry) -> Void) { self.title = title; self.old = old; self.keep = keep; _words = State(initialValue: old?.words ?? "") }
+    var body: some View {
+        FormPage(title: title, ready: !words.isBlank, keep: { var e = old ?? FolderEntry(kind: .allergy, quote: "", mail: 0, at: .distantPast); e.words = trim(words); keep(e) }) {
+            LabelledField(label: "Allergy or cannot eat", placeholder: "Peanuts, lactose", text: $words, lines: 6, first: true)
+        }
     }
 }
 

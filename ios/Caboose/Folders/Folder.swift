@@ -307,7 +307,7 @@ nonisolated struct FolderMail: Codable, Identifiable, Equatable, Sendable {
 /// message, which alone decides what is newer.
 nonisolated struct FolderEntry: Codable, Identifiable, Hashable, Sendable {
     /// `closed` is the word of the person that a moment of a booking is done, see `Closing`.
-    enum Kind: String, Codable { case event, deadline, appointment, step, number, person, money, plan, stage, item, expect, returns, act, invoice, medicine, diagnosis, notice, bill, subscription, candidate, term, spend, route, closed, date, like, next, owe }
+    enum Kind: String, Codable { case event, deadline, appointment, step, number, person, money, plan, stage, item, expect, returns, act, invoice, medicine, diagnosis, notice, bill, subscription, candidate, term, spend, route, closed, date, like, allergy, next, owe }
     /// `compare` when it does not agree with its sentence, `new` when a stranger could have asked for it, `asks` when it speaks against a decision
     /// of the person, `awaits` when read from a health paper and waiting for the person's Keep.
     enum Doubt: String, Codable { case compare, new, asks, awaits }

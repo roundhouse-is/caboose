@@ -390,6 +390,7 @@ struct FolderAddRow: View {
         case .next: "bubble.left"
         case .owe: "checkmark"
         case .close: "person"
+        case .allergy: "allergens"
         case .like: "tag"
         case .pack: "suitcase"
         }

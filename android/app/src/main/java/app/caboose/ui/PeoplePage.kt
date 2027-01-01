@@ -92,7 +92,7 @@ internal class PeopleView(val f: Folder, val book: People.Book, val nav: PeopleN
     /** What Add at the top offers here. With nobody on the list it goes to the form of a person at once. */
     fun ways(): Map<FolderAdd, () -> Unit> { val p = nav.person
         return if (p == 0L) mapOf(FolderAdd.PERSON to { nav.sheet = "new:0" }, FolderAdd.CONTACTS to { contacts() }, FolderAdd.BIRTHDAYS to { nav.sheet = "calendar" }, FolderAdd.DATE to { nav.sheet = "who:date" }, FolderAdd.NOTE to { nav.sheet = "who:note" })
-        else mapOf(FolderAdd.NEXT to { nav.sheet = "next:$p" }, FolderAdd.OWE to { nav.sheet = "owe:$p" }, FolderAdd.CLOSE to { nav.sheet = "new:$p" }, FolderAdd.DATE to { nav.sheet = "date:$p" }, FolderAdd.LIKE to { nav.sheet = "like:$p" })
+        else mapOf(FolderAdd.NEXT to { nav.sheet = "next:$p" }, FolderAdd.OWE to { nav.sheet = "owe:$p" }, FolderAdd.CLOSE to { nav.sheet = "new:$p" }, FolderAdd.DATE to { nav.sheet = "date:$p" }, FolderAdd.ALLERGY to { nav.sheet = "allergy:$p" }, FolderAdd.LIKE to { nav.sheet = "like:$p" })
     }
     /** Whether something can be added here: on the list and on the page of a person who is not put away. */
     val adds get() = !closed && (nav.path.isEmpty() || nav.at.startsWith("person:") && person?.away == false)
@@ -183,6 +183,7 @@ private fun PersonPage(page: People.Page, v: PeopleView) {
             SheetRow(FolderAdd.NEXT.label, FolderAdd.NEXT.note) { nav.sheet = "next:${p.id}" }
             SheetRow(FolderAdd.CLOSE.label, FolderAdd.CLOSE.note) { nav.sheet = "new:${p.id}" }
             SheetRow(FolderAdd.DATE.label, FolderAdd.DATE.note) { nav.sheet = "date:${p.id}" }
+            SheetRow(FolderAdd.ALLERGY.label, FolderAdd.ALLERGY.note) { nav.sheet = "allergy:${p.id}" }
             SheetRow(FolderAdd.LIKE.label, FolderAdd.LIKE.note) { nav.sheet = "like:${p.id}" }
         }
     }
@@ -254,7 +255,7 @@ private fun PeopleSheets(v: PeopleView) {
             book.people.forEach { p -> SheetRow(p.name, p.role) { nav.sheet = (if (nav.sheet == "who:date") "date:" else "note:") + p.id } }
         }
         "note" -> book.person(id)?.let { p -> PickSheet("A note about ${book.short(p)}", ::close, caps = false) {
-            for ((row, to) in listOf(FolderAdd.NEXT to "next", FolderAdd.OWE to "owe", FolderAdd.LIKE to "like")) SheetRow(row.label, row.note) { nav.sheet = "$to:$id" }
+            for ((row, to) in listOf(FolderAdd.NEXT to "next", FolderAdd.OWE to "owe", FolderAdd.ALLERGY to "allergy", FolderAdd.LIKE to "like")) SheetRow(row.label, row.note) { nav.sheet = "$to:$id" }
         } }
         "new" -> { val about = book.person(id)
             PersonForm(about?.let { "Someone close to ${book.short(it)}" } ?: "Someone new", null, about?.let(book::short), ::close) { name, role, birth ->
@@ -269,9 +270,11 @@ private fun PeopleSheets(v: PeopleView) {
             } }
         "date" -> book.person(id)?.let { p -> DateForm("A date for ${book.short(p)}", null, ::close) { e -> save("Added ${e.words}", open(id), add = listOf(e.copy(about = id))) } }
         "next", "owe" -> book.person(id)?.let { p -> StepForm(if (what == "next") "For next time with ${book.short(p)}" else "Open between you and ${book.short(p)}", what, null, ::close) { e -> save("Added", open(id), add = listOf(e.copy(about = id))) } }
+        "allergy" -> book.person(id)?.let { p -> AllergyForm("An allergy for ${book.short(p)}", null, ::close) { e -> save("Added", open(id), add = listOf(e.copy(about = id))) } }
         "like" -> book.person(id)?.let { p -> LikeForm("What ${book.short(p)} likes", null, ::close) { e -> save("Added", open(id), add = listOf(e.copy(about = id))) } }
         "change" -> entry(id)?.let { e -> when (e.kind) {
             People.DATE -> DateForm("Change the date", e, ::close) { save("Changed", change = listOf(it)) }
+            People.ALLERGY -> AllergyForm("Change it", e, ::close) { save("Changed", change = listOf(it)) }
             People.LIKE -> LikeForm("Change it", e, ::close) { save("Changed", change = listOf(it)) }
             else -> StepForm("Change it", e.kind, e, ::close) { save("Changed", change = listOf(it)) }
         } }
@@ -350,6 +353,12 @@ private fun StepForm(title: String, kind: String, old: FolderEntry?, onClose: ()
         Stencil("By a day"); ButtonPair { if (due.isNotEmpty()) OutlineButton("No day") { due = "" }; DayButton(due, "Add a day", app.caboose.agent.TripBuild.today(), wide = false) { due = it } }
         Text("With a day it comes to Your turn as well.", style = T.small, color = C.text2)
     }
+}
+
+@Composable
+private fun AllergyForm(title: String, old: FolderEntry?, onClose: () -> Unit, onKeep: (FolderEntry) -> Unit) {
+    var words by rememberSaveable { mutableStateOf(old?.words.orEmpty()) }
+    FormSheet(title, words.isNotBlank(), onClose, { onKeep((old ?: FolderEntry(kind = People.ALLERGY, quote = "")).copy(words = words.trim())) }) { Labelled("Allergy or cannot eat", words, "Peanuts, lactose", first = true) { words = it } }
 }
 
 @Composable

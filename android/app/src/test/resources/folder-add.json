@@ -23,6 +23,7 @@
     "next": ["For next time", "Something to ask or to tell"],
     "owe": ["Open between you", "A promise, or something lent"],
     "close": ["Someone close", "Partner, child, parent, pet"],
+    "allergy": ["Allergy", "Cannot eat, or allergic to"],
     "like": ["What they like", "Or what they do not"],
     "pack": ["Packing list", "What to take on this trip"]
   },
@@ -63,7 +64,7 @@
       "rows": ["receipt", "watch", "idea"]
     },
     {"name": "your people", "kind": "people", "mail": true, "was": {}, "rows": ["person", "contacts", "birthdays", "|", "date", "note"]},
-    {"name": "the page of a person", "kind": "people", "page": "person", "mail": true, "was": {}, "rows": ["next", "owe", "close", "date", "like"]},
+    {"name": "the page of a person", "kind": "people", "page": "person", "mail": true, "was": {}, "rows": ["next", "owe", "close", "date", "allergy", "like"]},
     {"name": "your people when closed", "kind": "people", "state": "closed", "was": {}, "rows": []},
     {
       "name": "an order", "kind": "", "page": "order", "only": "iphone", "mail": true,

@@ -109,4 +109,21 @@ class PeopleWorkTest {
         repeat(60) { people.save(id, add = listOf(e("person", "Person number $it"))) }
         FolderAsk.card(work.whole(id)!!, 1_200, p.id).let { assertTrue("${it.length}", it.length <= 1_200); assertTrue(it.contains("Tobi")); assertTrue(it.contains("more than this")) }
     }
+
+    @Test fun `an allergy has its own section and survives backup and undo`() = runBlocking {
+        val id = people.folder(); val p = sam(id)
+        val was = people.save(id, add = listOf(e(People.ALLERGY, words = "Peanuts", about = p.id), e(People.LIKE, words = "Tea", about = p.id)))!!
+        val saved = book(id).person(p.id)!!
+        assertEquals(listOf("Peanuts"), saved.allergies.map { it.words })
+        assertEquals(listOf("Tea"), saved.likes.map { it.words })
+        assertEquals(listOf("Allergies", "Likes"), book(id).page(saved).parts.map { it.head }.filter { it in setOf("Allergies", "Likes") })
+        assertTrue("- Allergies: Peanuts" in book(id).told())
+        val raw = kotlinx.serialization.json.Json.encodeToString(FolderCopy.serializer(), dao.copy())
+        val restored = kotlinx.serialization.json.Json.decodeFromString(FolderCopy.serializer(), raw)
+        val restoredBook = People.Book(restored.entries.filter { it.folderId == id }, today, zone)
+        assertEquals(listOf("Peanuts"), restoredBook.person(p.id)!!.allergies.map { it.words })
+        people.undo(id, was)
+        assertTrue(book(id).person(p.id)!!.allergies.isEmpty())
+        assertTrue(book(id).person(p.id)!!.likes.isEmpty())
+    }
 }

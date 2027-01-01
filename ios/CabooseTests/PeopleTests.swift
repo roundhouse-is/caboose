@@ -149,6 +149,20 @@ import Testing
         let back = try #require(FolderCopy.of([d.f], [:]).copy.all([:]).first), b = People.Book(back.entries, today: day("2026-12-26"), zone: .gmt)
         #expect(back.isPeople); #expect(b.told() == book(d).told()); #expect(b.people.first?.close.map(\.name) == ["Tobi"])
     }
+    @Test func anAllergyHasItsOwnSectionAndSurvivesBackup() throws {
+        let d = try desk(); d.f.code = 7
+        let was = try #require(d.work.savePeople(d.f, add: [e(.allergy, "", "Peanuts", about: d.sam), e(.like, "", "Tea", about: d.sam)]))
+        let saved = try #require(book(d).person(d.sam))
+        #expect(saved.allergies.map(\.words) == ["Peanuts"] && saved.likes.map(\.words) == ["Tea"])
+        #expect(book(d).page(saved).parts.map(\.head).filter { $0 == "Allergies" || $0 == "Likes" } == ["Allergies", "Likes"])
+        #expect(book(d).told().contains("- Allergies: Peanuts"))
+        let data = try JSONEncoder().encode(FolderCopy.of([d.f], [:]).copy)
+        let back = try #require(try JSONDecoder().decode(FolderCopy.self, from: data).all([:]).first)
+        let restored = People.Book(back.entries, today: day("2026-12-26"), zone: .gmt)
+        #expect(restored.person(d.sam)?.allergies.map(\.words) == ["Peanuts"])
+        d.work.undoPeople(d.f, was)
+        #expect(book(d).person(d.sam)?.allergies.isEmpty == true && book(d).person(d.sam)?.likes.isEmpty == true)
+    }
     @Test func noMailNoPaperAndNoReadingGetsIn() async throws {
         let d = try desk(), before = d.f.entries, box = Mailbox("me@home.example", Providers.gmail, user: "me@home.example")
         let mail = Mail(uid: 7, from: "shop@orders.example", name: "Shop", to: "me@home.example", subject: "Your order", date: .now, id: "<a@orders.example>", unread: false, parsed: Parsed(text: "On its way", links: []))

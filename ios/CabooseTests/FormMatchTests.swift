@@ -12,7 +12,7 @@ struct FormMatchTests {
         let dates: [FolderEntry] = birth.map {
             [FolderEntry(id: id * 10, kind: .date, label: People.birthday, words: "Birthday", value: $0, quote: "", mail: 0, at: .now, about: id)]
         } ?? []
-        return People.Person(entry: entry, dates: dates, likes: [], next: [], owe: [], close: [])
+        return People.Person(entry: entry, dates: dates, likes: [], allergies: [], next: [], owe: [], close: [])
     }
 
     @Test func aboutMeMatchesExactKindsAndNeverWrongKind() throws {

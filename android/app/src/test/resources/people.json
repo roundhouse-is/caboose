@@ -191,6 +191,21 @@
         "4": ["! Born today | 26 December 2026", "# Dates", "First visit | Sat 26 Dec, 16:00"],
         "7": ["! Turns 1 | Today | Born 26 December 2025"]
       }
+    },
+    {
+      "name": "allergies apart from likes",
+      "entries": [
+        {"id": 1, "kind": "person", "value": "Sam Okafor"},
+        {"id": 2, "kind": "allergy", "words": "Peanuts", "about": 1},
+        {"id": 3, "kind": "like", "words": "Tea", "about": 1}
+      ],
+      "coming": [],
+      "all": ["Sam Okafor"],
+      "stand": "1 person",
+      "find": {"peanuts": ["Sam Okafor"]},
+      "pages": {
+        "1": ["# Allergies", "Peanuts", "# Likes", "Tea"]
+      }
     }
   ],
   "told": {

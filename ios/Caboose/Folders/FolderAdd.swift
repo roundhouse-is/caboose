@@ -1,6 +1,6 @@
 /// A thing that **Add** at the top of a folder page puts in, with the words of its row. See "One Add" in docs/design/dossiers.md.
 enum FolderAdd: String, CaseIterable, Identifiable {
-    case mail, camera, photos, file, files, statement, medicine, doctor, person, receipt, watch, idea, event, place, expense, note, date, contacts, birthdays, next, owe, close, like, pack
+    case mail, camera, photos, file, files, statement, medicine, doctor, person, receipt, watch, idea, event, place, expense, note, date, contacts, birthdays, next, owe, close, allergy, like, pack
     var id: Self { self }
 
     var label: String {
@@ -27,6 +27,7 @@ enum FolderAdd: String, CaseIterable, Identifiable {
         case .next: "For next time"
         case .owe: "Open between you"
         case .close: "Someone close"
+        case .allergy: "Allergy"
         case .like: "What they like"
         case .pack: "Packing list"
         }
@@ -55,6 +56,7 @@ enum FolderAdd: String, CaseIterable, Identifiable {
         case .next: "Something to ask or to tell"
         case .owe: "A promise, or something lent"
         case .close: "Partner, child, parent, pet"
+        case .allergy: "Cannot eat, or allergic to"
         case .like: "Or what they do not"
         case .pack: Packing.ask
         }
@@ -75,7 +77,7 @@ enum FolderAdd: String, CaseIterable, Identifiable {
         switch page {
         case .shopping: return [mails + [.receipt, .watch, .idea]]
         case .order: return [mails + papers, typed]
-        case .person: return [[.next, .owe, .close, .date, .like]]
+        case .person: return [[.next, .owe, .close, .date, .allergy, .like]]
         case nil: break
         }
         if kind == Folder.people { return [[.person, .contacts, .birthdays], [.date, .note]] }
