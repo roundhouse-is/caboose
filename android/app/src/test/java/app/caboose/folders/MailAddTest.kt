@@ -160,7 +160,7 @@ class MailAddTest {
         val row = w.row(w.accounts().single(), "all", order)
         val read = ShopReader.read(w, row) { _, user -> reads(user) }!!
         val sent = Instant.ofEpochMilli(row.at).atZone(ZoneId.of("UTC")).toLocalDateTime().toString().take(16)
-        assertEquals(OrderRead.input(row.sender, sent, row.text), read.first!!.input)
+        assertEquals(OrderRead.input(row.sender, sent, row.text, row.subject), read.first!!.input)
         assertNull("none keeps nothing", ShopReader.read(w, w.row(w.accounts().single(), "all", chat)) { _, user -> reads(user) }!!.first)
         assertNull("nothing usable", ShopReader.read(w, row) { _, _ -> "no words of an answer" })
     }

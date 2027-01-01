@@ -260,7 +260,7 @@ object ShopReader {
         val sent = java.time.Instant.ofEpochMilli(mail.at).atZone(work.zone).toLocalDateTime().toString().take(16)
         val v = ShopGate.view(mail.subject, mail.sender, mail.senderName, mail.text)
         val judged = if (v.sender.isNotEmpty() && v.sender != mail.sender) mail.copy(sender = v.sender, senderName = v.senderName, subject = v.subject) else mail
-        val input = OrderRead.input(judged.sender, sent, mail.text)
+        val input = OrderRead.input(judged.sender, sent, mail.text, v.subject)
         val raw = ask(OrderRead.ASK, input) ?: ask(OrderRead.ASK, input) ?: return null
         val o = runCatching {
             val from = raw.indexOf('{'); val to = raw.lastIndexOf('}')

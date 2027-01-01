@@ -867,6 +867,8 @@ import Testing
         #expect(read.kept.contains { $0.kind == .money && $0.label == "delivery" && $0.value == "6,00 €" })
         #expect(read.kept.contains { $0.kind == .item && $0.label == "1" && $0.words == "Lumen Kettle K2" && $0.value == "1.344,00 €" })
         #expect(OrderRead.system.contains("never a product title or name"))
+        #expect(!OrderRead.system.hasPrefix("You read one email about a shopping order"))
+        #expect(OrderRead.system.contains("may not be an order"))
 
         let (app, _) = try makeApp()
         let shopping = app.shop.openOrCreateShopping()

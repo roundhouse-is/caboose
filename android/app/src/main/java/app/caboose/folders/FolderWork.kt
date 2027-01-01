@@ -2474,7 +2474,7 @@ class FolderWork(
                 }
                 val sent = Instant.ofEpochMilli(cur.at).atZone(zone).toLocalDateTime().toString().take(16)
                 val view = app.caboose.shop.ShopGate.view(cur.subject, cur.sender, cur.senderName, cur.text)
-                val input = app.caboose.shop.OrderRead.input(view.sender, sent, cur.text)
+                val input = app.caboose.shop.OrderRead.input(view.sender, sent, cur.text, view.subject)
                 // The first reading of this mail asked the same when its text is the same. A text that the first look saw cut short is read again, whole.
                 val kept = first[mail.id]?.takeIf { it.input == input }?.answer
                 val raw = if (kept != null) "" else m.ask(app.caboose.shop.OrderRead.ASK, input) ?: m.ask(app.caboose.shop.OrderRead.ASK, input)

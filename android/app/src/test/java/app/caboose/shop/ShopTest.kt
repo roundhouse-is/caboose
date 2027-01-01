@@ -791,6 +791,16 @@ class ShopTest {
         assertFalse("a lone Later group needs no heading under Your turn", ActionRules.groupHeadings(board))
     }
 
+    @Test fun orderReadPassesRealSubjectAndNeutralPrompt() {
+        val subject = "Successfully published @lantern-kit/node-linux-x64@1.4.0"
+        val input = OrderRead.input("npm@registry.example", "2026-12-29T10:00", "Package published.", subject)
+        assertTrue(input.contains("subject: $subject"))
+        assertFalse(input.contains("Order mail"))
+        assertFalse(OrderRead.ASK.startsWith("You read one order or shipping mail"))
+        assertTrue(OrderRead.ASK.contains("may not be an order"))
+        assertTrue(OrderRead.ASK.contains("kind none"))
+    }
+
     @Test fun giftOfferFollowsSharedSuggestionRules() {
         for (c in doc.cases("giftOffer")) {
             val name = c.s("id")
