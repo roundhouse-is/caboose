@@ -48,7 +48,10 @@ object ParcelCode {
     private val digits = Regex("\\d{6,}")
 
     /** The code of the pictures [l]: the one that holds the number, else one that is no address, else an address with a long number in it. A link to an app or a site is none. */
-    fun pick(l: List<ByteArray>, number: String): CodePicture? = l.mapNotNull(::read).filter { !it.value.startsWith("http", true) || digits.containsMatchIn(it.value) }
+    fun pick(l: List<ByteArray>, number: String): CodePicture? = pickFrom(readAll(l), number)
+    internal fun readAll(l: List<ByteArray>): List<CodePicture> = l.mapNotNull(::read)
+    internal fun pickFrom(l: List<CodePicture>, number: String, onlyNamed: Boolean = false): CodePicture? = l.filter { !it.value.startsWith("http", true) || digits.containsMatchIn(it.value) }
+        .filter { !onlyNamed || number.isNotEmpty() && it.value.filter(Char::isLetterOrDigit).contains(number, true) }
         .minByOrNull { if (number.isNotEmpty() && it.value.filter(Char::isLetterOrDigit).contains(number, true)) 0 else if (!it.value.startsWith("http", true)) 1 else 2 }
 
     fun read(bytes: ByteArray): CodePicture? {

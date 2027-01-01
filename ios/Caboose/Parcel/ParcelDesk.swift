@@ -16,10 +16,13 @@ nonisolated enum ParcelCode {
     private static func link(_ v: String) -> Bool { v.lowercased().hasPrefix("http") }
 
     /// The code of the pictures `l`: the one that holds the number, else one that is no address, else an address with a long number in it. A link to an app or a site is none.
-    @concurrent static func pick(_ l: [Data], number: String) async -> CodePicture? {
-        func rank(_ c: CodePicture) -> Int { !number.isEmpty && ParcelRead.flat(c.value).localizedCaseInsensitiveContains(number) ? 0 : link(c.value) ? 2 : 1 }
-        return l.compactMap(read).filter { !link($0.value) || digits.hit($0.value) }.enumerated().min { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }?.element
+    @concurrent static func readAll(_ l: [Data]) async -> [CodePicture] { l.compactMap(read) }
+    static func pick(from l: [CodePicture], number: String, onlyNamed: Bool = false) -> CodePicture? {
+        func named(_ c: CodePicture) -> Bool { !number.isEmpty && ParcelRead.flat(c.value).localizedCaseInsensitiveContains(number) }
+        func rank(_ c: CodePicture) -> Int { named(c) ? 0 : link(c.value) ? 2 : 1 }
+        return l.filter { (!link($0.value) || digits.hit($0.value)) && (!onlyNamed || named($0)) }.enumerated().min { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }?.element
     }
+    @concurrent static func pick(_ l: [Data], number: String) async -> CodePicture? { pick(from: await readAll(l), number: number) }
 
     static func read(_ bytes: Data) -> CodePicture? {
         guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
@@ -312,8 +315,8 @@ extension ParcelDesk {
         guard let a = try await one(ParcelRead.ask) else { return (nil, false) }
         guard ParcelRead.closes(a) else { return (a, false) }
         let now = ParcelRead.now(text, try await one(ParcelRead.check))
-        if now == "waits", let b = try await one(ParcelRead.ask), ParcelRead.said(b) == "yes" { return (b, false) }
-        return (a, now == ParcelRead.said(a))
+        if now == "waits", let b = try await one(ParcelRead.ask), ParcelRead.waits(b) { return (b, false) }
+        return (a, !now.isEmpty && now == ParcelRead.said(a))
     }
     private static func key(_ m: FolderMail) -> String { m.messageId.isBlank ? "\(m.box):\(m.uid)" : m.messageId }
     private static func parse(_ s: String) -> JSON? {
@@ -323,21 +326,40 @@ extension ParcelDesk {
 
     /// Keeps what `answer` says of the mail `m`, as far as the mail and its sender bear it out.
     func take(_ box: Mailbox, _ mail: Mail, _ m: FolderMail, _ answer: JSON, _ orders: [Order], _ services: [ParcelService] = ParcelServices.all, twice: Bool = false) async {
-        guard var p = ParcelRead.accept(m.text + "\n" + m.subject, sender: m.sender, at: Int(m.at.timeIntervalSince1970 * 1000), answer, zone: zone, services: services, name: m.name, twice: twice) else { return }
-        let byNumber = orders.first { !p.number.isEmpty && $0.parcel == p.number }, said = ParcelRead.order(m.text, answer)
-        let order = byNumber ?? (said.isEmpty ? nil : orders.first { $0.number == said })
-        let who = Self.sender(box, mail, m, p, orders, fits: byNumber != nil, own: app.mail.all.map { $0.address.lowercased() }, services)
-        guard who.trust != Parcel.failed else { return }
-        p.order = order?.id ?? ""; p.trust = who.trust; p.relay = who.relay; p.poses = who.poses; p.silent = who.silent; p.forwarded = who.forwarded
-        p.mails = [ParcelMail(account: "\(m.box)", box: "all", uid: m.uid, messageId: m.messageId, at: Int(m.at.timeIntervalSince1970 * 1000), sender: m.sender, name: m.name, subject: m.subject)]
-        if p.state != Parcel.waiting || p.kind == Parcel.neighbour { return keep(p, nil) }
-        let inside = await ParcelCode.pick(mail.parsed.pictures, number: p.number), n = ParcelRead.picture(answer), linked = mail.parsed.linked.prefix(12)
-        let link = inside == nil && (1...max(1, linked.count)).contains(n) && !linked.isEmpty ? linked[n - 1].url : ""
-        // Loading a picture tells its site the address of the phone. Through a mask that is what the person hides, so it waits for a tap.
-        var got = inside
-        if !link.isEmpty, who.trust == Parcel.checked, who.relay.isEmpty, let d = await fetch(link, false) { got = await ParcelCode.pick([d], number: p.number) }
-        p.link = got == nil ? link : ""
-        keep(p, got)
+        let atMs = Int(m.at.timeIntervalSince1970 * 1000)
+        let accepted = ParcelRead.acceptEntries(m.text + "\n" + m.subject, sender: m.sender, at: atMs, answer, zone: zone, services: services, name: m.name, twice: twice)
+        guard !accepted.isEmpty else { return }
+        let records = [ParcelMail(account: "\(m.box)", box: "all", uid: m.uid, messageId: m.messageId, at: atMs, sender: m.sender, name: m.name, subject: m.subject)]
+        let own = app.mail.all.map { $0.address.lowercased() }, many = accepted.count > 1
+        let codes = many && !mail.parsed.pictures.isEmpty ? await ParcelCode.readAll(mail.parsed.pictures) : []
+        let linked = Array(mail.parsed.linked.prefix(12))
+        var fetched: [String: Data?] = [:]
+        for entry in accepted {
+            var p = entry.parcel
+            let byNumber = orders.first { !p.number.isEmpty && $0.parcel == p.number }
+            let order = byNumber ?? (entry.order.isEmpty ? nil : orders.first { $0.number == entry.order })
+            let who = Self.sender(box, mail, m, p, orders, fits: byNumber != nil, own: own, services)
+            guard who.trust != Parcel.failed else { continue }
+            p.order = order?.id ?? ""; p.trust = who.trust; p.relay = who.relay; p.poses = who.poses; p.silent = who.silent; p.forwarded = who.forwarded
+            p.mails = records
+            if p.state != Parcel.waiting || p.kind == Parcel.neighbour { keep(p, nil); continue }
+            let inside = many ? ParcelCode.pick(from: codes, number: p.number, onlyNamed: true) : await ParcelCode.pick(mail.parsed.pictures, number: p.number)
+            let n = entry.picture
+            let link = inside == nil && (1...max(1, linked.count)).contains(n) && !linked.isEmpty ? linked[n - 1].url : ""
+            // Loading a picture tells its site the address of the phone. Through a mask that is what the person hides, so it waits for a tap.
+            var got = inside, shownLink = link
+            if !link.isEmpty, who.trust == Parcel.checked, who.relay.isEmpty {
+                let d: Data?
+                if let cached = fetched[link] { d = cached } else { d = await fetch(link, false); fetched.updateValue(d, forKey: link) }
+                if let d, let read = await ParcelCode.pick([d], number: p.number) {
+                    let flat = ParcelRead.flat(read.value), others = many ? accepted.map(\.parcel.number).filter { !$0.isEmpty && $0 != p.number } : []
+                    if many, !p.number.isEmpty, !flat.localizedCaseInsensitiveContains(p.number), others.contains(where: { flat.localizedCaseInsensitiveContains($0) }) { shownLink = ""; got = nil }
+                    else { got = read }
+                }
+            }
+            p.link = got == nil ? shownLink : ""
+            keep(p, got)
+        }
     }
 
     struct Who { var trust = "", relay = "", poses = false, silent = false, forwarded = false }

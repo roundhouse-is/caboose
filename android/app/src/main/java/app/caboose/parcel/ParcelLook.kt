@@ -78,25 +78,40 @@ object ParcelLook {
         if (!ParcelRead.closes(a)) return a to false
         val now = ParcelRead.now(text, one(ParcelRead.CHECK))
         if (now == "waits") one(ParcelRead.ASK)?.takeIf(ParcelRead::waits)?.let { return it to false }
-        return a to (now == ParcelRead.said(a))
+        return a to (now.isNotEmpty() && now == ParcelRead.said(a))
     }
     private fun key(m: FolderMail) = m.messageId.ifBlank { "${m.account}:${m.box}:${m.uid}" }
     private fun parse(s: String?): JsonObject? = s?.let { val a = it.indexOf('{'); val b = it.lastIndexOf('}'); if (a < 0 || b <= a) null else runCatching { Json.parseToJsonElement(it.substring(a, b + 1)) as? JsonObject }.getOrNull() }
 
     /** Keeps what [answer] says of the mail [m], as far as the mail and its sender bear it out. */
     internal suspend fun take(ctx: Context, work: FolderWork, box: Linked, full: Full, m: FolderMail, answer: JsonObject, orders: List<ParcelDesk.Order>, services: List<ParcelService> = ParcelServices.all, twice: Boolean = false) {
-        val p = ParcelRead.accept(m.text + "\n" + m.subject, m.sender, m.at, answer, work.zone, services, m.senderName, twice) ?: return
-        val order = orders.firstOrNull { p.number.isNotEmpty() && it.parcel == p.number } ?: ParcelRead.order(m.text, answer).takeIf { it.isNotEmpty() }?.let { n -> orders.firstOrNull { it.number == n } }
-        val who = sender(box, full, m, p, orders, order?.parcel == p.number && p.number.isNotEmpty(), work.accounts().map { it.address.lowercase() }, services)
-        if (who.trust == Parcel.FAILED) return
-        val kept = p.copy(order = order?.id.orEmpty(), trust = who.trust, relay = who.relay, poses = who.poses, silent = who.silent, forwarded = who.forwarded,
-            mails = listOf(ParcelMail(m.account, m.box, m.uid, m.messageId, m.at, m.sender, m.senderName, m.subject)))
-        if (kept.state != Parcel.WAITING || kept.kind == Parcel.NEIGHBOUR) return ParcelDesk.keep(ctx, kept, null)
-        val inside = withContext(Dispatchers.Default) { ParcelCode.pick(full.parsed.pictures, p.number) }
-        val link = if (inside != null) "" else full.parsed.linked.take(12).getOrNull(ParcelRead.picture(answer) - 1)?.url.orEmpty()
-        // Loading a picture tells its site the address of the phone. Through a mask that is what the person hides, so it waits for a tap.
-        val got = if (link.isNotEmpty() && who.trust == Parcel.CHECKED && who.relay.isEmpty()) ParcelDesk.fetch(link, false)?.let { b -> withContext(Dispatchers.Default) { ParcelCode.pick(listOf(b), p.number) } } else inside
-        ParcelDesk.keep(ctx, kept.copy(link = if (got == null) link else ""), got)
+        val accepted = ParcelRead.acceptEntries(m.text + "\n" + m.subject, m.sender, m.at, answer, work.zone, services, m.senderName, twice)
+        if (accepted.isEmpty()) return
+        val mail = listOf(ParcelMail(m.account, m.box, m.uid, m.messageId, m.at, m.sender, m.senderName, m.subject))
+        val own = work.accounts().map { it.address.lowercase() }; val many = accepted.size > 1
+        val codes = if (many && full.parsed.pictures.isNotEmpty()) withContext(Dispatchers.Default) { ParcelCode.readAll(full.parsed.pictures) } else emptyList()
+        val linked = full.parsed.linked.take(12); val fetched = HashMap<String, ByteArray?>()
+        for (entry in accepted) {
+            val p = entry.parcel
+            val byNumber = orders.firstOrNull { p.number.isNotEmpty() && it.parcel == p.number }
+            val order = byNumber ?: entry.order.takeIf { it.isNotEmpty() }?.let { n -> orders.firstOrNull { it.number == n } }
+            val who = sender(box, full, m, p, orders, byNumber != null, own, services)
+            if (who.trust == Parcel.FAILED) continue
+            val kept = p.copy(order = order?.id.orEmpty(), trust = who.trust, relay = who.relay, poses = who.poses, silent = who.silent, forwarded = who.forwarded, mails = mail)
+            if (kept.state != Parcel.WAITING || kept.kind == Parcel.NEIGHBOUR) { ParcelDesk.keep(ctx, kept, null); continue }
+            val inside = if (many) ParcelCode.pickFrom(codes, p.number, onlyNamed = true) else withContext(Dispatchers.Default) { ParcelCode.pick(full.parsed.pictures, p.number) }
+            val link = if (inside != null) "" else linked.getOrNull(entry.picture - 1)?.url.orEmpty()
+            // Loading a picture tells its site the address of the phone. Through a mask that is what the person hides, so it waits for a tap.
+            var shownLink = link
+            val got = if (link.isNotEmpty() && who.trust == Parcel.CHECKED && who.relay.isEmpty()) {
+                val bytes = if (fetched.containsKey(link)) fetched[link] else ParcelDesk.fetch(link, false).also { fetched[link] = it }
+                val read = bytes?.let { b -> withContext(Dispatchers.Default) { ParcelCode.pick(listOf(b), p.number) } }
+                val others = if (many) accepted.mapNotNull { it.parcel.number.takeIf { n -> n.isNotEmpty() && n != p.number } } else emptyList()
+                val flat = read?.value?.filter(Char::isLetterOrDigit).orEmpty()
+                if (read != null && many && p.number.isNotEmpty() && !flat.contains(p.number, true) && others.any { flat.contains(it, true) }) { shownLink = ""; null } else read
+            } else inside
+            ParcelDesk.keep(ctx, kept.copy(link = if (got == null) shownLink else ""), got)
+        }
     }
 
     internal class Who(val trust: String, val relay: String = "", val poses: Boolean = false, val silent: Boolean = false, val forwarded: Boolean = false)
