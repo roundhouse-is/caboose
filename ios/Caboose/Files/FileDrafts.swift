@@ -65,7 +65,7 @@ import UIKit
             reading = "Reading \(name)"
             do {
                 let got = try await FileReader.read(url, as: name, sees: sees, eye: eye) { page, of in await MainActor.run { self.reading = "Reading \(name), page \(page) of \(of)" } }
-                let pdf = FileReader.kind(url) == .pdf ? try? Data(contentsOf: url) : nil, codes = if let pdf { await BillEye.codes(of: pdf, most: BillEye.mostInChat) } else { [String]() }
+                let pdf = FileReader.kind(url) == .pdf ? (try? Data(contentsOf: url)).map { PdfMetadata.strip($0, keepTitle: false) } : nil, codes = if let pdf { await BillEye.codes(of: pdf, most: BillEye.mostInChat) } else { [String]() }
                 try Task.checkCancellation()
                 all.append(Draft(name: FileMessage.unused(name, all.map(\.name) + taken), text: got.text, pictures: got.pictures, codes: codes, pdf: pdf))
             } catch is CancellationError {} catch { problem = (error as? ToolFault)?.errorDescription ?? "\(name) could not be read." }

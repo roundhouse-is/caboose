@@ -40,7 +40,7 @@ struct DocumentShare: View {
         }
         .task(id: form) {
             file = nil; fault = ""; saved = false
-            do { file = try await DocFile.make(name, kind, text, form, media: store.media) } catch is CancellationError {} catch { if !Task.isCancelled { fault = "The file could not be made" } }
+            do { file = try await DocFile.make(name, kind, text, form, media: store.media, temporary: store.temporary ? store.media : nil) } catch is CancellationError {} catch { if !Task.isCancelled { fault = "The file could not be made" } }
         }
         .fileExporter(isPresented: $saves, document: file, contentType: form.type, defaultFilename: file?.url.lastPathComponent) { r in
             switch r {
@@ -48,7 +48,7 @@ struct DocumentShare: View {
             case .failure: fault = "It could not be saved there"
             }
         }
-        .onDisappear { DocFile.clear() }
+        .onDisappear { DocFile.clear(temporary: store.temporary ? store.media : nil) }
     }
     @ViewBuilder private var others: some View {
         Button("Save") { saves = true }.buttonStyle(OutlineButton()).disabled(file == nil)
@@ -68,36 +68,45 @@ struct DocFile: FileDocument {
     static let readableContentTypes: [UTType] = [.data], writableContentTypes: [UTType] = [.pdf, .commaSeparatedText, .html, DocForm.markdown.type, .plainText]
     let data: Data, url: URL
 
-    private static let folder = URL.temporaryDirectory.appending(path: "documents")
-    static func clear() { try? FileManager.default.removeItem(at: folder) }
-    @MainActor static func make(_ name: String, _ kind: DocKind, _ text: String, _ form: DocForm, media: URL) async throws -> DocFile {
+    private static func folder(temporary: URL?) -> URL { (temporary ?? URL.temporaryDirectory).appending(path: "documents") }
+    static func clear() { clear(temporary: nil) }
+    static func clear(temporary: URL?) { try? FileManager.default.removeItem(at: folder(temporary: temporary)) }
+    @MainActor static func make(_ name: String, _ kind: DocKind, _ text: String, _ form: DocForm, media: URL, temporary: URL? = nil) async throws -> DocFile {
         let data = try await data(name, kind, text, form, media: media)
         try Task.checkCancellation()
-        clear()
-        return DocFile(data: data, url: try write(data, name, form.ext))
+        if let temporary, !FileManager.default.fileExists(atPath: temporary.path) { throw CocoaError(.fileWriteNoPermission) }
+        clear(temporary: temporary)
+        return DocFile(data: data, url: try write(data, name, form.ext, temporary: temporary))
     }
     /// Several at once, each as it is most useful to another app: a document as it was written, a table as CSV, an attached file as its words.
-    @MainActor static func make(_ all: [Filed], media: URL) async -> [URL] {
-        clear()
+    @MainActor static func make(_ all: [Filed], media: URL, temporary: URL? = nil) async -> [URL] {
+        if let temporary, !FileManager.default.fileExists(atPath: temporary.path) { return [] }
+        clear(temporary: temporary)
+        let dir = folder(temporary: temporary)
         var out: [URL] = []
         for f in all {
             switch f {
             case .chat: break
-            case .picture(let e): if let file = e.file { out.append(media.appending(path: file)) }
-            case .file(let f): if let t = f.text, let u = try? write(Data(t.parts.joined(separator: "\n\n").utf8), (f.name as NSString).deletingPathExtension, "txt") { out.append(u) }
+            case .picture(let e):
+                if let file = e.file {
+                    let src = media.appending(path: file)
+                    if let clean = Pictures.shareCopy(of: src, into: dir) { out.append(clean) }
+                }
+            case .file(let f): if let t = f.text, let u = try? write(Data(t.parts.joined(separator: "\n\n").utf8), (f.name as NSString).deletingPathExtension, "txt", temporary: temporary) { out.append(u) }
             case .document(let d):
                 let form: DocForm = switch d.kind { case .csv: .table; case .text: .text; case .web: .web; case .markdown: .markdown }
-                if let data = try? await data(d.name, d.kind, d.newest?.text ?? "", form, media: media), let u = try? write(data, d.name, form.ext) { out.append(u) }
+                if let data = try? await data(d.name, d.kind, d.newest?.text ?? "", form, media: media), let u = try? write(data, d.name, form.ext, temporary: temporary) { out.append(u) }
             }
         }
         return out
     }
     /// Two of one name both get a place.
-    private static func write(_ data: Data, _ name: String, _ ext: String) throws -> URL {
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    private static func write(_ data: Data, _ name: String, _ ext: String, temporary: URL? = nil) throws -> URL {
+        let dir = folder(temporary: temporary)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let name = DocExport.fileName(name)
-        var url = folder.appending(path: "\(name).\(ext)"), n = 1
-        while FileManager.default.fileExists(atPath: url.path) { n += 1; url = folder.appending(path: "\(name) \(n).\(ext)") }
+        var url = dir.appending(path: "\(name).\(ext)"), n = 1
+        while FileManager.default.fileExists(atPath: url.path) { n += 1; url = dir.appending(path: "\(name) \(n).\(ext)") }
         try data.write(to: url, options: .completeFileProtection)
         return url
     }

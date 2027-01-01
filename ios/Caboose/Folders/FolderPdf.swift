@@ -37,7 +37,8 @@ enum FolderPdf {
                 doc.insert(drawn, at: doc.pageCount); pages += 1
             }
         }
-        guard let data = doc.dataRepresentation() else { throw CocoaError(.fileWriteUnknown) }
+        guard let raw = doc.dataRepresentation() else { throw CocoaError(.fileWriteUnknown) }
+        let data = PdfMetadata.strip(raw, keepTitle: false)
         let names = lost.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         return (data, names.isEmpty ? "" : "Not or only partly in it: \(names.joined(separator: ", ")). A document has room for \(most) pages of papers.")
     }

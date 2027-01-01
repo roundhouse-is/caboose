@@ -143,6 +143,8 @@ import SwiftData
     var openForm: UUID?
     /// Active non-blocking form translation task and progress.
     @ObservationIgnored var formTranslateTask: Task<Void, Never>?
+    /// Copy/share warning state for Wave 2 UI in temporary chats.
+    let residue = TemporaryResidueState()
     var formTranslatingEntryId: UUID?
     var formProgress: FormTranslateProgress?
     /// Injectable on-device translator for forms (Apple Translation in production, fake in unit tests).
@@ -529,7 +531,7 @@ import SwiftData
         let protected = app.lock.covers(chatId: chat?.id, about: about, store: store, links: app.links)
         // Of a PDF whose words are all there only those are kept, and what was said of the PDF counts for them.
         if !temporary { for d in files where Self.original(d) == nil { if let pdf = d.pdf, !d.text.data.isEmpty { store.privates.copied(PrivatePapers.key(pdf), PrivatePapers.key(d.text.data)) } } }
-        return files.map { $0.seen(app.caps.vision) }.enumerated().map { let a = Attached(order: $0.offset, name: $0.element.name, text: $0.element.text); a.codes = $0.element.codes; a.shots = $0.element.pictures.compactMap { try? store.keep($0, as: "jpg", complete: protected) }; a.original = Self.original($0.element).flatMap { try? store.keep($0, as: "pdf", complete: protected) } ?? ""; store.context.insert(a); if !temporary { store.privates.know(a) }; return a }
+        return files.map { $0.seen(app.caps.vision) }.enumerated().map { let a = Attached(order: $0.offset, name: $0.element.name, text: $0.element.text); a.codes = $0.element.codes; a.shots = $0.element.pictures.compactMap { try? store.keep($0, as: "jpg", complete: protected) }; a.original = Self.original($0.element).flatMap { try? store.keep(PdfMetadata.strip($0, keepTitle: false), as: "pdf", complete: protected) } ?? ""; store.context.insert(a); if !temporary { store.privates.know(a) }; return a }
     }
 
     /// `waits` is false for what somebody is waiting for aloud. `look` is a picture of the camera in Live. `spoken` is a loop Live turn, whose words came from speech recognition.
@@ -2242,7 +2244,8 @@ import SwiftData
         var all: [Entry] = []
         let rest = try await maker.draw(maker.plan(what(maker)), many) { data, r in
             try Task.checkCancellation()
-            let e = Entry(order: 0, role: .assistant, kind: .picture, text: r.prompt, file: try store.keep(data, as: data.starts(with: [0xFF, 0xD8]) ? "jpg" : "png"))
+            let clean = Pictures.stripMetadata(data, maxEdge: nil, quality: 0.92) ?? data
+            let e = Entry(order: 0, role: .assistant, kind: .picture, text: r.prompt, file: try store.keep(clean, as: clean.starts(with: [0xFF, 0xD8]) ? "jpg" : "png"))
             e.model = r.model; e.made = r.made
             add(e); all.append(e)
             if !ServicePicture.isService(r.made) {
@@ -2380,7 +2383,21 @@ import SwiftData
     func close(keepsTalk: Bool = false) {
         if keepsTalk { talking = nil } else { talking?.finish() }
         redactionVault.clear()
-        resolve(.stopped); stop(); store.discard()
+        resolve(.stopped); stop()
+        formTranslateTask?.cancel(); formTranslateTask = nil
+        scan?.cancel(); scan = nil
+        files.stop()
+        app.audio.drop(entries)
+        residue.cancel()
+        if temporary {
+            withoutSavingDraft {
+                draft = ""; part = ""; photos = []; turned = nil
+                shared = nil; sharedLink = nil; seeing = nil
+                _ = files.take()
+            }
+            URLCache.shared.removeAllCachedResponses()
+        }
+        store.discard()
         browserTask?.finish()
         if let t = browserTask, Browser.shared.shown !== t { Browser.shared.drop(t) }
     }

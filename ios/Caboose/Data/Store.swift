@@ -263,6 +263,8 @@ final class Store {
     /// Where the rest of what the app keeps is, next to the chats.
     var home: URL { temporary ? media : media.deletingLastPathComponent() }
     let temporary: Bool
+    /// Set once a temporary store is closed so late async work cannot recreate its folder.
+    private(set) var discarded = false
     var context: ModelContext { container.mainContext }
     private var _privates: PrivatePapers?
     /// What the person made private. A temporary store has none of it.
@@ -302,7 +304,7 @@ final class Store {
         return Store(try ModelContainer(for: schema, configurations: config), media: media, temporary: false)
     }
 
-    private static let temporaryMedia = URL.temporaryDirectory.appending(path: "temporary-chats")
+    static let temporaryMedia = URL.temporaryDirectory.appending(path: TempChatResidue.temporaryChatsDirName)
 
     static func temporary() throws -> Store {
         let media = temporaryMedia.appending(path: UUID().uuidString)
@@ -311,12 +313,25 @@ final class Store {
         let config = ModelConfiguration(UUID().uuidString, schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         return Store(try ModelContainer(for: schema, configurations: config), media: media, temporary: true)
     }
-    /// What a crash left of temporary chats.
-    static func sweep() { try? FileManager.default.removeItem(at: temporaryMedia) }
-    func discard() { if temporary { try? FileManager.default.removeItem(at: media) } }
+    /// What a crash or abandoned temporary chat left on disk, keeping any still-active store folder names.
+    static func sweep(keeping activeIds: Set<String> = []) {
+        TempChatResidue.sweepTemporaryChats(in: URL.temporaryDirectory, keeping: activeIds)
+    }
+    func discard() {
+        guard temporary else { return }
+        discarded = true
+        try? FileManager.default.removeItem(at: media)
+    }
+    /// Export folder scoped inside a temporary store so closing the chat deletes exports automatically.
+    /// Returns nil once a temporary store has been discarded.
+    func exportDir(_ name: String) -> URL? {
+        guard !discarded else { return nil }
+        return (temporary ? media : URL.temporaryDirectory).appending(path: name)
+    }
 
     /// `chat` is given for what no message holds, see `removeLoaded`. `complete` uses the strongest protection for a copy of a health paper.
     func keep(_ data: Data, as type: String, for chat: Chat? = nil, complete: Bool = false) throws -> String {
+        guard !discarded else { throw CocoaError(.fileWriteNoPermission) }
         let name = "\(chat.map { $0.id.uuidString + "-" } ?? "")\(UUID().uuidString).\(type)"
         try data.write(to: media.appending(path: name), options: complete ? [.atomic, .completeFileProtection] : .atomic)
         return name

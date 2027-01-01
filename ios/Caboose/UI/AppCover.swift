@@ -11,11 +11,11 @@ import SwiftUI
     /// More than a viewer needs to close. The cover never stays over the active app.
     private static let most: Duration = .seconds(3)
 
-    func show(_ look: Settings.Look, closes: Bool) {
+    func show(_ look: Settings.Look, closes: Bool, identifier: String = "lock-cover") {
         wanted = true
         guard window == nil, let scene = UIApplication.shared.connectedScenes.lazy.compactMap({ $0 as? UIWindowScene }).first else { return }
         leaving = closes ? Self.top(scene) : nil
-        let page = UIHostingController(rootView: AppCover()), w = UIWindow(windowScene: scene)
+        let page = UIHostingController(rootView: AppCover(identifier: identifier)), w = UIWindow(windowScene: scene)
         page.view.accessibilityViewIsModal = true
         w.windowLevel = .alert + 1; w.overrideUserInterfaceStyle = OpenSheets.style(look)
         // It never becomes the key window, so the keyboard and the cursor stay where they are.
@@ -65,8 +65,48 @@ struct CoverOverLock: ViewModifier {
     }
 }
 
+/// Pause-only app-switcher cover for temporary chats (#482).
+/// Never uses a secure layer so in-app screenshots keep working (owner choice 5).
+/// Honest limit: iOS offers no public API to delete a SpringBoard snapshot after capture;
+/// showing synchronously on `willResignActive` / non-active `scenePhase` and calling
+/// `ignoreSnapshotOnNextApplicationLaunch()` on background are the OS-supported controls.
+struct CoverOverTemporary: ViewModifier {
+    let active: Bool, suppressed: Bool, look: Settings.Look
+    @Environment(\.scenePhase) private var phase
+    @State private var cover = AppCoverWindow()
+
+    private var shouldShow: Bool {
+        !suppressed && TempChatCoverPolicy.shouldCover(isActive: phase == .active, temporaryVisible: active)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: shouldShow) { _, show in
+                if show { cover.show(look, closes: false, identifier: "temp-cover") }
+                else { cover.lift(shut: false) }
+            }
+            .onChange(of: phase) { _, now in
+                if now == .active { cover.lift(shut: false) }
+                else if shouldShow { cover.show(look, closes: false, identifier: "temp-cover") }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+                if active && !suppressed { cover.show(look, closes: false, identifier: "temp-cover") }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+                if TempChatCoverPolicy.shouldIgnoreSnapshotOnNextLaunch(temporaryVisible: active) {
+                    UIApplication.shared.ignoreSnapshotOnNextApplicationLaunch()
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                cover.lift(shut: false)
+            }
+            .onDisappear { cover.lift(shut: false) }
+    }
+}
+
 /// A plain cover in theme colours over the app while a screen under the lock shows and the app is inactive.
 struct AppCover: View {
+    var identifier = "lock-cover"
     var body: some View {
         ZStack {
             Ink.ground
@@ -76,7 +116,7 @@ struct AppCover: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Caboose")
-        .accessibilityIdentifier("lock-cover")
+        .accessibilityIdentifier(identifier)
     }
 }
 

@@ -201,7 +201,7 @@ extension ChatModel {
         b.medical = false
         await ask(&b, lines)
         guard let pdf else { return b }
-        b.original = try? store.keep(pdf, as: "pdf")
+        b.original = try? store.keep(PdfMetadata.strip(pdf, keepTitle: false), as: "pdf")
         await cut(&b, pdf)
         return b
     }

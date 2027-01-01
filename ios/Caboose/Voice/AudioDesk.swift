@@ -19,6 +19,7 @@ import Foundation
     /// Makes the sound of `parts` into a new file for `e`. With `plays` it plays from the first part and returns once that is made, else it
     /// returns when all is made. It returns the seconds there are then, and whether all parts were said. It throws when nothing could be.
     func make(_ e: Entry, _ store: Store, parts: [String], maker: SpeechMaker<Sound>, plays: Bool, speed: Double) async throws -> (seconds: Double, whole: Bool) {
+        guard !store.discarded else { throw CancellationError() }
         guard var note = e.audio else { throw Speech.nothing }
         guard !parts.isEmpty else { throw Speech.nothing }
         stop(e.id)
@@ -30,7 +31,7 @@ import Foundation
         making[id] = 0
         let (news, tell) = AsyncStream<Result<(Double, Bool), Error>>.makeStream()
         func save(_ seconds: Double, failed: Bool = false) {
-            guard var n = e.audio, n.file == file else { return }
+            guard !store.discarded, var n = e.audio, n.file == file else { return }
             n.seconds = seconds; n.failed = failed; e.audio = n
             try? store.context.save()
         }
@@ -64,10 +65,10 @@ import Foundation
             if !told { tell.yield(wave.bytes > 0 ? .success((wave.seconds, whole)) : .failure(Speech.nothing)) }
             tell.finish()
             // What is kept is AAC, a tenth of the size. A player goes on in the WAV that it has open, and opens the m4a for the rest.
-            guard wave.bytes > 0, !Task.isCancelled else { return }
+            guard wave.bytes > 0, !Task.isCancelled, !store.discarded else { return }
             do {
                 try await AudioFiles.compress(wave.url, to: small)
-                guard !Task.isCancelled, var n = e.audio, n.file == file else { throw CancellationError() }
+                guard !Task.isCancelled, !store.discarded, var n = e.audio, n.file == file else { throw CancellationError() }
                 n.file = small.lastPathComponent; e.audio = n
                 try? store.context.save()
                 self?.player.moved(id, to: small)
@@ -85,6 +86,7 @@ import Foundation
 
     /// Makes the sound of chunks that are resolved as the voice reaches them, so a picture look can run ahead of its place.
     func makeChunks(_ e: Entry, _ store: Store, chunks: [() async -> String], numbers: (any NumberWords)?, maker: SpeechMaker<Sound>, plays: Bool, speed: Double) async throws -> (seconds: Double, whole: Bool) {
+        guard !store.discarded else { throw CancellationError() }
         guard var note = e.audio else { throw Speech.nothing }
         stop(e.id)
         if let old = Self.url(note, store) { try? FileManager.default.removeItem(at: old) }
@@ -95,7 +97,7 @@ import Foundation
         making[id] = 0
         let (news, tell) = AsyncStream<Result<(Double, Bool), Error>>.makeStream()
         func save(_ seconds: Double, failed: Bool = false) {
-            guard var n = e.audio, n.file == file else { return }
+            guard !store.discarded, var n = e.audio, n.file == file else { return }
             n.seconds = seconds; n.failed = failed; e.audio = n
             try? store.context.save()
         }
@@ -135,10 +137,10 @@ import Foundation
             }
             if !told { tell.yield(wave.bytes > 0 ? .success((wave.seconds, whole)) : .failure(Speech.nothing)) }
             tell.finish()
-            guard wave.bytes > 0, !Task.isCancelled else { return }
+            guard wave.bytes > 0, !Task.isCancelled, !store.discarded else { return }
             do {
                 try await AudioFiles.compress(wave.url, to: small)
-                guard !Task.isCancelled, var n = e.audio, n.file == file else { throw CancellationError() }
+                guard !Task.isCancelled, !store.discarded, var n = e.audio, n.file == file else { throw CancellationError() }
                 n.file = small.lastPathComponent; e.audio = n
                 try? store.context.save()
                 self?.player.moved(id, to: small)

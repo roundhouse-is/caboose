@@ -95,6 +95,7 @@ struct FormReviewPage: View {
         photoAttached(entry: entry, form: form)
             .onDisappear {
                 FormPdf.clearExports()
+                if form.temporary, let dir = chat.store.exportDir("forms-export") { try? FileManager.default.removeItem(at: dir) }
                 savedBanner = nil
                 exportPdf = nil
             }

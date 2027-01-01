@@ -453,7 +453,7 @@ struct BillCard: View {
         }
     }
     private func share(_ make: () async -> Data?) async {
-        guard let d = await make(), let u = BillFile.write(d, "Payment.png") else { fault = "The payment picture could not be made. Copy the details instead."; return }
+        guard let d = await make(), let u = BillFile.write(d, "Payment.png", temporary: chat.store.temporary ? chat.store.media : nil) else { fault = "The payment picture could not be made. Copy the details instead."; return }
         sheet = .share(u)
     }
     private func handed() { sheet = nil; chat.handed(entry) }
@@ -463,7 +463,7 @@ struct BillCard: View {
     private func closed() { if copied { copied = false; chat.handed(entry) } }
     private func ways() -> [Choice] {
         var all = [Choice(label: "Save picture", detail: "Open it in your bank app from Photos", icon: "square.and.arrow.down", act: save), Choice(label: "Copy details", icon: "doc.on.doc", act: copyAll)]
-        if let f = bill.original, let d = chat.store.data(f) { all.insert(Choice(label: "Send the original bill", icon: "doc") { app.unlocked(app.asks(bill, in: chat.store)) { if let u = BillFile.write(d, BillFile.original) { sheet = .share(u) } } }, at: 0) }
+        if let f = bill.original, let d = chat.store.data(f) { all.insert(Choice(label: "Send the original bill", icon: "doc") { app.unlocked(app.asks(bill, in: chat.store)) { if let u = BillFile.write(d, BillFile.original, temporary: chat.store.temporary ? chat.store.media : nil) { sheet = .share(u) } } }, at: 0) }
         return all
     }
     private func save() {

@@ -6,6 +6,8 @@ import Vision
 
 /// On-phone reader and cropper for paper and PDF forms. Reuses `PageEye.draw`, `PageTurn`,
 /// `Pictures.small`, and `PhotoPages` without redrawing blurry crops.
+/// Honest limits: handwriting or blurry scans where OCR detects no text or line boxes cannot
+/// be masked automatically before an image leaves the phone.
 nonisolated enum FormEye {
     static let fine: CGFloat = 2_600
     /// Ceiling edge for photos or scanned PDF pages sent to a seeing model (matches Android).
@@ -171,12 +173,75 @@ nonisolated enum FormEye {
         UIImage(cgImage: image).jpegData(compressionQuality: 0.85)
     }
 
+    private static let lockedLabelWords: Set<String> = [
+        "number", "num", "nr", "no", "id", "code", "insurance", "account", "card",
+        "details", "info", "information", "name", "type", "provider", "fund",
+        "policy", "nummer", "identifikationsnummer", "versichertennummer", "optional", "freiwillig",
+    ]
+
+    private static let lockedValueNeedles: [String] = [
+        "password", "passwort", "passcode", "kennwort", "geheimzahl", "zugangscode", "login code", "pin number", "pin code", "pin",
+        "passport number", "passport no", "passnummer", "pass nr", "passport", "reisepass",
+        "social security", "ssn", "sozialversicherungsnummer", "sozialversicherung",
+        "rentenversicherungsnummer", "national insurance", "ahv nr", "ahv nummer", "versicherung nummer",
+        "tax number", "tax id", "tax no", "tin", "steuernummer", "steuer id",
+        "steueridentifikationsnummer", "identifikationsnummer", "ust id", "vat number", "vat id",
+        "bank account", "iban", "bic", "swift", "kontonummer", "bankverbindung",
+        "routing number", "sort code", "account number", "blz", "bankleitzahl", "kreditkarte", "credit card", "card number",
+        "krankenversicherung", "krankenkasse", "versichertennummer", "health", "diagnosis", "diagnose",
+        "krankheit", "medikation", "medication", "allergy", "allergie", "allergien",
+        "blutgruppe", "blood type", "behinderung", "disability", "medical", "gesundheit",
+        "befund", "impfung", "vaccination", "physician", "hausarzt",
+        "id number", "id document", "id card", "identity card", "identity number", "national id",
+        "ausweisnummer", "personalausweis", "ausweis nr", "dokumentennummer", "id nr", "id no",
+        "ausweis", "fahrerlaubnis", "driver s license", "drivers license", "licence number",
+    ]
+
+    private static func isPlaceholderTail(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return true }
+        if trimmed.allSatisfy({ "_.- \t/".contains($0) }) { return true }
+        let low = FormRules.normalized(trimmed)
+        if low.isEmpty { return true }
+        let parts = low.split(separator: " ").map(String.init)
+        return parts.allSatisfy { lockedLabelWords.contains($0) }
+    }
+
+    /// Index in `tokens` where the inline value starts after a locked field label without a colon, or nil if label-only.
+    private static func inlineLockedValueStart(in tokens: [String]) -> Int? {
+        guard tokens.count >= 2 else { return nil }
+        let normTokens = tokens.map { FormRules.normalized($0) }
+        var matchedEnd = 0
+        for needle in lockedValueNeedles {
+            let parts = needle.split(separator: " ").map(String.init)
+            guard parts.count <= normTokens.count else { continue }
+            if normTokens.prefix(parts.count).elementsEqual(parts) {
+                matchedEnd = max(matchedEnd, parts.count)
+            }
+        }
+        if matchedEnd > 0 {
+            var idx = matchedEnd
+            while idx < tokens.count {
+                let norm = normTokens[idx]
+                if norm.isEmpty || lockedLabelWords.contains(norm) { idx += 1 } else { break }
+            }
+            if idx < tokens.count {
+                let tail = tokens[idx...].joined(separator: " ")
+                let trimmed = tail.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.hasPrefix("("), !isPlaceholderTail(trimmed) { return idx }
+            }
+            return nil
+        }
+        return (1..<tokens.count).first { tokens[$0].contains { $0.isNumber } }
+    }
+
     private static func hasInlineLockedValue(_ text: String) -> Bool {
         if let colon = text.firstIndex(of: ":") {
             let tail = text[text.index(after: colon)...].trimmingCharacters(in: .whitespacesAndNewlines)
             return !tail.isEmpty && !tail.allSatisfy { "_.- \t".contains($0) }
         }
-        return text.split(whereSeparator: \.isWhitespace).dropFirst().contains { tok in tok.contains { $0.isNumber } }
+        let tokens = text.split(whereSeparator: \.isWhitespace).map(String.init)
+        return inlineLockedValueStart(in: tokens) != nil
     }
 
     static func maskLockedLineText(_ text: String) -> String {
@@ -187,7 +252,7 @@ nonisolated enum FormEye {
             return (tail.isEmpty || tail.allSatisfy { "_.- \t".contains($0) }) ? text : "\(head) [locked]"
         }
         let tokens = text.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard let valueAt = (1..<tokens.count).first(where: { tokens[$0].contains { $0.isNumber } }) else { return text }
+        guard let valueAt = inlineLockedValueStart(in: tokens) else { return text }
         return tokens.prefix(valueAt).joined(separator: " ") + " [locked]"
     }
 
@@ -200,7 +265,20 @@ nonisolated enum FormEye {
         guard FormRules.lockedKind(label: prevText) != nil, !hasInlineLockedValue(prevText) else { return false }
         guard FormRules.lockedKind(label: currText) == nil, !FormRules.isSignature(label: currText) else { return false }
         guard !currText.contains(":"), FormRules.fieldKind(label: currText) == .text else { return false }
-        guard currText.contains(where: \.isNumber) else { return false }
+        let trimmed = currText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasDigits = trimmed.contains(where: \.isNumber)
+        if !hasDigits {
+            let prevTrimmed = prevText.trimmingCharacters(in: .whitespacesAndNewlines)
+            let low = trimmed.lowercased()
+            let looksLikeValue = !trimmed.isEmpty
+                && trimmed.count <= 40
+                && !trimmed.hasPrefix("(")
+                && !low.hasPrefix("please ")
+                && !low.hasPrefix("bitte ")
+                && !low.hasPrefix("optional")
+                && !isPlaceholderTail(trimmed)
+            guard prevTrimmed.hasSuffix(":"), looksLikeValue else { return false }
+        }
         if let pc = prevCol, let cc = currCol, pc > 0, cc > 0, pc != cc { return false }
         if let pb = prevBox, let cb = currBox, hasValidBox(pb), hasValidBox(cb) {
             let prevH = max(pb.height, 0.01)

@@ -108,17 +108,17 @@ nonisolated enum BillEye {
     /// Photos or a shared PDF as the pages to read. Nil when it is neither.
     @concurrent static func pages(_ photos: [Data]) async -> Data? {
         var small: [Data] = []
-        for p in photos { guard let d = Pictures.small(p, fine)?.jpegData(compressionQuality: 0.85) else { return nil }; small.append(d) }
+        for p in photos { guard let d = Pictures.stripMetadata(p, maxEdge: fine, quality: 0.85, forceJpeg: true) else { return nil }; small.append(d) }
         return await PhotoPages.pdf(small)
     }
 
     /// Several files as one paper. Nil when there is none.
     @concurrent static func joined(_ all: [Data?]) async -> Data? {
         let all = all.compactMap(\.self)
-        guard all.count > 1 else { return all.first }
+        guard all.count > 1 else { return all.first.map { PdfMetadata.strip($0, keepTitle: false) } }
         let d = PDFDocument()
         for one in all.compactMap({ PDFDocument(data: $0) }) { for i in 0..<one.pageCount { if let p = one.page(at: i) { d.insert(p, at: d.pageCount) } } }
-        return d.dataRepresentation()
+        return d.dataRepresentation().map { PdfMetadata.strip($0, keepTitle: false) }
     }
     /// Reads every page. `step` hears which of how many it is.
     @concurrent static func read(_ pdf: Data, eye: (@Sendable (Data) async -> String?)? = nil, step: @Sendable (Int, Int) async -> Void = { _, _ in }) async throws -> Paper {

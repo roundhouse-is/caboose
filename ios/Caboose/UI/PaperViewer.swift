@@ -264,7 +264,7 @@ struct CardPages: View {
         .sheetUnderLock(item: $shared, when: .closes) { SystemShare(items: [$0.url]).ignoresSafeArea() }
         .asksForLock(asking)
     }
-    private func share() { shared = (try? Data(contentsOf: paper.url)).flatMap { BillFile.write($0, "\(paper.name).pdf") }.map { Shared(url: $0) } }
+    private func share() { shared = (try? Data(contentsOf: paper.url)).flatMap { BillFile.write($0, "\(paper.name).pdf", temporary: paper.store.temporary ? paper.store.media : nil) }.map { Shared(url: $0) } }
 }
 
 /// One paper in the viewer: a picture as a whole, the pages of a PDF from top to bottom, a pass with its code, or the words that were read.
@@ -310,9 +310,8 @@ struct PdfSheets: UIViewRepresentable {
 enum PaperCopy {
     static func named(_ store: Store, _ p: FolderMail, _ f: PaperFile) -> URL? {
         let folder = FolderFiles.shareFolder.appending(path: "papers"), name = (p.subject as NSString).pathExtension.lowercased() == f.end ? p.subject : "\(p.subject).\(f.end)"
-        let to = folder.appending(path: DocExport.fileName((name as NSString).deletingPathExtension) + ".\(f.end)")
+        let safeName = DocExport.fileName((name as NSString).deletingPathExtension) + ".\(f.end)"
         try? FileManager.default.removeItem(at: folder)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return (try? FileManager.default.copyItem(at: FolderFiles.url(store, f), to: to)) == nil ? nil : to
+        return Pictures.shareCopy(of: FolderFiles.url(store, f), into: folder, as: safeName)
     }
 }

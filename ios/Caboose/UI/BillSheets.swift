@@ -6,10 +6,20 @@ import SwiftUI
 enum BillFile {
     /// The bill itself, and not a picture of its payment.
     static let original = "Bill.pdf"
-    static func write(_ d: Data, _ name: String) -> URL? {
-        let folder = URL.temporaryDirectory.appending(path: "bills"), u = folder.appending(path: name)
+    static func write(_ d: Data, _ name: String, temporary: URL? = nil) -> URL? {
+        if let temporary, !FileManager.default.fileExists(atPath: temporary.path) { return nil }
+        let folder = (temporary ?? URL.temporaryDirectory).appending(path: "bills"), u = folder.appending(path: name)
+        let ext = (name as NSString).pathExtension.lowercased()
+        let clean: Data
+        if d.prefix(5).elementsEqual([0x25, 0x50, 0x44, 0x46, 0x2D]) || ext == "pdf" {
+            clean = PdfMetadata.strip(d, keepTitle: false)
+        } else if ["png", "jpg", "jpeg", "heic", "heif", "webp"].contains(ext) {
+            clean = Pictures.stripMetadata(d, maxEdge: nil, quality: 0.9) ?? d
+        } else {
+            clean = d
+        }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return (try? d.write(to: u, options: .completeFileProtection)) == nil ? nil : u
+        return (try? clean.write(to: u, options: .completeFileProtection)) == nil ? nil : u
     }
     static let off = "Photos is off for Caboose. Turn it on in the Settings app, or copy the details."
     nonisolated static let unsure = ToolFault("I could not confirm it was saved. Photos did not answer in time. Saving again looks first and does not save it twice.")

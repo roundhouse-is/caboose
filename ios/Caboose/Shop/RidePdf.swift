@@ -82,7 +82,7 @@ nonisolated enum RidePdf {
                 outIndex += 1
             }
         }
-        return outIndex > 0 ? merged.dataRepresentation() : nil
+        return outIndex > 0 ? merged.dataRepresentation().map { PdfMetadata.strip($0, keepTitle: false) } : nil
     }
 
     /// Splits a PDF into separate PDFs by 0-based page index groups.
@@ -97,7 +97,7 @@ nonisolated enum RidePdf {
                     out += 1
                 }
             }
-            return out > 0 ? sub.dataRepresentation() : nil
+            return out > 0 ? sub.dataRepresentation().map { PdfMetadata.strip($0, keepTitle: false) } : nil
         }
     }
 

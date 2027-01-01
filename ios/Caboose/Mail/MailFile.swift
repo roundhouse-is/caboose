@@ -57,7 +57,7 @@ nonisolated extension MailFile {
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = folder.appending(path: "file.\((name as NSString).pathExtension)")
         try d.write(to: file, options: .completeFileProtectionUnlessOpen)
-        let got = try await FileReader.read(file, as: name, sees: sees, eye: eye, step: step), pdf = FileReader.kind(file) == .pdf ? d : nil
+        let got = try await FileReader.read(file, as: name, sees: sees, eye: eye, step: step), pdf = FileReader.kind(file) == .pdf ? PdfMetadata.strip(d, keepTitle: false) : nil
         return (got.text, got.pictures, pdf == nil ? [] : await BillEye.codes(of: d, most: BillEye.mostInChat), pdf)
     }
 }

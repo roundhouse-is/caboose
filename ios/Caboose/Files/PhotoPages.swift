@@ -6,7 +6,7 @@ nonisolated enum PhotoPages {
     private static let side: CGFloat = 2_600
 
     /// Upright, no larger than it is read, and without the place it was taken at. Nil when it is no picture.
-    @concurrent static func small(_ photo: Data) async -> Data? { Pictures.small(photo, side)?.jpegData(compressionQuality: 0.8) }
+    @concurrent static func small(_ photo: Data) async -> Data? { Pictures.stripMetadata(photo, maxEdge: side, quality: 0.8, forceJpeg: true) }
     @concurrent static func small(_ photo: UIImage) async -> Data? { if let d = photo.jpegData(compressionQuality: 0.95) { await small(d) } else { nil } }
 
     /// `photo` from `small`, turned so that its words stand upright when they lie on their side.
@@ -24,6 +24,7 @@ nonisolated enum PhotoPages {
             guard let image = UIImage(data: p), let page = PDFPage(image: image) else { return nil }
             d.insert(page, at: d.pageCount)
         }
-        return d.pageCount == 0 ? nil : d.dataRepresentation()
+        guard d.pageCount > 0, let raw = d.dataRepresentation() else { return nil }
+        return PdfMetadata.strip(raw, keepTitle: false)
     }
 }

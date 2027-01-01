@@ -121,7 +121,8 @@ extension ChatModel {
         reads("Reading the field again") { [self] in
             let kept = storeImage(image, masked: isLocked)
             let ocr = await FormEye.readPhotos([image], startPage: card.fields[idx].page)
-            let lines = ocr.first?.page.lines ?? []
+            let rawLines = ocr.first?.page.lines ?? []
+            let lines = isLocked ? rawLines.map { _ in "[locked]" } : rawLines
             let poor = ocr.first?.page.poor ?? false
             changeForm(e) { f in
                 guard let i = f.fields.firstIndex(where: { $0.id == fieldId }) else { return }
@@ -434,8 +435,14 @@ extension ChatModel {
             if let name = field.crop, let data = store.data(name) { acc[name] = data }
         }
         let pdfData = FormPdf.render(card, now: .now) { cropMap[$0] }
-        let tempDir = FormPdf.exportDir
-        FormPdf.clearExports()
+        let tempDir: URL
+        if card.temporary {
+            guard let dir = store.exportDir("forms-export") else { return nil }
+            tempDir = dir
+        } else {
+            tempDir = FormPdf.exportDir
+        }
+        try? FileManager.default.removeItem(at: tempDir)
         try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         let fullName = "\(fileName).pdf"
         let outUrl = tempDir.appending(path: fullName)
@@ -502,7 +509,7 @@ extension ChatModel {
                     p.file = try? store.keep(jpeg, as: "jpg", complete: protected)
                 }
             } else if let raw = read.rawData {
-                p.file = try? store.keep(raw, as: "jpg", complete: protected)
+                p.file = Pictures.stripMetadata(raw, maxEdge: FormEye.fine, forceJpeg: true).flatMap { try? store.keep($0, as: "jpg", complete: protected) }
             }
             pages.append(p)
         }
@@ -551,7 +558,7 @@ extension ChatModel {
                     p.file = try? store.keep(jpeg, as: "jpg", complete: protected)
                 }
             } else if let raw = read.rawData {
-                p.file = try? store.keep(raw, as: "jpg", complete: protected)
+                p.file = Pictures.stripMetadata(raw, maxEdge: FormEye.fine, forceJpeg: true).flatMap { try? store.keep($0, as: "jpg", complete: protected) }
             }
             card.pages.removeAll { $0.number == p.number }
             card.pages.append(p)
@@ -923,7 +930,7 @@ extension ChatModel {
         if masked, let cg = Pictures.small(data, FormEye.fine)?.cgImage {
             bytes = FormEye.maskImage(cg)
         } else {
-            bytes = data
+            bytes = Pictures.stripMetadata(data, maxEdge: FormEye.fine, forceJpeg: true)
         }
         return bytes.flatMap { try? store.keep($0, as: "jpg", complete: protected) }
     }

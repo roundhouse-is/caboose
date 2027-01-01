@@ -38,7 +38,7 @@ extension ChatModel {
         try Task.checkCancellation()
         let b = paper.bill(today: Self.today())
         var n = LetterNote(letter: l, codes: paper.codes, pays: b.kind == .several || b.kind == .pay && b.hasDestination, here: here, medical: false)
-        n.files = try pdf.map { [try store.keep($0, as: "pdf")] } ?? []
+        n.files = try pdf.map { [try store.keep(PdfMetadata.strip($0, keepTitle: false), as: "pdf")] } ?? []
         n.words = try store.keep(FileText(pages: paper.pages.map { $0.joined(separator: "\n") }).data, as: "txt")
         n.home = temporary ? nil : home(text)
         return .note(n)

@@ -499,7 +499,12 @@ extension FolderWork {
         guard !came.isEmpty else { return nil }
         let kinds = came.map(FolderFiles.kind)
         var d = came[0], kind = kinds[0] ?? ""
-        if came.count > 1 || ![PaperFile.pdf, PaperFile.pass, "image/png"].contains(kind) {
+        if came.count == 1 && kind == PaperFile.pdf {
+            d = PdfMetadata.strip(d, keepTitle: false)
+        } else if came.count == 1 && kind == "image/png" {
+            // Strip EXIF/iTXt/XMP chunks while preserving PNG format and transparency.
+            d = Pictures.stripMetadata(d, maxEdge: nil, quality: 0.9) ?? d
+        } else if came.count > 1 || ![PaperFile.pdf, PaperFile.pass, "image/png"].contains(kind) {
             // A photo loses what its file says about the place and the device.
             var pages: [Data] = []
             for c in came {

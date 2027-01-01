@@ -104,6 +104,7 @@ struct SharedAudio: Transferable {
     }
 
     func named() throws -> URL {
+        if let temporary, !FileManager.default.fileExists(atPath: temporary.path) { throw CocoaError(.fileWriteNoPermission) }
         let dir = (temporary ?? URL.temporaryDirectory).appending(path: "audio-share"), to = dir.appending(path: name), fm = FileManager.default
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
         try? fm.removeItem(at: to)

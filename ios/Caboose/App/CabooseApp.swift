@@ -52,6 +52,7 @@ extension ChatModel: Hashable {
         return running + [held].compactMap(\.self) + inPath + (cover.map { $0.chats + [$0.exchange].compactMap(\.self) } ?? [])
     }
     var activeChats: [ChatModel] { chats }
+    var activeTemporaryStoreIds: Set<String> { Set(chats.filter(\.temporary).map { $0.store.media.lastPathComponent }) }
     /// Chats that were left while an answer was still coming. It goes on, and opening the chat again shows it.
     private var running: [ChatModel] = []
     private var readingPeople = false
@@ -698,7 +699,7 @@ struct CabooseApp: App {
     init() {
         // Before the first unlock the settings read as empty, and nobody may save them like that. iOS starts Caboose again when it is opened.
         if Store.shut { RunWake.ask(.now + BackupPlan.hour); BackupPhone.ask(.now + BackupPlan.hour); exit(0) }
-        Store.sweep(); BackupFolder.clear(); Keyboard.watch()
+        TempChatResidue.onLaunch(); BackupFolder.clear(); Keyboard.watch()
         Self.clearOldKeys(.standard, .shared) { Keychain.clear() }
         AppChrome.solidBars()
         #if DEBUG
@@ -898,6 +899,14 @@ struct RootView: View {
         default: return false
         }
     }
+    private var screenHasTemporary: Bool {
+        if router.live?.chat.temporary == true || router.exchange?.temporary == true { return true }
+        switch router.path.last {
+        case .chat(let c): return c.temporary
+        case .form(let p): return p.chat.temporary
+        default: return false
+        }
+    }
     var body: some View {
         @Bindable var router = router
         Group {
@@ -950,6 +959,7 @@ struct RootView: View {
             await app.mail.recheck(app.mail.all)
         }
         .modifier(CoverOverLock(under: app.ready && !app.greeting && screenUnderLock, look: app.settings.look, lock: app.lock))
+        .modifier(CoverOverTemporary(active: app.ready && !app.greeting && screenHasTemporary, suppressed: app.ready && !app.greeting && screenUnderLock, look: app.settings.look))
         .sheet(isPresented: $router.tellsBackups) { NavigationStack { BackupView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { router.tellsBackups = false }.tint(Ink.button) } } } }
         .sheet(isPresented: Binding(get: { app.shop.showGiftCalendars }, set: { if !$0 { app.shop.showGiftCalendars = false } })) { GiftCalendarSheet() }
         .onChange(of: app.settings.shopGifts) { _, _ in
@@ -1004,8 +1014,14 @@ struct RootView: View {
             let seededPages = false
             #endif
             if now == .active, app.link != .unknown, !seededPages { Task { await app.refresh(quiet: true) } }
-            if now == .background { router.removal.finish(); router.now?.removal.finish(); app.lock.noteBackground() }
+            if now == .background {
+                router.removal.finish(); router.now?.removal.finish(); app.lock.noteBackground()
+                TempChatResidue.onBackground(activeTempStoreIds: router.activeTemporaryStoreIds, hasTemporaryChat: screenHasTemporary || router.temporary != nil || !router.activeTemporaryStoreIds.isEmpty)
+            }
             if now == .background, router.answers, NoticeTiming.offer(leftDuringAnswer: true, alreadyAnswered: false) { app.noticeOffer = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
+            TempChatResidue.onTerminate()
         }
     }
 }
