@@ -12,6 +12,7 @@ nonisolated enum ShopLook {
         case existing(UUID)
         case carrier(UUID)
         case newOrder(shopName: String, shopDomain: String, number: String, firstItem: String)
+        case unsure(FolderMail.Why)
         case ignore
     }
 
@@ -40,10 +41,13 @@ nonisolated enum ShopLook {
         mail: FolderMail,
         accepted: OrderRead.Accepted,
         answer: OrderRead.Answer,
-        existing: [(Folder, ShopPage)]
+        existing: [(Folder, ShopPage)],
+        purchase: ShopPurchase.Verdict = .unknown
     ) -> Route {
         let kind = answer.kind.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !kind.isEmpty, kind != "none" else { return .ignore }
+        guard !kind.isEmpty, kind != "none", !accepted.rejected else { return .ignore }
+        if purchase == .hide { return .ignore }
+        if mail.failed { return .unsure(.failed) }
 
         let orderNo = accepted.kept.first { $0.kind == .number && $0.label == "order" }?.value ?? ""
         let parcel = accepted.kept.first { $0.kind == .number && $0.label == "tracking" }?.value ?? ""
@@ -58,18 +62,83 @@ nonisolated enum ShopLook {
             // A delivery update is no order of its own: it joins the order its parcel names, or is left out.
             return UUID(uuidString: OrderFit.carrier(sender: mail.sender, text: mail.text, orders: fitOrders(existing))).map { .carrier($0) } ?? .ignore
         }
-        // Allow numberless same-day food and ride receipts (parity with Android ShopLook.kt:139).
+        // Allow numberless same-day food and ride receipts (parity with Android ShopLook.kt).
         let numberlessSpend = accepted.mark == Spend.food || accepted.mark == Spend.ride
-        if (!orderNo.isEmpty || numberlessSpend), !mail.failed, accepted.doubt.isEmpty {
+        if (!orderNo.isEmpty || numberlessSpend), accepted.doubt.isEmpty {
             return .newOrder(shopName: shop.name, shopDomain: shop.domain, number: orderNo, firstItem: firstItem)
         }
-        return .ignore
+        if !ShopPurchase.allowsUnsure(mail: mail, kind: kind, order: orderNo, item: firstItem, verdict: purchase) {
+            return .ignore
+        }
+        return .unsure(.unsure)
     }
 }
 
 extension ShopDesk {
     private static let dealtKey = "shop.look.dealt"
+    private static let recheckedKey = "shop.look.rechecked"
     private static let dealtKeep: TimeInterval = 7 * 86_400
+
+    private func recheckedSet() -> Set<String> {
+        Set(app.defaults.stringArray(forKey: Self.recheckedKey) ?? [])
+    }
+
+    private func markRechecked(_ keys: [String]) {
+        guard !keys.isEmpty else { return }
+        var next = recheckedSet()
+        next.formUnion(keys)
+        app.defaults.set(Array(next), forKey: Self.recheckedKey)
+    }
+
+    /// Returns the decision model's purchase verdict for `fm`, or `.unknown` when none is configured or reachable.
+    func purchaseVerdict(_ fm: FolderMail) async -> ShopPurchase.Verdict {
+        if let lookPurchase { return await lookPurchase(fm) }
+        guard app.tells else { return .unknown }
+        let got = await app.decide([ShopPurchase.question], ShopPurchase.state(fm), seconds: FolderDesk.wait)
+        return ShopPurchase.judge(got)
+    }
+
+    /// Re-evaluates existing waiting mails in Your shopping with `ShopPurchase`. A clear no stays hidden without setting `byPerson`.
+    @discardableResult
+    func recheckWaiting() async -> Int {
+        guard lookPurchase != nil || app.tells,
+              let (shopping, _) = app.store.shoppingFolder(),
+              shopping.state == .kept else { return 0 }
+        let model = app.list?.decider ?? ""
+        let checked = lookPurchase == nil ? recheckedSet() : []
+        let waiting = shopping.mails.filter {
+            !$0.isPaper && !$0.byPerson && $0.place == .waits &&
+                ($0.why == .unsure || $0.why == .failed) &&
+                (lookPurchase != nil || !checked.contains("\(ShopPurchase.gateVersion):\(model):\(ShopMailKey.dealtKey($0))"))
+        }
+        guard !waiting.isEmpty else { return 0 }
+        var verdicts: [Int: ShopPurchase.Verdict] = [:]
+        var keepKeys: [String] = []
+        for m in waiting {
+            let v = await purchaseVerdict(m)
+            verdicts[m.id] = v
+            if lookPurchase == nil, v == .keep {
+                keepKeys.append("\(ShopPurchase.gateVersion):\(model):\(ShopMailKey.dealtKey(m))")
+            }
+        }
+        guard let cur = app.store.shoppingFolder()?.0, cur.id == shopping.id, cur.state == .kept else { return 0 }
+        var hidden = 0
+        var next = cur.mails
+        for i in next.indices {
+            guard verdicts[next[i].id] == .hide, !next[i].byPerson, next[i].place == .waits,
+                  next[i].why == .unsure || next[i].why == .failed else { continue }
+            next[i].place = .out
+            next[i].why = nil
+            hidden += 1
+        }
+        if hidden > 0 {
+            cur.mails = next
+            try? app.store.context.save()
+            bump()
+        }
+        if lookPurchase == nil { markRechecked(keepKeys) }
+        return hidden
+    }
 
     private func dealtMap(now: Date) -> [String: Double] {
         let raw = app.defaults.dictionary(forKey: Self.dealtKey) as? [String: Double] ?? [:]
@@ -201,11 +270,11 @@ extension ShopDesk {
 
     /// Writes what one read mail says into the kept orders, or makes a new order. Answers the kind of row it touched.
     @discardableResult
-    func applyLookMail(_ mail: FolderMail, accepted: OrderRead.Accepted, answer: OrderRead.Answer, start: Date, papers: [FolderMail] = [], extraEntries: [FolderEntry] = []) -> Bool {
+    func applyLookMail(_ mail: FolderMail, accepted: OrderRead.Accepted, answer: OrderRead.Answer, start: Date, papers: [FolderMail] = [], extraEntries: [FolderEntry] = [], purchase: ShopPurchase.Verdict = .unknown) -> Bool {
         guard let (shopping, _) = app.store.shoppingFolder(), shopping.state == .kept else { return false }
         let current = app.store.orderPages(parent: shopping.id)
         let storedEntries = accepted.stored + extraEntries
-        switch ShopLook.route(mail: mail, accepted: accepted, answer: answer, existing: current) {
+        switch ShopLook.route(mail: mail, accepted: accepted, answer: answer, existing: current, purchase: purchase) {
         case .existing(let folderId):
             guard let target = app.store.folder(folderId) else { return false }
             var copy = mail
@@ -253,6 +322,20 @@ extension ShopDesk {
                 foundAt: start
             )
             return true
+        case .unsure(let why):
+            let k = ShopMailKey.dealtKey(mail)
+            if !k.isEmpty, shopping.mails.contains(where: { ShopMailKey.dealtKey($0) == k }) { return false }
+            var copy = mail
+            copy.id = shopping.numbered()
+            copy.place = .waits
+            copy.why = why
+            copy.fits = .unsure
+            copy.byPerson = false
+            copy.found = start
+            shopping.mails = shopping.mails + [copy]
+            try? app.store.context.save()
+            bump()
+            return true
         case .ignore:
             return false
         }
@@ -273,6 +356,7 @@ extension ShopDesk {
     func lookForNewOrders() async {
         guard let (shopping, _) = app.store.shoppingFolder(), shopping.state == .kept, hasMailbox, app.ready || lookMail != nil else { return }
         mergeSameOrders()
+        await recheckWaiting()
         let start = Date.now
         let since = ShopLook.since(last: shopping.checked)
         let terms = ShopLook.terms
@@ -293,7 +377,8 @@ extension ShopDesk {
         }
         let unique = rawMails.grouped(by: { $0.1.id.isBlank ? "\($0.0.id):\($0.1.uid)" : $0.1.id }).map { $0.all[0] }
         let existing = app.store.orderPages(parent: shopping.id)
-        let existingKeys = Set(existing.flatMap { $0.0.mails.map(ShopMailKey.dealtKey) }.filter { !$0.isEmpty })
+        let shoppingKeys = Set(shopping.mails.map(ShopMailKey.dealtKey).filter { !$0.isEmpty })
+        let existingKeys = Set(existing.flatMap { $0.0.mails.map(ShopMailKey.dealtKey) }.filter { !$0.isEmpty }).union(shoppingKeys)
         let dealt = dealtMap(now: start)
         var known = existingKeys.union(dealt.keys)
         let pendingMails = app.store.allShopWaiting.filter { $0.kind == ShopWaitKind.mail }.compactMap { ShopMailKey.locator($0.key) }
@@ -369,7 +454,8 @@ extension ShopDesk {
             let checked = OrderFit.carrierChecked(sender: fm.sender, text: acceptText, failed: fm.failed, orders: ShopLook.fitOrders(current))
             let accepted = OrderRead.accept(text: acceptText, sender: fm.sender, sentAt: fm.at, answer: answer, mailId: fm.id, carrierChecked: checked)
             let extra = Self.ridePdfEntries(accepted: accepted, answer: answer, fm: fm, pageTexts: pdfs.pageTexts)
-            applyLookMail(fm, accepted: accepted, answer: answer, start: start, papers: pdfs.papers, extraEntries: extra)
+            let purchase = await purchaseVerdict(fm)
+            applyLookMail(fm, accepted: accepted, answer: answer, start: start, papers: pdfs.papers, extraEntries: extra, purchase: purchase)
             handled.append(key)
             known.insert(key)
         }

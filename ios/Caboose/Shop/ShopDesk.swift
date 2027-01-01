@@ -18,6 +18,7 @@ import SwiftData
     /// The mailbox look and model ask for the order look. Tests put their own; nil uses the real mailbox and server.
     @ObservationIgnored var lookMail: (([String], Int) async throws -> (found: [(Mailbox, Mail)], missed: [String]))?
     @ObservationIgnored var lookAsk: ((String, String) async throws -> String)?
+    @ObservationIgnored var lookPurchase: ((FolderMail) async -> ShopPurchase.Verdict)?
     /// The yearly all-day gift events for the picked calendars, and the calendars the phone shows.
     var giftEvents: [GiftDays.Event] = [] { didSet { giftEventsRead = true } }
     var giftCalendars: [GiftCalendarInfo] = []
@@ -230,7 +231,7 @@ import SwiftData
                 fm.id = counted + 1
                 counted += 1
                 if fm.failed {
-                    forged.append(fm)
+                    if await purchaseVerdict(fm) != .hide { forged.append(fm) }
                     continue
                 }
                 if MailText.suspicious(fm.subject, fm.text) {
@@ -263,9 +264,18 @@ import SwiftData
                     continue
                 }
                 guard !OrderRead.refuses(answer) else { continue }
+                let purchase = await purchaseVerdict(fm)
+                if purchase == .hide { continue }
                 let pdfs = prefetched != nil ? prefetched! : (hasPdf ? await fetchOrderPdfs(box: box, mail: m, parent: fm) : (papers: [], pageTexts: []))
                 let acceptText = Self.combineMailAndPdfText(fm.text, pdfs.pageTexts)
                 let accepted = OrderRead.accept(text: acceptText, sender: fm.sender, sentAt: fm.at, answer: answer, mailId: fm.id)
+                let orderNo = accepted.kept.first { $0.kind == .number && $0.label == "order" }?.value ?? ""
+                let firstItem = accepted.kept.first { $0.kind == .item }?.words ?? ""
+                let numberlessSpend = accepted.mark == Spend.food || accepted.mark == Spend.ride
+                if !accepted.delivery, orderNo.isEmpty, !numberlessSpend,
+                   !ShopPurchase.allowsUnsure(mail: fm, kind: answer.kind, order: orderNo, item: firstItem, verdict: purchase) {
+                    continue
+                }
                 let extra = Self.ridePdfEntries(accepted: accepted, answer: answer, fm: fm, pageTexts: pdfs.pageTexts)
                 let numberedPapers = pdfs.papers.map { p -> FolderMail in
                     var x = p

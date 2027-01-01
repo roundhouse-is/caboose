@@ -144,6 +144,7 @@ struct ShopFolderPart: View {
         }
         .task {
             app.shop.mergeSameOrders()
+            await app.shop.recheckWaiting()
             await app.shop.checkWatchesIfStale()
             await app.shop.sortOnce()
             await app.shop.sellersAgain()
