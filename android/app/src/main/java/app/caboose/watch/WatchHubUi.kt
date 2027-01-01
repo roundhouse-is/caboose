@@ -102,7 +102,8 @@ fun WatchingTimetableSection(
 ) {
     val ctx = LocalContext.current
     val dao = remember { WatchDesk.dao(ctx) }
-    val watches by remember { dao.watchesFlow() }.collectAsStateWithLifecycle(emptyList())
+    val allWatches by remember { dao.watchesFlow() }.collectAsStateWithLifecycle(emptyList())
+    val watches = remember(allWatches) { allWatches.filter { it.state != WatchState.DRAFT } }
     val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
     val folders by remember { FolderDesk.dao(ctx).shelf() }.collectAsStateWithLifecycle(emptyList())
     if (watches.isEmpty()) return
@@ -190,7 +191,8 @@ fun AllWatchesScreen(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val dao = remember { WatchDesk.dao(ctx) }
-    val watches by remember { dao.watchesFlow() }.collectAsStateWithLifecycle(emptyList())
+    val allWatches by remember { dao.watchesFlow() }.collectAsStateWithLifecycle(emptyList())
+    val watches = remember(allWatches) { allWatches.filter { it.state != WatchState.DRAFT } }
     val folders by remember { FolderDesk.dao(ctx).shelf() }.collectAsStateWithLifecycle(emptyList())
     val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
     val healthFolderIds = remember(folders) { folders.filter { it.kind == Folder.HEALTH }.map { it.id }.toSet() }
@@ -454,10 +456,12 @@ fun WatchDetailScreen(id: Long, onClose: () -> Unit, onOpenChat: (String) -> Uni
     val events by remember(id) { dao.eventsOfFlow(id) }.collectAsStateWithLifecycle(emptyList())
     val snack = remember { SnackbarHostState() }
     val w = watch ?: return
-    val folder by produceState<Folder?>(null, w.folderId) {
-        value = if (w.folderId > 0L) withContext(Dispatchers.IO) { FolderDesk.dao(ctx).one(w.folderId) } else null
+    val folderState by produceState<Pair<Long, Folder?>?>(null, w.folderId) {
+        value = if (w.folderId > 0L) w.folderId to withContext(Dispatchers.IO) { FolderDesk.dao(ctx).one(w.folderId) } else 0L to null
     }
-    val healthLocked = AppLockUi.hides(folder?.kind == Folder.HEALTH)
+    val folderLoaded = folderState?.first == w.folderId
+    val folder = folderState?.second?.takeIf { folderLoaded }
+    val healthLocked = AppLockUi.hides((w.folderId > 0L && !folderLoaded) || folder?.kind == Folder.HEALTH)
     var checking by remember { mutableStateOf(false) }
     var editing by rememberSaveable(id) { mutableStateOf(false) }
     var snoozeMenu by remember { mutableStateOf(false) }
@@ -488,7 +492,7 @@ fun WatchDetailScreen(id: Long, onClose: () -> Unit, onOpenChat: (String) -> Uni
                 if (healthLocked) {
                     Column(Modifier.weight(1f).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         WatchLampPill(WatchState.ON, "LOCKED")
-                        Text(HealthWords.lockedTitle(folder?.shown.orEmpty()), style = T.bold, color = C.text)
+                        Text(HealthWords.lockedTitle(folder?.shown.orEmpty().ifBlank { "Your health" }), style = T.bold, color = C.text)
                         PrimaryButton(HealthWords.UNLOCK, Modifier.fillMaxWidth()) { AppLockUi.unlocked(ctx, true) {} }
                     }
                 } else {
@@ -500,6 +504,8 @@ fun WatchDetailScreen(id: Long, onClose: () -> Unit, onOpenChat: (String) -> Uni
                         official?.state in setOf(WatchSourceState.BLOCKED, WatchSourceState.ON_OPEN, WatchSourceState.ENDED) &&
                         external?.state == WatchSourceState.ON
                     val isPaused = w.state == WatchState.PAUSED
+                    val isSnoozed = w.state == WatchState.SNOOZED
+                    val isResumable = isPaused || isSnoozed
                     val isEnded = w.state in WatchState.terminalStates
 
                     Column(
@@ -585,26 +591,35 @@ fun WatchDetailScreen(id: Long, onClose: () -> Unit, onOpenChat: (String) -> Uni
                                     OutlineButton("Replace link") { replacing = true }
                                     PrimaryButton("Watch again") {
                                         scope.launch {
-                                            if (WatchDesk.undoStop(ctx, id)) {
+                                            if (WatchDesk.watchAgain(ctx, id)) {
                                                 ActionsStore.bump()
                                             } else {
-                                                WatchDesk.resume(ctx, id)
+                                                snack.showSnackbar("You already have ${WatchLimits.MAX_ACTIVE_NON_PRICE} active watches.")
                                             }
                                         }
                                     }
                                 }
                             } else {
-                                PrimaryButton(if (checking) "Checking..." else "Check now", Modifier.fillMaxWidth(), enabled = !checking) {
+                                PrimaryButton(if (checking) "Checking..." else "Check now", Modifier.fillMaxWidth(), enabled = !checking && !isResumable) {
+                                    if (isResumable) return@PrimaryButton
                                     checking = true
                                     scope.launch {
                                         try { WatchDesk.checkNow(ctx, id) } finally { checking = false }
                                     }
                                 }
                                 ButtonPair {
-                                    OutlineButton(if (isPaused) "Resume" else "Pause") {
+                                    OutlineButton(if (isResumable) "Resume" else "Pause") {
                                         scope.launch {
-                                            if (isPaused) WatchDesk.resume(ctx, id) else WatchDesk.pause(ctx, id)
-                                            ActionsStore.bump()
+                                            if (isResumable) {
+                                                if (WatchDesk.resume(ctx, id)) {
+                                                    ActionsStore.bump()
+                                                } else {
+                                                    snack.showSnackbar("You already have ${WatchLimits.MAX_ACTIVE_NON_PRICE} active watches.")
+                                                }
+                                            } else {
+                                                WatchDesk.pause(ctx, id)
+                                                ActionsStore.bump()
+                                            }
                                         }
                                     }
                                     Box {

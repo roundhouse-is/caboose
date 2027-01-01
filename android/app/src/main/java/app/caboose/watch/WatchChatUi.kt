@@ -85,11 +85,13 @@ fun WatchDraftCardRow(m: Message, temporary: Boolean, snack: SnackbarHostState? 
     val dao = remember { WatchDesk.dao(ctx) }
     val liveWatch by remember(note.watchId) { dao.watchFlow(note.watchId) }.collectAsStateWithLifecycle(null)
     val liveSources by remember(note.watchId) { dao.sourcesOfFlow(note.watchId) }.collectAsStateWithLifecycle(emptyList())
-    val folder by produceState<Folder?>(null, liveWatch?.folderId) {
-        val fid = liveWatch?.folderId ?: 0L
-        value = if (fid > 0L) withContext(Dispatchers.IO) { FolderDesk.dao(ctx).one(fid) } else null
+    val folderId = liveWatch?.folderId ?: 0L
+    val folderState by produceState<Pair<Long, Folder?>?>(null, folderId) {
+        value = if (folderId > 0L) folderId to withContext(Dispatchers.IO) { FolderDesk.dao(ctx).one(folderId) } else 0L to null
     }
-    val healthLocked = AppLockUi.hides(folder?.kind == Folder.HEALTH)
+    val folderLoaded = folderState?.first == folderId
+    val folder = folderState?.second?.takeIf { folderLoaded }
+    val healthLocked = AppLockUi.hides((folderId > 0L && !folderLoaded) || folder?.kind == Folder.HEALTH)
     var editing by rememberSaveable(note.watchId) { mutableStateOf(false) }
 
     val title = liveWatch?.title ?: note.title
@@ -121,7 +123,7 @@ fun WatchDraftCardRow(m: Message, temporary: Boolean, snack: SnackbarHostState? 
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             WatchLampPill(WatchState.ON, "LOCKED")
-            Text(HealthWords.lockedTitle(folder?.shown.orEmpty()), style = T.bold, color = C.text)
+            Text(HealthWords.lockedTitle(folder?.shown.orEmpty().ifBlank { "Your health" }), style = T.bold, color = C.text)
             OutlineButton(HealthWords.UNLOCK, Modifier.fillMaxWidth()) { AppLockUi.unlocked(ctx, true) {} }
         }
         return
@@ -194,7 +196,7 @@ fun WatchDraftCardRow(m: Message, temporary: Boolean, snack: SnackbarHostState? 
                 ButtonPair {
                     OutlineButton("Not now", spoken = "Not now, $title") {
                         scope.launch {
-                            WatchDesk.stop(ctx, note.watchId)
+                            WatchDesk.delete(ctx, note.watchId)
                             ActionsStore.bump()
                             updateMsg(note.copy(state = "cancelled"))
                         }
@@ -266,18 +268,20 @@ fun WatchUpdateCardRow(m: Message, snack: SnackbarHostState? = null) {
     val dao = remember { WatchDesk.dao(ctx) }
     val liveWatch by remember(note.watchId) { dao.watchFlow(note.watchId) }.collectAsStateWithLifecycle(null)
     val liveEvents by remember(note.watchId) { dao.eventsOfFlow(note.watchId) }.collectAsStateWithLifecycle(emptyList())
-    val folder by produceState<Folder?>(null, liveWatch?.folderId) {
-        val fid = liveWatch?.folderId ?: 0L
-        value = if (fid > 0L) withContext(Dispatchers.IO) { FolderDesk.dao(ctx).one(fid) } else null
+    val folderId = liveWatch?.folderId ?: 0L
+    val folderState by produceState<Pair<Long, Folder?>?>(null, folderId) {
+        value = if (folderId > 0L) folderId to withContext(Dispatchers.IO) { FolderDesk.dao(ctx).one(folderId) } else 0L to null
     }
-    val healthLocked = AppLockUi.hides(folder?.kind == Folder.HEALTH)
+    val folderLoaded = folderState?.first == folderId
+    val folder = folderState?.second?.takeIf { folderLoaded }
+    val healthLocked = AppLockUi.hides((folderId > 0L && !folderLoaded) || folder?.kind == Folder.HEALTH)
     if (healthLocked) {
         Column(
             Modifier.testTag("card-watch-update").fillMaxWidth().padding(start = gutter()).clip(CardShape).background(C.surface).border(2.dp, C.line, CardShape).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             WatchLampPill(WatchState.ON, "LOCKED")
-            Text(HealthWords.lockedTitle(folder?.shown.orEmpty()), style = T.bold, color = C.text)
+            Text(HealthWords.lockedTitle(folder?.shown.orEmpty().ifBlank { "Your health" }), style = T.bold, color = C.text)
             OutlineButton(HealthWords.UNLOCK, Modifier.fillMaxWidth()) { AppLockUi.unlocked(ctx, true) {} }
         }
         return

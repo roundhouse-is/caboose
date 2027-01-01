@@ -1,10 +1,10 @@
 {
-  "about": "How the timing record of scheduled work is summed up, the same on both phones. A run is on time when it began at most onTimeMinutes after its planned time. Later, it is late when it began in the background or by Shortcuts, and opened when it began only because the app was opened or a notice was tapped. A run that never began is missed. Lateness is in whole minutes, rounded down; the median of an even count is the lower middle one. Runs planned more than keptDays before now are left out. Kinds come in the order timetable, mail, watch, and only those with a run.",
+  "about": "How the timing record of scheduled work is summed up, the same on both phones. A run is on time when it began at most onTimeMinutes after its planned time. Later, it is late when it began in the background or by Shortcuts, and opened when it began only because the app was opened or a notice was tapped. A run that never began is missed. Lateness is in whole minutes, rounded down; the median of an even count is the lower middle one. Runs planned more than keptDays before now are left out. Kinds come in the order timetable, mail, watch, watching, and only those with a run.",
   "onTimeMinutes": 15,
   "keptDays": 30,
   "cases": [
     {
-      "name": "each way a run can go, for three kinds",
+      "name": "each way a run can go, for four kinds",
       "now": "2026-12-20T12:00:00Z",
       "runs": [
         {"kind": "mail", "planned": "2026-12-20T09:00:00Z", "started": "2026-12-20T11:30:00Z", "way": "notice", "end": "done"},
@@ -19,12 +19,18 @@
         {"kind": "timetable", "planned": "2026-12-20T11:00:00Z", "started": "2026-12-20T11:58:00Z", "way": "background"},
         {"kind": "watch", "planned": "2026-11-19T08:00:00Z"},
         {"kind": "watch", "planned": "2026-11-20T12:00:00Z", "started": "2026-11-20T12:15:00Z", "way": "background", "end": "done"},
-        {"kind": "watch", "planned": "2026-12-19T08:00:00Z", "started": "2026-12-19T08:15:30Z", "way": "background", "end": "done"}
+        {"kind": "watch", "planned": "2026-12-19T08:00:00Z", "started": "2026-12-19T08:15:30Z", "way": "background", "end": "done"},
+        {"kind": "watching", "planned": "2026-11-19T06:00:00Z"},
+        {"kind": "watching", "planned": "2026-12-20T06:00:00Z", "started": "2026-12-20T06:05:00Z", "way": "background", "end": "done"},
+        {"kind": "watching", "planned": "2026-12-19T06:00:00Z", "started": "2026-12-19T06:30:00Z", "way": "background", "end": "cut"},
+        {"kind": "watching", "planned": "2026-12-18T06:00:00Z", "started": "2026-12-18T07:00:00Z", "way": "app", "end": "failed"},
+        {"kind": "watching", "planned": "2026-12-17T06:00:00Z"}
       ],
       "expect": [
         {"kind": "timetable", "onTime": 3, "late": 3, "opened": 1, "missed": 1, "cut": 1, "failed": 1, "medianLate": 40, "worstLate": 95},
         {"kind": "mail", "onTime": 1, "late": 0, "opened": 1, "missed": 0, "cut": 0, "failed": 0, "medianLate": 150, "worstLate": 150},
-        {"kind": "watch", "onTime": 1, "late": 1, "opened": 0, "missed": 0, "cut": 0, "failed": 0, "medianLate": 15, "worstLate": 15}
+        {"kind": "watch", "onTime": 1, "late": 1, "opened": 0, "missed": 0, "cut": 0, "failed": 0, "medianLate": 15, "worstLate": 15},
+        {"kind": "watching", "onTime": 1, "late": 1, "opened": 1, "missed": 1, "cut": 1, "failed": 1, "medianLate": 30, "worstLate": 60}
       ]
     },
     {

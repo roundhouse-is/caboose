@@ -9,6 +9,8 @@ import app.caboose.agent.ToolDef
 import app.caboose.agent.ToolEnv
 import app.caboose.agent.ToolLevels
 import app.caboose.data.ModelJob
+import app.caboose.folders.Folder
+import app.caboose.folders.HealthChats
 import app.caboose.shop.ShopLinks
 import app.caboose.shop.ShopTool
 import kotlinx.coroutines.Dispatchers
@@ -100,7 +102,11 @@ object WatchTool {
             return "Nothing was drafted: no message, web search, or page read in this chat gave $rawUrl. Read or search for it first, or pass a topic query instead."
         }
         val query = a.str("query").take(WatchLimits.MAX_QUERY_CHARS)
-        val includeExternal = a.flag("external_news")
+        val chatFolderId = HealthChats.folderId(env.ctx, env.chat)
+        val isHealthChat = chatFolderId > 0L && env.db.folders().one(chatFolderId)?.kind == Folder.HEALTH
+        val folderId = if (isHealthChat) chatFolderId else 0L
+        val effectiveQuery = if (isHealthChat && checkedUrl.isNotEmpty()) "" else query
+        val includeExternal = if (isHealthChat) false else a.flag("external_news")
         val isEntity = a.flag("is_entity")
         if (checkedUrl.isEmpty() && query.isEmpty() && title.isEmpty()) {
             return "Nothing was drafted: ask the user what page, topic, or event to watch."
@@ -123,7 +129,7 @@ object WatchTool {
                 title = title,
                 goal = goal,
                 url = checkedUrl,
-                query = query,
+                query = effectiveQuery,
                 isEntity = isEntity,
                 includeExternalNews = includeExternal,
                 origin = WatchStart.Origin.CHAT,
@@ -149,6 +155,7 @@ object WatchTool {
                     goal = goal,
                     plan = plan,
                     chatId = env.chat.ifBlank { null },
+                    folderId = folderId,
                     eventStartAt = parseIso(a.str("event_start")),
                     eventEndAt = parseIso(a.str("event_end")),
                     now = now,

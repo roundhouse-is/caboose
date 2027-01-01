@@ -26,6 +26,9 @@ import app.caboose.folders.Folder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -35,6 +38,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneOffset
@@ -180,7 +184,7 @@ class WatchUiRulesTest {
         assertEquals("the web", Outside.reads(WatchTool.NAME))
         assertEquals("the web", Outside.reads(WatchTool.LABEL))
         assertTrue(WatchTool.NAME in LinkFields.all)
-        assertTrue(ToolGroups.builtin.any { WatchTool.NAME in it.tools })
+        assertEquals(listOf(WatchTool.NAME), ToolGroups.of(ToolGroups.builtin, Builtins.all).toMap()["Watch a page or topic"]?.map { it.name })
         assertNotNull(ToolShort.of(WatchTool.NAME))
         assertTrue(ToolShort.of(WatchTool.NAME)!!.length <= 90)
         assertEquals("Watch a page or topic", ToolNames.plain(WatchTool.LABEL))
@@ -255,5 +259,44 @@ class WatchUiRulesTest {
         assertNotNull(plan.gathered)
         val alreadySaid = MorningSaid(day = today.toString(), items = mapOf(key to today.toString()))
         assertFalse(MorningNotice.speaks(plan.gathered!!, alreadySaid, today))
+    }
+
+    @Test fun watchRunTimesSummarizeMatchesSharedVectors() {
+        val doc = Json.parseToJsonElement(javaClass.getResource("/run-times.json")!!.readText()).jsonObject
+        assertEquals(doc["onTimeMinutes"]!!.jsonPrimitive.int, WatchLimits.ON_TIME_MINUTES)
+        assertEquals(doc["keptDays"]!!.jsonPrimitive.int, WatchLimits.RUN_TIMES_KEPT_DAYS)
+        val kindOrder = listOf("timetable", "mail", "watch", "watching")
+        for (el in doc["cases"]!!.jsonArray) {
+            val c = el.jsonObject
+            val name = c.s("name")
+            val nowMs = Instant.parse(c.s("now")).toEpochMilli()
+            val entries = c["runs"]!!.jsonArray.mapIndexed { idx, rEl ->
+                val r = rEl.jsonObject
+                WatchRunTimes.Entry(
+                    n = idx + 1,
+                    kind = r.s("kind"),
+                    plannedMs = Instant.parse(r.s("planned")).toEpochMilli(),
+                    startedMs = r["started"]?.jsonPrimitive?.contentOrNull?.let { Instant.parse(it).toEpochMilli() },
+                    way = r["way"]?.jsonPrimitive?.contentOrNull,
+                    end = r["end"]?.jsonPrimitive?.contentOrNull,
+                )
+            }
+            val got = kindOrder.mapNotNull { kind -> WatchRunTimes.summarize(entries, nowMs, kind) }
+            val want = c["expect"]!!.jsonArray.map { eEl ->
+                val e = eEl.jsonObject
+                WatchRunTimes.Line(
+                    kind = e.s("kind"),
+                    onTime = e["onTime"]!!.jsonPrimitive.int,
+                    late = e["late"]!!.jsonPrimitive.int,
+                    opened = e["opened"]!!.jsonPrimitive.int,
+                    missed = e["missed"]!!.jsonPrimitive.int,
+                    cut = e["cut"]!!.jsonPrimitive.int,
+                    failed = e["failed"]!!.jsonPrimitive.int,
+                    medianLate = e["medianLate"]?.jsonPrimitive?.intOrNull,
+                    worstLate = e["worstLate"]?.jsonPrimitive?.intOrNull,
+                )
+            }
+            assertEquals(name, want, got)
+        }
     }
 }

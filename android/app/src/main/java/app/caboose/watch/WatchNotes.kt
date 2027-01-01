@@ -8,7 +8,9 @@ import app.caboose.data.ChatDao
 import app.caboose.data.Conversation
 import app.caboose.data.Message
 import app.caboose.folders.Folder
+import app.caboose.folders.FolderChats
 import app.caboose.folders.FolderDesk
+import app.caboose.folders.FolderTool
 import app.caboose.shop.Closed
 import app.caboose.shop.ListingCheck
 import app.caboose.shop.ShopLinks
@@ -384,7 +386,8 @@ object WatchChatLinks {
             return@withContext existingId
         }
         val chatId = UUID.randomUUID().toString()
-        val folderId = if (watch.folderId > 0L && FolderDesk.dao(ctx).one(watch.folderId)?.kind == Folder.HEALTH) watch.folderId else 0L
+        val healthFolder = if (watch.folderId > 0L) FolderDesk.dao(ctx).one(watch.folderId)?.takeIf { it.kind == Folder.HEALTH } else null
+        val folderId = healthFolder?.id ?: 0L
         db.dao().upsert(
             Conversation(
                 id = chatId,
@@ -394,6 +397,9 @@ object WatchChatLinks {
                 folder = folderId,
             )
         )
+        if (healthFolder != null) {
+            FolderChats.mark(ctx, chatId, FolderTool.card(healthFolder))
+        }
         val events = dao.eventsOf(watchId)
         val latest = events.firstOrNull { it.kind != WatchEventKind.BASELINE }
         if (latest != null) {

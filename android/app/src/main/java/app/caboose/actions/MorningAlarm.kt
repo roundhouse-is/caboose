@@ -75,7 +75,7 @@ object MorningAlarm {
         val today = now.toLocalDate()
         if (!Reminders.canShow(ctx) || FolderRemind.asleep(now)) return Said()
         val said = said(ctx)
-        val alreadyWatchSaid = if (said.day == "$today") said.items.keys.filter { it.startsWith("watch:") }.toSet() else emptySet()
+        val alreadyWatchSaid = watchSaidKeys(ctx, today)
         val candidates = ActionsStore.morningCandidates(ctx, AppDb.get(ctx), now).filterNot { it.id in alreadyWatchSaid }
         val plan = MorningNotice.plan(candidates, today, evening = said.day == "$today")
         val g = plan.gathered?.takeIf { MorningNotice.speaks(it, said, today) } ?: return Said(waits = plan.waits)
@@ -149,16 +149,33 @@ object MorningAlarm {
     /** Keys already notified today (shared with standing watches so an immediate ACTION never rings again). */
     fun saidKeys(ctx: Context, today: LocalDate): Set<String> {
         val s = said(ctx)
-        return if (s.day == "$today") s.items.keys else emptySet()
+        val morning = if (s.day == "$today") s.items.keys else emptySet()
+        return morning + watchSaidKeys(ctx, today)
     }
 
-    /** Records notified watch keys for [today] without clearing other morning entries. */
+    /** Records notified watch keys for [today] without mutating [MorningSaid.day]. */
     fun markSaid(ctx: Context, keys: Set<String>, today: LocalDate) {
         if (keys.isEmpty()) return
-        val cur = said(ctx)
-        val base = if (cur.day == "$today") cur.items else emptyMap()
-        val shown = if (cur.day == "$today") cur.shown else emptyMap()
-        keep(ctx, MorningSaid("$today", base + keys.associateWith { "$today" }, shown))
+        val prefs = kv(ctx)
+        val day = "$today"
+        val base = if (prefs.getString("watch_said_day", null) == day) {
+            prefs.getStringSet("watch_said_keys", emptySet()).orEmpty()
+        } else {
+            emptySet()
+        }
+        prefs.edit()
+            .putString("watch_said_day", day)
+            .putStringSet("watch_said_keys", HashSet(base + keys))
+            .apply()
+    }
+
+    private fun watchSaidKeys(ctx: Context, today: LocalDate): Set<String> {
+        val prefs = kv(ctx)
+        return if (prefs.getString("watch_said_day", null) == "$today") {
+            HashSet(prefs.getStringSet("watch_said_keys", emptySet()).orEmpty())
+        } else {
+            emptySet()
+        }
     }
 
     private fun kv(ctx: Context) = ctx.applicationContext.getSharedPreferences("morning_said", Context.MODE_PRIVATE)

@@ -314,7 +314,7 @@ class ShopUiTest {
         lateinit var vmApp: AppVm
         lateinit var vmChat: ChatVm
         // An address on the phone itself is never opened, so nothing is read here.
-        val link = "http://127.0.0.1:1/tern-nv2"
+        val link = "http://127.0.0.1:1/product/tern-nv2"
         rule.runOnIdle {
             vmApp = AppVm(app).withPage()
             vmChat = ChatVm(app, SavedStateHandle()).withPage()

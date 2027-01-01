@@ -381,7 +381,8 @@ private fun ActionItemRow(
     fun rowLamp() {
         when {
             row.kind == ActionKind.RUN -> Lamp(C.amber)
-            row.overdue -> Lamp(C.accent)
+            row.overdue || row.kind == ActionKind.WATCH_BLOCKED || row.kind == ActionKind.WATCH_FAILED -> Lamp(C.accent)
+            row.kind == ActionKind.WATCH_ACTION -> Lamp(C.amber)
             else -> Box(Modifier.size(9.dp).border(2.dp, C.edge, CircleShape))
         }
     }

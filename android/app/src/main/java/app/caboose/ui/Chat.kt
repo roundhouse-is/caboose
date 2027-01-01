@@ -1735,7 +1735,17 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                     if (input.isEmpty()) FitLabel(when { recording -> if (big) "Listening" else "Listening, tap the mic to finish"; transcribing -> "Transcribing"; else -> "Message" }, T.body, C.text3, Modifier.padding(start = 3.dp))
                     // Text that was shared, dictated or picked is there to be gone on with, so the cursor stands after it.
                     var field by remember { mutableStateOf(TextFieldValue(input, TextRange(input.length))) }
-                    BasicTextField(if (field.text == input) field else TextFieldValue(input, TextRange(input.length)), { if (it.text != input) sharedLink = ""; field = it; vm.typed(it.text) }, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), maxLines = 6,
+                    BasicTextField(
+                        if (field.text == input) field else TextFieldValue(input, TextRange(input.length)),
+                        {
+                            if (it.text != input) {
+                                val pasted = if (input.isEmpty() && mode == "Text") ShopLinks.one(it.text) else ""
+                                if (pasted.isNotEmpty()) { sharedLink = pasted; sharedTo = convId.orEmpty() } else sharedLink = ""
+                            }
+                            field = it
+                            vm.typed(it.text)
+                        },
+                        textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), maxLines = 6,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Default), modifier = Modifier.fillMaxWidth().focusRequester(typeHere).onFocusChanged { if (it.isFocused || (focused && life.currentState == androidx.lifecycle.Lifecycle.State.RESUMED)) typing = it.isFocused; focused = it.isFocused }.sendOnEnter { if (!busy && (input.isNotBlank() || attach.isNotEmpty()) && !cannotSend) submit() }.semantics { contentDescription = "Message" })
                 }
                 // One button for all it can do: a screen reader that pressed it still stands on it when it turns into the next.

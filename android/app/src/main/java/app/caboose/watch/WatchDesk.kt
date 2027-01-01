@@ -216,6 +216,42 @@ object WatchDesk {
         return true
     }
 
+    suspend fun watchAgain(ctx: Context, id: Long, now: Long = System.currentTimeMillis()): Boolean {
+        val db = AppDb.get(ctx)
+        val dao = db.watches()
+        val w = dao.watch(id) ?: return false
+        if (!canReactivate(w) { dao.activeNonPriceCount() }) return false
+        db.withTransaction {
+            dao.sourcesOf(id).forEach { s ->
+                val resetState = s.state == WatchSourceState.ENDED
+                if (resetState || s.goneSinceDay.isNotEmpty()) {
+                    dao.updateSource(
+                        s.copy(
+                            state = if (resetState) WatchSourceState.ON else s.state,
+                            goneSinceDay = "",
+                            lastFault = if (resetState) "" else s.lastFault,
+                            consecutiveFailures = if (resetState) 0 else s.consecutiveFailures,
+                            firstFailureAt = if (resetState) 0L else s.firstFailureAt,
+                        )
+                    )
+                }
+            }
+            dao.updateWatch(
+                w.copy(
+                    state = WatchState.READING,
+                    terminalState = "",
+                    endedAt = 0L,
+                    snoozeUntil = 0L,
+                    consecutiveFailures = 0,
+                    firstFailureAt = 0L,
+                    updatedAt = now,
+                )
+            )
+        }
+        runCatching { WatchScheduler.schedule(ctx) }
+        return true
+    }
+
     suspend fun delete(ctx: Context, id: Long) = dao(ctx).deleteWatch(id)
 
     suspend fun linkChat(ctx: Context, id: Long, chatId: String, now: Long = System.currentTimeMillis()) =
