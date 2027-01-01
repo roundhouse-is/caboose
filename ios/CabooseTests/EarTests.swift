@@ -396,6 +396,37 @@ nonisolated final class SlowCancel: SystemRun, @unchecked Sendable {
         let before = s.paths.count { $0 == "/v1/audio/transcriptions" }
         #expect(try await a.hear(wav) { told += 1 } == "here" && told == 1 && s.paths.count { $0 == "/v1/audio/transcriptions" } == before)
     }
+    @Test func theLanguageHintUsesTheSettingOrLocaleAndNeverGuessesEnglish() {
+        #expect(Who.language("de", phone: "en-US") == "de")
+        #expect(Who.language(" FR-ca ", phone: "de-DE") == "fr")
+        #expect(Who.language("zh-Hant-TW", phone: "en-US") == "zh")
+        #expect(Who.language("", phone: "de-AT") == "de")
+        #expect(Who.language("   ", phone: "en-GB") == "en")
+        #expect(Who.language("DE_CH", phone: "en-US") == "de")
+        #expect(Who.language("iw-IL", phone: "en-US") == "he")
+        #expect(Who.language("in-ID", phone: "en-US") == "id")
+        #expect(Who.language("ji", phone: "en-US") == "yi")
+        #expect(Who.language("", phone: nil) == nil && Who.language("", phone: "") == nil)
+        for bad in ["und", "zxx", "mul", "xx", "123", "e"] { #expect(Who.language(bad, phone: "en-US") == nil, "\(bad)") }
+    }
+    @MainActor @Test func serverTranscriptionSendsLanguageOnlyWhenKnown() async throws {
+        let s = try StandIn(), (a, _) = try saved(s)
+        let wav = Wave.wav(Data(count: 3_200), rate: Wave.rate)
+        func lastBody() throws -> String { try #require(s.requests.last { $0.path == "/v1/audio/transcriptions" }).body }
+        a.settings.language = "de-AT"
+        #expect(try await a.hear(wav) {} == "How long is the platform?")
+        #expect(try lastBody().contains("name=\"language\"\r\n\r\nde\r\n"))
+        a.settings.language = "en"
+        #expect(try await a.hear(wav) {} == "How long is the platform?")
+        #expect(try lastBody().contains("name=\"language\"\r\n\r\nen\r\n"))
+        let server = a.client(.hear)
+        #expect(try await server.transcribe(wav: wav, model: "transcribe", language: "FR_be") == "How long is the platform?")
+        #expect(try lastBody().contains("name=\"language\"\r\n\r\nfr\r\n"))
+        for blank: String? in [nil, "", "und", "xx"] {
+            #expect(try await server.transcribe(wav: wav, model: "transcribe", language: blank) == "How long is the platform?")
+            #expect(try !lastBody().contains("name=\"language\""))
+        }
+    }
     @MainActor @Test func aFailedPartIsNotAskedTwiceAndStalledTasksDoNotHang() async throws {
         let s = try StandIn()
         serve(s)

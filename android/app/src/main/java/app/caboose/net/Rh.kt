@@ -842,9 +842,11 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         return send(c, req(sv.edits).post(editForm(model).build())) { it.code }
     }
 
-    suspend fun transcribe(wav: ByteArray, model: String): String {
+    suspend fun transcribe(wav: ByteArray, model: String, language: String = ""): String {
+        val lang = app.caboose.speech.WhoHears.primaryLanguage(language)
         val form = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("model", model).addFormDataPart("response_format", "json")
+            .apply { if (lang.isNotEmpty()) addFormDataPart("language", lang) }
             .addFormDataPart("file", "speech.wav", wav.toRequestBody("audio/wav".toMediaType())).build()
         val c = Http.client.newBuilder().readTimeout(2, TimeUnit.MINUTES).build()
         return send(c, req(ModelJob.Stt).post(form)) {

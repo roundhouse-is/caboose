@@ -1,13 +1,21 @@
 package app.caboose.speech
 
+import app.caboose.MockWebServer
 import app.caboose.agent.Caps
 import app.caboose.agent.SavedList
+import app.caboose.data.FakePrefs
+import app.caboose.data.ModelJob
+import app.caboose.data.Prefs
 import app.caboose.data.one
+import app.caboose.mail.PlainBox
+import app.caboose.net.Rh
 import app.caboose.net.RhException
 import app.caboose.net.RhModel
 import app.caboose.ui.ServerLogic
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import okhttp3.mockwebserver.MockResponse
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -92,4 +100,34 @@ class WhoHearsTest {
         for (t in listOf("Uh, set a timer.", "Ja.", "Mhm.", "Um acht Uhr", "No")) assertEquals(t, EarWords.said(t))
     }
     @Test fun theLimitGrowsWithTheRecording() { assertEquals(EarLimits.hear(0) + 60_000, EarLimits.hear(60 * 32_000)); assertTrue(EarLimits.hear(5 * 32_000) <= 15_000) }
+    @Test fun theLanguageHintUsesTheSettingOrLocaleAndNeverGuessesEnglish() {
+        assertEquals("de", WhoHears.language("de", Locale.US))
+        assertEquals("fr", WhoHears.language(" FR-ca ", Locale.GERMANY))
+        assertEquals("zh", WhoHears.language("zh-Hant-TW", Locale.US))
+        assertEquals("de", WhoHears.language("", Locale.forLanguageTag("de-AT")))
+        assertEquals("en", WhoHears.language("   ", Locale.UK))
+        assertEquals("de", WhoHears.language("DE_CH", Locale.US))
+        assertEquals("he", WhoHears.language("iw-IL", Locale.US))
+        assertEquals("id", WhoHears.language("in-ID", Locale.US))
+        assertEquals("yi", WhoHears.language("ji", Locale.US))
+        assertEquals("", WhoHears.language("", Locale.ROOT))
+        for (bad in listOf("und", "zxx", "mul", "xx", "123", "e")) assertEquals(bad, "", WhoHears.language(bad, Locale.US))
+    }
+    @Test fun serverTranscriptionSendsLanguageOnlyWhenKnown() = MockWebServer().use { srv ->
+        val wav = ByteArray(4)
+        fun body(run: suspend () -> String): String {
+            srv.enqueue(MockResponse().setBody("""{"text":"Hello."}"""))
+            assertEquals("Hello.", runBlocking { run() })
+            return srv.takeRequest().body.readUtf8()
+        }
+        fun hasLanguage(raw: String, code: String) = Regex("""name="language"\r\n(?:[^\r\n]+\r\n)*\r\n$code\r\n""").containsMatchIn(raw)
+        val rh = Rh(one(url = srv.url("/").toString(), key = "k"), ModelJob.Stt)
+        val withHint = body { rh.transcribe(wav, "transcribe", "FR_be") }
+        assertTrue(withHint, hasLanguage(withHint, "fr"))
+        for (blank in listOf("", "und", "xx")) assertFalse(blank, "name=\"language\"" in body { rh.transcribe(wav, "transcribe", blank) })
+        val prefs = Prefs(FakePrefs(mapOf("url" to srv.url("/").toString(), "key" to PlainBox().seal("k"), "sttModel" to "transcribe")), PlainBox())
+        prefs.update { it.copy(language = "de-AT") }
+        val viaHear = body { WhoHears.hear(prefs, wav) {} }
+        assertTrue(viaHear, hasLanguage(viaHear, "de"))
+    }
 }

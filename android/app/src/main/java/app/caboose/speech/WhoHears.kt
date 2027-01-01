@@ -10,6 +10,7 @@ import app.caboose.net.Rh
 import app.caboose.net.RhException
 import app.caboose.net.Unreachable
 import app.caboose.ui.GatewayLink
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 
 /** Whether the phone can write down what is said: not at all, after a download, or now. */
@@ -52,14 +53,31 @@ object WhoHears {
     }
     const val STEPPED_IN = "Your server did not hear this. This phone listens for now."
 
+    private val ISO_LANGUAGES: Set<String> = Locale.getISOLanguages().mapTo(HashSet()) {
+        when (it) { "iw" -> "he"; "in" -> "id"; "ji" -> "yi"; else -> it }
+    }
+
+    /** OpenAI-compatible ISO-639-1 language hint for server STT: configured language, else phone locale, else empty (omit field). */
+    fun language(setting: String, phone: Locale = Locale.getDefault()): String =
+        primaryLanguage(setting.trim().ifEmpty { phone.language })
+
+    /** Normalizes a language tag to a lowercase ISO-639-1 primary code, or empty when unknown. */
+    fun primaryLanguage(raw: String): String {
+        val bare = raw.trim().lowercase(Locale.ROOT).substringBefore('-').substringBefore('_')
+        val code = when (bare) { "iw" -> "he"; "in" -> "id"; "ji" -> "yi"; else -> bare }
+        if (code.length != 2 || code.any { it !in 'a'..'z' }) return ""
+        return code.takeIf { it in ISO_LANGUAGES }.orEmpty()
+    }
+
     /** The words of a WAV recording. [fell] hears that the server failed and the phone did it. */
     suspend fun hear(prefs: Prefs, wav: ByteArray, fell: () -> Unit): String {
         val s = prefs.value
+        val language = language(s.language)
         return first(now(s), { e -> if (e is Unreachable) GatewayLink.down(e); fell() }) { w ->
             when (w) {
                 Who.Phone -> PhoneEar.hear(wav)
                 Who.System -> SystemEar.hear(wav)
-                Who.Server -> Rh(s, ModelJob.Stt).transcribe(wav, Jobs.use(s, ModelJob.Stt)?.model.orEmpty())
+                Who.Server -> Rh(s, ModelJob.Stt).transcribe(wav, Jobs.use(s, ModelJob.Stt)?.model.orEmpty(), language)
             }
         }
     }

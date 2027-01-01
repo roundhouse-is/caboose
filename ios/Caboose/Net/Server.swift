@@ -747,9 +747,11 @@ nonisolated struct Server: ChatBackend, Sendable {
         return (data, stream.rate)
     }
 
-    func transcribe(wav: Data, model: String) async throws -> String {
+    func transcribe(wav: Data, model: String, language: String? = nil) async throws -> String {
         if model.isEmpty { throw Job.hear.unnamed }
-        let data = try await form(path(.hear), [("model", model), ("response_format", "json")], [("file", "speech.wav", "audio/wav", wav)], timeout: 120)
+        var fields = [("model", model), ("response_format", "json")]
+        if let lang = language.flatMap(Who.primaryLanguage) { fields.append(("language", lang)) }
+        let data = try await form(path(.hear), fields, [("file", "speech.wav", "audio/wav", wav)], timeout: 120)
         let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         return (o?["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }

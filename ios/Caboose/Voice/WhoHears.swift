@@ -27,6 +27,23 @@ nonisolated extension Who {
     }
     static let heardInstead = "Your server did not hear this. This iPhone listens for now."
 
+    private static let isoLanguages = Set(Locale.LanguageCode.isoLanguageCodes.map(\.identifier).filter { $0.count == 2 })
+
+    /// OpenAI-compatible ISO-639-1 language hint for server STT: configured language, else the iPhone's preferred language, else nil (omit field).
+    static func language(_ setting: String, phone: String? = Locale.preferredLanguages.first) -> String? {
+        let own = setting.trimmingCharacters(in: .whitespacesAndNewlines)
+        return primaryLanguage(own.isEmpty ? phone ?? "" : own)
+    }
+
+    /// Normalizes a language tag to a lowercase ISO-639-1 primary code, or nil when unknown.
+    static func primaryLanguage(_ raw: String) -> String? {
+        let bare = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            .split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init) ?? ""
+        let code = switch bare { case "iw": "he"; case "in": "id"; case "ji": "yi"; default: bare }
+        guard code.count == 2, code.allSatisfy({ ("a"..."z").contains($0) }), isoLanguages.contains(code) else { return nil }
+        return code
+    }
+
     /// The answer of the first one that has one. `fell` gets the fault of the one before it, and when all fail the first fault is told.
     @MainActor static func first<T>(_ order: [Who], fell: (Error) -> Void, ask: (Who) async throws -> T) async throws -> T {
         var fault: Error?
@@ -64,12 +81,13 @@ extension AppModel {
 
     /// The words of a WAV recording. `steppedIn` hears that the server failed and the iPhone did it.
     func hear(_ wav: Data, steppedIn: () -> Void) async throws -> String {
-        try await Who.first(hearers, fell: { e in
+        let language = Who.language(settings.language)
+        return try await Who.first(hearers, fell: { e in
             if let e = e as? ServerError, e.kind != .refused { Task { await self.refresh(self.settings.of(.hear), quiet: true) } }
             steppedIn()
         }) { w in
             switch w {
-            case .server: try await client(.hear).transcribe(wav: wav, model: model(.hear))
+            case .server: try await client(.hear).transcribe(wav: wav, model: model(.hear), language: language)
             case .phone: try await ear.hear(wav)
             case .system: try await SystemEar.hear(wav)
             }
