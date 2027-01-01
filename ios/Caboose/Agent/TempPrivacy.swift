@@ -158,6 +158,7 @@ nonisolated enum TempPrivacyRules {
         PastChats.name,
         "skill", // SkillTool.name (MainActor-isolated)
         Research.name,
+        WatchTool.name,
         MailTools.folder,
         MemTools.search,
         MemTools.save,
