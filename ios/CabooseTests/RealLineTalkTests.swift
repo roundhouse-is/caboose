@@ -151,16 +151,21 @@ import Testing
         #expect(Set(line.asked).count == line.asked.count, "each question went out once"); says("\(line.asked.count) questions, each with an id of its own that went out once")
     }
 
+    private func disconnect(_ id: ComputerId, from shelf: ComputerShelf, _ real: RealLines) {
+        if case .text(let key)? = try? shelf.store.key(id) { real.line(id, key)?.close() }
+        try? shelf.store.disconnect(id)
+    }
+
     /// Where somebody signed in at the computer. With a program where the phone finds no sign-in the test ends after the empty list. The library and the club come
     /// first, and the bank, which only looks, after them: a program without its login page ends the test there.
     @Test(.enabled(if: PretendTalk.at("line") != nil && ComputerBuild.door == "line", "No pretend computer for line, or no CABOOSE_COMPUTER_DOOR=line")) func theWebsitesOfTheComputer() async throws {
         let one = Window(at: try #require(PretendTalk.at("line")).window), shelf = ComputerShelf.shared, real = try #require(ComputerBuild.real)
         real.front()
-        for c in try shelf.store.book.computers { try shelf.store.disconnect(c.id) }
+        for c in try shelf.store.book.computers { disconnect(c.id, from: shelf, real) }
         let p = ComputerPairing(shelf.store, real, line: { real.line($0, $1) }, now: { Int(Date().timeIntervalSince1970) })
         guard case .connected(let met) = try await ends(p, one.square(), { _ = try await one.words(); try await one.intends("yes") }) else { Issue.record("not connected"); return }
         let id = met.0, desk = shelf.desk(id), page = Task { await desk.watch() }
-        defer { page.cancel(); try? shelf.store.disconnect(id) }
+        defer { page.cancel(); disconnect(id, from: shelf, real) }
         let first = try await Self.soon { desk.view.sites }; says("sites: \(first.map(\.host)); \(ComputerWebsites.row(first))")
         if first.isEmpty { return }
         var env = ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }), asked: [String] = [], cards: [SignInNote?] = []
@@ -201,11 +206,11 @@ import Testing
     @Test(.enabled(if: PretendTalk.at("line") != nil && ComputerBuild.door == "line", "No pretend computer for line, or no CABOOSE_COMPUTER_DOOR=line")) func theAnswerAfterThePassword() async throws {
         let one = Window(at: try #require(PretendTalk.at("line")).window), shelf = ComputerShelf.shared, real = try #require(ComputerBuild.real)
         real.front()
-        for c in try shelf.store.book.computers { try shelf.store.disconnect(c.id) }
+        for c in try shelf.store.book.computers { disconnect(c.id, from: shelf, real) }
         let p = ComputerPairing(shelf.store, real, line: { real.line($0, $1) }, now: { Int(Date().timeIntervalSince1970) })
         guard case .connected(let met) = try await ends(p, one.square(), { _ = try await one.words(); try await one.intends("yes") }) else { Issue.record("not connected"); return }
         let id = met.0, desk = shelf.desk(id), page = Task { await desk.watch() }
-        defer { page.cancel(); try? shelf.store.disconnect(id) }
+        defer { page.cancel(); disconnect(id, from: shelf, real) }
         _ = try await Self.soon { desk.view.sites }
         var env = ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }), gates = 0
         env.computer.ask = { gates += 1; $0.secret?.text = "Fern-4711"; return true }
@@ -224,13 +229,13 @@ import Testing
     @Test(.enabled(if: PretendTalk.at("line") != nil && ComputerBuild.door == "line", "No pretend computer for line, or no CABOOSE_COMPUTER_DOOR=line")) func theNewFilesOfAJob() async throws {
         let one = Window(at: try #require(PretendTalk.at("line")).window), shelf = ComputerShelf.shared, real = try #require(ComputerBuild.real)
         real.front()
-        for c in try shelf.store.book.computers { try shelf.store.disconnect(c.id) }
+        for c in try shelf.store.book.computers { disconnect(c.id, from: shelf, real) }
         // Its clock stands on a day of its own, and a card of that day would be over here.
         try await one.happens("timePasses", #","seconds":\#(now() - 1_798_047_720)"#)
         let p = ComputerPairing(shelf.store, real, line: { real.line($0, $1) }, now: { Int(Date().timeIntervalSince1970) })
         guard case .connected(let met) = try await ends(p, one.square(), { _ = try await one.words(); try await one.intends("yes") }) else { Issue.record("not connected"); return }
         let id = met.0
-        defer { try? shelf.store.disconnect(id) }
+        defer { disconnect(id, from: shelf, real) }
         let phone = try await one.phone()
         try await one.files("folderIsAdded", #","phone":\#(phone),"name":"Holiday","photos":3"#)
         try await one.files("fileIsAdded", #","phone":\#(phone),"folder":"f-1","path":"Best/Lake.jpg""#)

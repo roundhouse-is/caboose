@@ -90,6 +90,10 @@ class RealLineTalkTest {
         return (end as? ComputerPairing.Step.Connected)?.id ?: throw AssertionError("$end")
     }
     private fun says(what: String) = InstrumentationRegistry.getInstrumentation().sendStatus(2, android.os.Bundle().apply { putString("talk", what) })
+    private fun disconnect(shelf: ComputerStore, real: RealLines) = shelf.book.computers.forEach {
+        (shelf.key(it.id) as? Opened.Text)?.plain?.let { key -> real.line(it.id, key)?.close() }
+        shelf.disconnect(it.id)
+    }
 
     /** The chat over the real line. It breaks before the first byte and in the middle, and each question is answered once. */
     @Test fun aChatOverTheLine() = runBlocking {
@@ -207,7 +211,7 @@ class RealLineTalkTest {
             }
             has(tool(ComputerTools.JOB, """{"do":"put","work":"$work","folder":"Holiday"}"""), "3 files")
             has(tool(ComputerTools.SORT, """{"folder":"Holiday","by":"month"}"""), "went into")
-        } finally { shelf.book.computers.forEach { shelf.disconnect(it.id) }; ComputerBuild.given(ctx, ""); real.away() }
+        } finally { disconnect(shelf, real); ComputerBuild.given(ctx, ""); real.away() }
     }
 
     /**
@@ -256,7 +260,7 @@ class RealLineTalkTest {
             val sent = desk.hear(ComputerCall.ActOnPage(ComputerCallActOnPageInner(look.stamp, field.number, ComputerStep.Secret(ComputerStepSecretInner("Fern-4711")), ComputerSaidYes.Person)), 30.seconds)
             says("BANK past the phone: ${sent.result}"); assertTrue("the computer took a password at a bank: ${sent.result}", sent.result is ComputerCallResult.Fault)
             page.cancel()
-        } finally { shelf.book.computers.forEach { shelf.disconnect(it.id) }; ComputerBuild.given(ctx, ""); real.away() }
+        } finally { disconnect(shelf, real); ComputerBuild.given(ctx, ""); real.away() }
     }
 
     /** What the model hears right after the person typed the password: that it is filled in, and never to ask for it again. */
@@ -273,7 +277,7 @@ class RealLineTalkTest {
             tool(ComputerTools.SITE, """{"do":"open","address":"https://club.example/login"}""")
             val after = tool(ComputerTools.ACT, """{"do":"secret","number":1}"""); page.cancel()
             assertEquals(1, gates); assertTrue("asks again right after it was typed: $after", "Ask for it" !in after); assertTrue("does not say that it is filled in: $after", ComputerWebsites.FILLED in after)
-        } finally { shelf.book.computers.forEach { shelf.disconnect(it.id) }; ComputerBuild.given(ctx, ""); real.away() }
+        } finally { disconnect(shelf, real); ComputerBuild.given(ctx, ""); real.away() }
     }
 
     @Test fun aPhoneAndTwoComputers() = runBlocking {
