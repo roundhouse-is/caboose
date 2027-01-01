@@ -92,5 +92,9 @@ class VisitDayTest {
         val mid = LocalDate.parse("2027-02-14"); val st = FolderState(listOf(m), listOf(moved), zone, mid)
         assertFalse(st.facts("Visit of Tom", mid).contains("(over)"))
         assertTrue(st.own(java.time.Instant.ofEpochMilli(ms("2027-02-14T09:00:00+01:00"))).contains("Tom visiting"))
+        val m2 = row(2, "2027-02-14T10:00:00+01:00", "Updated invitation: Tom visiting @ Tue 16 Feb 2027", "Tom Berg updated this invitation.").copy(id = 2, readAt = 2)
+        val newer = FolderEntry(id = 10, kind = "appointment", label = Invites.LABEL, words = "Tom visiting", value = "2027-02-16", quote = "", sourceId = 2, at = m2.at)
+        val settled = FolderState.settle(listOf(moved, newer), listOf(m, m2), zone)
+        assertEquals(10L, settled.first { it.id == 9L }.replacedBy)
     }
 }

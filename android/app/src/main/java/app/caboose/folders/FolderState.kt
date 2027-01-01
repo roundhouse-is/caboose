@@ -441,13 +441,6 @@ class FolderState(val mails: List<FolderMail>, read: List<FolderEntry>, val zone
     private val calendars by lazy { entries.filter { it.label == Invites.LABEL }.map { it.sourceId }.toSet() }
     private fun calendar(e: FolderEntry) = e.source == FolderEntry.MAIL && e.sourceId in calendars
 
-    /** The last day of [e]: of a visit over several days that is not its first. */
-    private fun lastDay(e: FolderEntry): LocalDate? {
-        val start = FolderCheck.date(e.value)
-        val end = if (e.kind == "appointment") FolderCheck.date(e.due) else null
-        return if (end != null && (start == null || end >= start)) end else start
-    }
-
     /**
      * True when a sentence gives a thing a day that is not its own: another entry has that day, or it is only that on which a mail came, while the
      * entry that the sentence speaks of has another. A sentence with several days is held only against the days of all entries.
@@ -498,6 +491,12 @@ class FolderState(val mails: List<FolderMail>, read: List<FolderEntry>, val zone
         fun day(value: String): String = FolderCheck.date(value)?.let { d -> on(d) + (FolderCheck.time(value)?.let { " at $it" } ?: "") } ?: value
 
         private val dated = setOf("deadline", "appointment", Leg.KIND, "expect", "act")
+        /** The last day of [e]: of a visit over several days that is not its first. */
+        fun lastDay(e: FolderEntry): LocalDate? {
+            val start = FolderCheck.date(e.value)
+            val end = if (e.kind == "appointment") FolderCheck.date(e.due) else null
+            return if (end != null && (start == null || end >= start)) end else start
+        }
         fun pairKey(a: Long, b: Long): String = if (a <= b) "$a:$b" else "$b:$a"
         private val asked = setOf("appointment", "deadline", "step")
         /** Whether two entries are one, as the decision model said before. Null when it was not asked. [kept] is [FolderTold.movedSame]. */
@@ -716,7 +715,7 @@ class FolderState(val mails: List<FolderMail>, read: List<FolderEntry>, val zone
                             ?: sure.filter { it.kind == "step" && it.who == e.who && it.at == e.at && it.id < e.id && FolderBill.of(it) == null && sameTask(e, it) == true }.minByOrNull { it.id }
                     }
                     // One that was over when the newer mail came has taken place, and only a moved appointment takes its place.
-                    "appointment" -> after(e).firstOrNull { n -> (FolderCheck.date(e.due.ifEmpty { e.value })?.let { it >= day(n.at) } ?: true) && same(e, n) } ?: calledOff.firstOrNull { it.at > e.at && invited(e, it) == true }
+                    "appointment" -> after(e).firstOrNull { n -> (lastDay(e)?.let { it >= day(n.at) } ?: true) && same(e, n) } ?: calledOff.firstOrNull { it.at > e.at && invited(e, it) == true }
                     Leg.KIND -> return@map e.copy(replacedBy = follows[e.id] ?: ahead[e.id])
                     "number", "person" -> sure.firstOrNull { it.kind == e.kind && sameValue(it, e) }?.takeIf { it.id != e.id }
                     else -> null

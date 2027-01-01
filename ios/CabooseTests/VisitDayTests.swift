@@ -225,6 +225,10 @@ import UIKit
         #expect(FolderState.lastDay(moved) == Day("2027-02-15"))
         #expect(!st.facts("Visit of Tom", today: mid).contains("(over)"))
         #expect(st.own(When.date("2027-02-14T09:00:00+01:00")!).contains("Tom visiting"))
+        let m2 = mail(2, "Updated invitation: Tom visiting @ Tue 16 Feb 2027", text: "Tom Berg updated this invitation.", after: 34 * 86_400)
+        let newer = FolderEntry(id: 10, kind: .appointment, label: Invites.label, words: "Tom visiting", value: "2027-02-16", quote: "", mail: 2, at: m2.at)
+        let settled = FolderState.settle([moved, newer], [m, m2], zone: zone)
+        #expect(settled.first { $0.id == 9 }?.replaced == 10)
     }
 
     /// Offered pictures whose files are gone are filtered out, and bringing a missing picture returns an error.
