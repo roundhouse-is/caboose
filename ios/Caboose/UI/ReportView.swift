@@ -31,6 +31,7 @@ struct ReportPage: View {
     @State private var sharing = false
     @State private var after = ""
     @FocusState private var typing: Bool
+    private static let fieldId = "report-field"
 
     init(entry: Entry? = nil, store: Store? = nil) {
         self.entry = entry
@@ -60,42 +61,66 @@ struct ReportPage: View {
     }
 
     var body: some View {
-        let r = report(), fixed = high != .compact
+        let r = report(), fixed = high != .compact, compactFoot = fixed && typing && type.isAccessibilitySize
         // Beside the keyboard and with the largest text only the button stays, to leave room for the words.
         let whole = fixed && !typing && (!type.isAccessibilitySize || !after.isEmpty)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                kinds
-                field(r)
-                if r.long { Text(Report.long).voice(.body) }
-                if !r.taken.isEmpty { key(r.taken) }
-                if onlyWords {
-                    Text("Only your words are sent.").voice(.body, Ink.soft)
-                    link("Send the rest too") { onlyWords = false; save() }
-                } else {
-                    head("This goes with it").accessibilityAddTraits(.isHeader).padding(.top, 8)
-                    VStack(alignment: .leading, spacing: 0) { ForEach(r.rows) { row in if row.id != r.rows[0].id { Rule() }; line(row) } }.padding(.horizontal, 14).card()
-                    link("Send only my words") { onlyWords = true; save() }
-                }
-                if hasDraft {
-                    link("Discard draft") {
-                        typing = false
-                        wish = false
-                        words = ""
-                        back = []
-                        onlyWords = false
-                        place = places.first
-                        after = ""
-                        drafts?.clear(targetKey)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    kinds
+                    field(r).id(Self.fieldId)
+                    if r.long { Text(Report.long).voice(.body) }
+                    if !r.taken.isEmpty { key(r.taken) }
+                    if onlyWords {
+                        Text("Only your words are sent.").voice(.body, Ink.soft)
+                        link("Send the rest too") { onlyWords = false; save() }
+                    } else {
+                        head("This goes with it").accessibilityAddTraits(.isHeader).padding(.top, 8)
+                        VStack(alignment: .leading, spacing: 0) { ForEach(r.rows) { row in if row.id != r.rows[0].id { Rule() }; line(row) } }.padding(.horizontal, 14).card()
+                        link("Send only my words") { onlyWords = true; save() }
                     }
+                    if hasDraft {
+                        link("Discard draft") {
+                            typing = false
+                            wish = false
+                            words = ""
+                            back = []
+                            onlyWords = false
+                            place = places.first
+                            after = ""
+                            drafts?.clear(targetKey)
+                        }
+                    }
+                    if !whole { about }
+                    if !fixed { buttons(r) }
+                    else if compactFoot { shareButton(r) }
                 }
-                if !whole { about }
-                if !fixed { buttons(r) }
+                .padding(16).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect).onTapGesture { typing = false }
             }
-            .padding(16).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect).onTapGesture { typing = false }
+            .scrollDismissesKeyboard(.interactively)
+            // Keep the kind buttons from pushing the draft down to one line while typing at accessibility sizes.
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+                if high != .compact && typing && type.isAccessibilitySize {
+                    withAnimation { proxy.scrollTo(Self.fieldId, anchor: .top) }
+                }
+            }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { if fixed { VStack(spacing: 0) { Rule(heavy: true); VStack(alignment: .leading, spacing: 0) { if whole { about }; buttons(r) }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 12) }.background(Ink.ground) } }
-        .scrollDismissesKeyboard(.interactively).grounded().navigationTitle(Report.title).toolbarTitleDisplayMode(.inline)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if fixed {
+                VStack(spacing: 0) {
+                    Rule(heavy: true)
+                    VStack(alignment: .leading, spacing: 0) {
+                        if whole { about }
+                        // Cap the pinned button while typing at accessibility sizes, matching SetupPage, so multi-line drafts stay visible.
+                        if compactFoot { sendButton(r).dynamicTypeSize(...DynamicTypeSize.accessibility2) }
+                        else { buttons(r) }
+                    }
+                    .padding(.horizontal, 16).padding(.top, compactFoot ? 6 : 8).padding(.bottom, compactFoot ? 8 : 12)
+                }
+                .background(Ink.ground)
+            }
+        }
+        .grounded().navigationTitle(Report.title).toolbarTitleDisplayMode(.inline)
         // A pull that is meant for the keyboard would close the sheet, and the words with it.
         .interactiveDismissDisabled(!words.isEmpty)
         .sheetUnderLock(isPresented: $sharing, when: .closes) { SystemShare(items: [r.mail]) }
@@ -181,14 +206,20 @@ struct ReportPage: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+    @ViewBuilder private func sendButton(_ r: Report) -> some View {
+        Button("Send by mail") { send(r) }.buttonStyle(MainButton()).disabled(!r.ready)
+    }
+    @ViewBuilder private func shareButton(_ r: Report, top: CGFloat = 0) -> some View {
+        // A mail of another app takes words only, and the picture is what the report is about.
+        if let entry, entry.kind == .picture, let f = entry.file, let store, !wish, !onlyWords {
+            let with = report(attached: 1)
+            ShareLink(item: store.media.appending(path: f), subject: Text(with.subject), message: Text(with.mail)) { Text("Share with the picture") }.buttonStyle(OutlineButton()).padding(.top, top)
+        }
+    }
     private func buttons(_ r: Report) -> some View {
         VStack(spacing: 0) {
-            Button("Send by mail") { send(r) }.buttonStyle(MainButton()).disabled(!r.ready)
-            // A mail of another app takes words only, and the picture is what the report is about.
-            if let entry, entry.kind == .picture, let f = entry.file, let store, !wish, !onlyWords {
-                let with = report(attached: 1)
-                ShareLink(item: store.media.appending(path: f), subject: Text(with.subject), message: Text(with.mail)) { Text("Share with the picture") }.buttonStyle(OutlineButton()).padding(.top, 8)
-            }
+            sendButton(r)
+            shareButton(r, top: 8)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

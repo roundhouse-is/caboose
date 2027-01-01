@@ -112,6 +112,48 @@ final class ReportUITests: ScreenTest {
         XCTAssert(app.navigationBars["Report"].waitForExistence(timeout: patience))
         XCTAssert((app.textFields["What is wrong with the answer?"].value as? String ?? "").isEmpty)
     }
+
+    /// At the largest text size, typing a multi-line draft keeps the field whole above the footer and keyboard, with Send by mail reachable.
+    func testTheFieldStaysWholeAboveTheKeyboardAtTheLargestText() {
+        app.launchArguments = textSize("largest")
+        open()
+        turnOn("Make a picture")
+        say("A small red train")
+        XCTAssert(app.buttons["A small red train"].waitForExistence(timeout: patience))
+        tap("More")
+        tap("Report this answer")
+        XCTAssert(app.navigationBars["Report"].waitForExistence(timeout: patience))
+
+        let field = app.textFields["What is wrong with the answer?"]
+        for _ in 0..<4 where !field.isHittable { app.swipeUp() }
+        focus(field)
+        let keys = app.keyboards.firstMatch
+        XCTAssert(keys.waitForExistence(timeout: patience))
+        let draft = "Save button did nothing on this page."
+        write(draft)
+        settled(field)
+
+        let nav = app.navigationBars["Report"]
+        let send = app.buttons["Send by mail"]
+        XCTAssert(send.waitForExistence(timeout: patience) && send.isHittable && send.isEnabled, "Send by mail is not reachable while typing")
+        XCTAssertLessThanOrEqual(send.frame.maxY, keys.frame.minY + 1, "Send by mail is covered by the keyboard")
+        XCTAssertGreaterThanOrEqual(field.frame.minY, nav.frame.maxY - 1, "The top of the field is under the navigation bar")
+        XCTAssertLessThanOrEqual(field.frame.maxY, send.frame.minY + 1, "The field is covered by the footer")
+        XCTAssertLessThanOrEqual(field.frame.maxY, keys.frame.minY + 1, "The field is covered by the keyboard")
+        XCTAssertGreaterThanOrEqual(field.frame.height, 160, "Only one or two lines of the field show above the keyboard")
+        XCTAssertEqual(field.value as? String, draft)
+
+        let top = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.3))
+        top.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.85)))
+        XCTAssert(nav.exists, "The words are lost with the page")
+        if keys.exists {
+            let heading = app.staticTexts["This goes with it"]
+            if heading.waitForExistence(timeout: 2), heading.isHittable { heading.tap() }
+        }
+        XCTAssert(keys.waitForNonExistence(timeout: patience), "The keyboard did not close")
+        let share = app.buttons["Share with the picture"]
+        XCTAssert(share.waitForExistence(timeout: patience) && share.isHittable, "Share with the picture did not return after typing")
+    }
 }
 
 /// Pictures of the row in Settings and of the page, light and dark, normal and largest text.
