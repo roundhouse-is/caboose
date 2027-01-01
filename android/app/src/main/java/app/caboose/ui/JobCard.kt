@@ -16,7 +16,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,6 +43,7 @@ import app.caboose.computer.CardLists
 import app.caboose.computer.ComputerCall
 import app.caboose.computer.ComputerCallShowListInner
 import app.caboose.computer.ComputerDesk
+import app.caboose.computer.ComputerId
 import app.caboose.computer.ComputerPageWords
 import app.caboose.computer.ComputerStanding
 import app.caboose.computer.ComputerTools
@@ -60,7 +60,43 @@ import app.caboose.computer.SignInNote
 import app.caboose.computer.BrowserLinks
 import app.caboose.data.Message
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+/** Per-job UI state that outlives LazyColumn composition without surviving process death. */
+internal data class JobCardUi(
+    val busy: JobTap? = null,
+    val said: ComputerDesk.Said? = null,
+    val list: CardList? = null,
+)
+
+internal object JobCardState {
+    private val states = MutableStateFlow<Map<ComputerId, JobCardUi>>(emptyMap())
+
+    fun flow(): StateFlow<Map<ComputerId, JobCardUi>> = states
+
+    /** Returns false when a tap for [work] is already in flight. */
+    fun begin(work: ComputerId, tap: JobTap): Boolean {
+        var started = false
+        states.update { map ->
+            val cur = map[work] ?: JobCardUi()
+            if (cur.busy != null) return@update map
+            started = true
+            map + (work to cur.copy(busy = tap, said = null))
+        }
+        return started
+    }
+
+    fun finish(work: ComputerId, said: ComputerDesk.Said?, list: CardList? = null, updateList: Boolean = false) {
+        states.update { map ->
+            val cur = map[work] ?: JobCardUi()
+            val next = cur.copy(busy = null, said = said, list = if (updateList) list else cur.list)
+            if (next == JobCardUi()) map - work else map + (work to next)
+        }
+    }
+}
 
 /** What goes on at a computer, or went on there. It follows the computer as long as it is on the screen, and says at once what is known. */
 @Composable
@@ -81,19 +117,37 @@ fun JobCardRow(m: Message) {
     if (open && view.computer != null) LaunchedEffect(desk) { desk.watch() }
     LaunchedEffect(work) { if (work != null && work != note.last) JobNotes.change(ctx, note.work) { it.copy(last = work) } }
 
-    var busy by remember { mutableStateOf<JobTap?>(null) }
-    var said by remember { mutableStateOf<ComputerDesk.Said?>(null) }
+    val uiMap by JobCardState.flow().collectAsState()
+    val ui = uiMap[note.work] ?: JobCardUi()
+    val busy = ui.busy
+    val said = ui.said
     val card = (work?.state as? ComputerWorkState.NeedsOk)?.content
-    var list by remember(card?.ok) { mutableStateOf<CardList?>(null) }
+    val list = ui.list?.takeIf { it.ok == card?.ok }
     val gates by Gates.openFlow.collectAsState()
     // It goes on when the chat is left: a yes must reach the computer.
     fun tap(t: JobTap) {
-        if (busy != null) return
-        busy = t; said = null
-        ContextEngine.scope.launch { try {
-            if (t == JobTap.ShowList) card?.let { c -> list = CardLists { w, after -> desk.hear(ComputerCall.ShowList(ComputerCallShowListInner(w, after))).result }.next(note.work, c, list) ?: list.also { said = ComputerDesk.Said.NotReached } }
-            else said = JobNotes.tap(ctx, m, note, t, list)
-        } finally { busy = null } }
+        if (!JobCardState.begin(note.work, t)) return
+        val currentCard = card
+        val currentList = list
+        ContextEngine.scope.launch {
+            var nextSaid: ComputerDesk.Said? = null
+            var nextList = currentList
+            var updateList = false
+            try {
+                if (t == JobTap.ShowList) {
+                    currentCard?.let { c ->
+                        val fetched = CardLists { w, after -> desk.hear(ComputerCall.ShowList(ComputerCallShowListInner(w, after))).result }.next(note.work, c, currentList)
+                        if (fetched != null) { nextList = fetched; updateList = true }
+                        else nextSaid = ComputerDesk.Said.NotReached
+                    }
+                } else {
+                    nextSaid = JobNotes.tap(ctx, m, note, t, currentList)
+                    if (nextSaid == null) { nextList = null; updateList = true }
+                }
+            } finally {
+                JobCardState.finish(note.work, nextSaid, nextList, updateList)
+            }
+        }
     }
     JobCard(face, yes = card?.let(ComputerTools::yes), always = gates.firstOrNull { it.gate.work == note.work && it.gate.tool.isNotEmpty() }?.let { "Always for this tool" }, other = gates.firstOrNull { it.gate.work == note.work }?.gate?.other?.label, busy = busy, list = list,
         fault = said?.let { ComputerPageWords.said(it, ComputerWords.name(note.name), now) }?.let { "${it.title} ${it.rest}".trim() }, onAlways = { JobNotes.always(ctx, note.work) }, onOther = { JobNotes.other(note.work) }, onTap = ::tap)
