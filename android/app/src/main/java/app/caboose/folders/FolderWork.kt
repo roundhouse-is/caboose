@@ -1765,7 +1765,7 @@ class FolderWork(
                         parentSteps.map { it.id }.toSet()
                     } else emptySet()
                     val pdfHash = if (isBills && m.isPaper && m.file != 0L && readBill != null) fileHash(m.file) else ""
-                    val billed = if (m.isPaper || isBills) FolderBill.merge(m, checked, if (siblingPaperBill || sentBefore) null else readBill, saidPaper, payLink, pdfHash) else checked.filterNot { it.kind == BillJoin.KIND }
+                    val billed = if (m.isPaper || isBills) FolderBill.merge(m, checked, if (siblingPaperBill || sentBefore) null else readBill, saidPaper, payLink, pdfHash, mails = papers) else checked.filterNot { it.kind == BillJoin.KIND }
                     val knownForFit = if (replacedIds.isEmpty()) snapKnown else snapKnown.filterNot { it.id in replacedIds }
                     Invites.join(m, Bookings.join(m, billed), zone).let { BoardingCode.join(m, it, snapKnown, zone) }.let { if (m.isPaper) FolderPapers.fit(m, it, papers, knownForFit, zone, isBills) else it }
                         .mapNotNull { e ->

@@ -94,7 +94,8 @@ object BillPaper {
 
     /**
      * Shared static wording for insurer involvement, explicit owner share (deductible, excess, Selbstbeteiligung, co-pay, retainer),
-     * and separate full-payment-then-refund extraction. Keep byte-for-byte identical with iOS `BillPaper.insurerReading`.
+     * and separate full-payment-then-refund extraction. Appended after [BillSubs.READING] in [FolderRead.entries] so the earlier
+     * prompt prefix stays byte-stable. Keep byte-for-byte identical with iOS `BillInsurer.reading`.
      */
     const val INSURER_READING = "When an insurer or third-party payer is involved, or the paper or mail mentions a deductible, excess, Selbstbeteiligung, co-pay or retainer, also give these keys on the bill entry when printed: " +
         "total_amount (the whole bill sum with tax, like 1840.00 EUR), " +
@@ -118,7 +119,7 @@ object BillPaper {
         "payee (the name of the company or person that wrote the bill and gets the money, or was paid, the name alone without an address), billed_to (the name of the company or person that has to pay it, the name alone), " +
         "amount and currency (what is owed or what was paid, with tax, like 189.90 EUR), due (the day it has to be paid, as YYYY-MM-DD), paid_day (the day it was paid, or for a debit the day the money is taken, as YYYY-MM-DD), " +
         "account (the bank account the money is paid into, never a card), number (the invoice number of the paper, or of the bill it asks for again or that was paid, never a customer, contract or account number), reference (what a transfer has to state), " +
-        "pay_url (the web address where this bill can be paid, when it is printed). Copy every value from the paper. Never work out a day or an amount, and give nothing that the paper does not say. " + INSURER_READING
+        "pay_url (the web address where this bill can be paid, when it is printed). Copy every value from the paper. Never work out a day or an amount, and give nothing that the paper does not say."
 
     /**
      * The number in [mails] of the paper that the entry [o] is about, which the model gave for the one with the number [n]: a mail and its papers
@@ -142,15 +143,16 @@ object BillPaper {
     fun entries(o: JsonObject, text: String, sent: java.time.LocalDate, from: String = text): List<JsonObject> {
         fun s(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
         val said = s("label").lowercase().let { if (it == FolderBill.PAY) PAY else it }
-        if (said !in kinds && said !in BillJoin.WHAT) return listOf(o) + fields(o, text, sent, from)
+        if (said !in kinds && said !in BillJoin.WHAT) return listOf(o) + fields(o, text, sent, from, said)
         val later = said == PAID && FolderCheck.date(s("paid_day").take(10))?.isAfter(sent) == true && where("paid_day", s("paid_day").take(10), text, sent) != null
         val stands = FolderCheck.find(s("quote"), s("value")) != null || s("quote").contains(s("value"), true)
         val line = if (s("value").isEmpty() || FolderCheck.find(from, s("quote")) == null || stands && FolderCheck.find(text, s("quote")) != null) null else where(said, s("value"), text, sent)
         if (line == null && !stands && !later && said in kinds && said != OTHER && s("quote").isNotEmpty()) {
             val here = if (FolderCheck.find(text, s("quote")) != null) s("quote") else if (FolderCheck.find(from, s("quote")) == null) null else listOf("number", "amount").firstNotNullOfOrNull { k -> s(k).ifEmpty { null }?.let { where(k, it, text, sent) } }
-            if (here != null) return listOf(JsonObject(o + mapOf("label" to JsonPrimitive(PAY), "value" to JsonPrimitive(""), "quote" to JsonPrimitive(here)))) + fields(o, text, sent, from)
+            if (here != null) return listOf(JsonObject(o + mapOf("label" to JsonPrimitive(PAY), "value" to JsonPrimitive(""), "quote" to JsonPrimitive(here)))) + fields(o, text, sent, from, PAY)
         }
-        return listOf(JsonObject(o + ("label" to JsonPrimitive(if (later) DEBIT else said)) + (line?.let { mapOf("quote" to JsonPrimitive(it)) } ?: emptyMap()))) + fields(o, text, sent, from)
+        val effectiveKind = if (later) DEBIT else said
+        return listOf(JsonObject(o + ("label" to JsonPrimitive(effectiveKind)) + (line?.let { mapOf("quote" to JsonPrimitive(it)) } ?: emptyMap()))) + fields(o, text, sent, from, effectiveKind)
     }
 
     /**
@@ -158,7 +160,7 @@ object BillPaper {
      * checks as any other entry. One that stands nowhere on the page is left out. Insurer share and refund fields verify against [from]
      * (the paper together with its mail) and preserve their exact verbatim quote.
      */
-    private fun fields(o: JsonObject, text: String, sent: java.time.LocalDate, from: String): List<JsonObject> {
+    private fun fields(o: JsonObject, text: String, sent: java.time.LocalDate, from: String, effectiveKind: String = ""): List<JsonObject> {
         val label = (o["label"] as? JsonPrimitive)?.contentOrNull.orEmpty().lowercase()
         if (label in FIELDS || label in BillJoin.AMOUNTS || label == "earlier") return emptyList()
         val mail = o["mail"] ?: return emptyList()
@@ -168,8 +170,10 @@ object BillPaper {
             val v = s(k).ifEmpty { return@mapNotNull null }
             emit(k, v, where(k, v, text, sent) ?: return@mapNotNull null)
         }
-        val shareQuote = s("share_quote").takeIf { it.isNotEmpty() && it.length <= QUOTE && FolderCheck.find(from, it) != null }.orEmpty()
-        val refundQuote = s("refund_quote").takeIf { it.isNotEmpty() && it.length <= QUOTE && FolderCheck.find(from, it) != null }.orEmpty()
+        val rawShareQuote = s("share_quote")
+        val rawRefundQuote = s("refund_quote")
+        val shareQuote = rawShareQuote.takeIf { it.isNotEmpty() && it.length <= QUOTE && FolderCheck.find(from, it) != null }.orEmpty()
+        val refundQuote = rawRefundQuote.takeIf { it.isNotEmpty() && it.length <= QUOTE && FolderCheck.find(from, it) != null }.orEmpty()
         val mainQuote = s("quote").takeIf { it.isNotEmpty() && it.length <= QUOTE && FolderCheck.find(from, it) != null }.orEmpty()
         val extra = ArrayList<JsonObject>()
         s("total_amount").ifEmpty { null }?.let { v ->
@@ -177,7 +181,12 @@ object BillPaper {
             if (q != null) extra += emit("total_amount", v, q)
         }
         s("insurer_involved").lowercase().takeIf { it in BOOLS }?.let { rawBool ->
-            val q = shareQuote.ifEmpty { refundQuote }.ifEmpty { mainQuote }
+            val q = when {
+                shareQuote.isNotEmpty() -> shareQuote
+                refundQuote.isNotEmpty() -> refundQuote
+                rawShareQuote.isEmpty() && rawRefundQuote.isEmpty() -> mainQuote
+                else -> ""
+            }
             if (q.isNotEmpty()) extra += emit("insurer_involved", if (rawBool in TRUES) "true" else "false", q)
         }
         s("insurer_name").ifEmpty { null }?.let { v ->
@@ -193,42 +202,45 @@ object BillPaper {
                 if (cur.isNotEmpty()) extra += emit("share_currency", cur, shareQuote)
             }
         }
-        val paidFull = s("paid_full").lowercase() in TRUES
-        if (paidFull && refundQuote.isNotEmpty()) extra += emit("paid_full", "true", refundQuote)
-        s("cash_paid").ifEmpty { null }?.let { v ->
-            val hint = s("cash_paid_currency")
-            val q = listOf(refundQuote, if (paidFull) mainQuote else "").firstOrNull { it.isNotEmpty() && verifyMoneyInQuote(v, it, allowZero = false, currencyHint = hint) }
-            if (q != null) {
-                val cur = currencyOfField(v, hint, q)
-                val stored = if (cur.isNotEmpty() && currencyFrom(v).isEmpty()) "$v $cur" else v
-                extra += emit("cash_paid", stored, q)
-                if (cur.isNotEmpty()) extra += emit("cash_paid_currency", cur, q)
+        val paidFull = s("paid_full").lowercase() in TRUES && refundQuote.isNotEmpty()
+        val allowRefund = paidFull || effectiveKind in settled
+        if (paidFull) extra += emit("paid_full", "true", refundQuote)
+        if (allowRefund) {
+            s("cash_paid").ifEmpty { null }?.let { v ->
+                val hint = s("cash_paid_currency")
+                val q = listOf(refundQuote, if (paidFull) mainQuote else "").firstOrNull { it.isNotEmpty() && verifyMoneyInQuote(v, it, allowZero = false, currencyHint = hint) }
+                if (q != null) {
+                    val cur = currencyOfField(v, hint, q)
+                    val stored = if (cur.isNotEmpty() && currencyFrom(v).isEmpty()) "$v $cur" else v
+                    extra += emit("cash_paid", stored, q)
+                    if (cur.isNotEmpty()) extra += emit("cash_paid_currency", cur, q)
+                }
             }
-        }
-        var validRefund = false
-        s("refund_expected").ifEmpty { null }?.let { v ->
-            val hint = s("refund_currency")
-            if (refundQuote.isNotEmpty() && verifyMoneyInQuote(v, refundQuote, allowZero = false, currencyHint = hint)) {
-                val cur = currencyOfField(v, hint, refundQuote)
-                val stored = if (cur.isNotEmpty() && currencyFrom(v).isEmpty()) "$v $cur" else v
-                extra += emit("refund_expected", stored, refundQuote)
-                if (cur.isNotEmpty()) extra += emit("refund_currency", cur, refundQuote)
-                validRefund = true
+            var validRefund = false
+            s("refund_expected").ifEmpty { null }?.let { v ->
+                val hint = s("refund_currency")
+                if (refundQuote.isNotEmpty() && verifyMoneyInQuote(v, refundQuote, allowZero = false, currencyHint = hint)) {
+                    val cur = currencyOfField(v, hint, refundQuote)
+                    val stored = if (cur.isNotEmpty() && currencyFrom(v).isEmpty()) "$v $cur" else v
+                    extra += emit("refund_expected", stored, refundQuote)
+                    if (cur.isNotEmpty()) extra += emit("refund_currency", cur, refundQuote)
+                    validRefund = true
+                }
             }
-        }
-        s("refund_insurer").ifEmpty { null }?.let { v ->
-            val q = listOf(refundQuote, mainQuote).firstOrNull { it.isNotEmpty() && whole(v, it) } ?: where("refund_insurer", v, from, sent)
-            if (q != null) extra += emit("refund_insurer", v, q)
-        }
-        val rawRefundState = s("refund_state").lowercase()
-        if (refundQuote.isNotEmpty()) {
-            val state = when {
-                rawRefundState == FolderBill.REFUND_RECEIVED -> FolderBill.REFUND_RECEIVED
-                validRefund -> FolderBill.REFUND_EXPECTED
-                paidFull || rawRefundState == FolderBill.REFUND_UNSTATED -> FolderBill.REFUND_UNSTATED
-                else -> ""
+            s("refund_insurer").ifEmpty { null }?.let { v ->
+                val q = listOf(refundQuote, mainQuote).firstOrNull { it.isNotEmpty() && whole(v, it) } ?: where("refund_insurer", v, from, sent)
+                if (q != null) extra += emit("refund_insurer", v, q)
             }
-            if (state.isNotEmpty()) extra += emit("refund_state", state, refundQuote)
+            val rawRefundState = s("refund_state").lowercase()
+            if (refundQuote.isNotEmpty()) {
+                val state = when {
+                    rawRefundState == FolderBill.REFUND_RECEIVED -> FolderBill.REFUND_RECEIVED
+                    validRefund -> FolderBill.REFUND_EXPECTED
+                    paidFull || rawRefundState == FolderBill.REFUND_UNSTATED -> FolderBill.REFUND_UNSTATED
+                    else -> ""
+                }
+                if (state.isNotEmpty()) extra += emit("refund_state", state, refundQuote)
+            }
         }
         return base + extra
     }
@@ -256,25 +268,29 @@ object BillPaper {
         "RSD", "TRY", "CNY", "HKD", "SGD", "KRW", "MXN", "BRL", "ZAR",
         "ILS", "AED", "SAR",
     )
-    private const val CURRENCY_ALT = "EUR|USD|GBP|CHF|INR|JPY|CAD|AUD|NZD|SEK|NOK|DKK|PLN|CZK|HUF|RON|BGN|HRK|RSD|TRY|CNY|HKD|SGD|KRW|MXN|BRL|ZAR|ILS|AED|SAR|EUROS?|RS\\.(?![\\p{L}])|SFR\\.(?![\\p{L}])|FR\\.(?![\\p{L}])|RS|SFR|FR"
-    private val CURRENCY_WORD = Regex("(?<![\\p{L}\\p{N}])(?:$CURRENCY_ALT)(?![\\p{L}\\p{N}])|[€£$₹]", RegexOption.IGNORE_CASE)
-    private val CURRENCY_START = Regex("^(?:(?:$CURRENCY_ALT)(?![\\p{L}\\p{N}])|[€£$₹])", RegexOption.IGNORE_CASE)
-    private val CURRENCY_END = Regex("(?:(?<![\\p{L}\\p{N}])(?:$CURRENCY_ALT)|[€£$₹])$", RegexOption.IGNORE_CASE)
+    private const val ISO_ALT = "EUR|USD|GBP|CHF|INR|JPY|CAD|AUD|NZD|SEK|NOK|DKK|PLN|CZK|HUF|RON|BGN|HRK|RSD|TRY|CNY|HKD|SGD|KRW|MXN|BRL|ZAR|ILS|AED|SAR"
+    private const val CURRENCY_PATTERN = "(?:$ISO_ALT)(?![\\p{L}\\p{N}])|(?i:euros?)(?![\\p{L}\\p{N}])|(?i:s?fr\\.|rs\\.)(?![\\p{L}])"
+    private val CURRENCY_WORD = Regex("(?<![\\p{L}\\p{N}])(?:$CURRENCY_PATTERN)|[€£$₹]")
+    private val CURRENCY_START = Regex("^(?:(?:$CURRENCY_PATTERN)|[€£$₹])")
+    private val CURRENCY_END = Regex("(?:(?<![\\p{L}\\p{N}])(?:(?:$ISO_ALT)|(?i:euros?)|(?i:s?fr\\.|rs\\.))|[€£$₹])$")
     private val LEADING_TRIM = charArrayOf(' ', '\t', '\u00a0', '(', '[', ':', '-', ',')
-    private val TRAILING_TRIM = charArrayOf(' ', '\t', '\u00a0', ')', ']', ':', ';', '.', ',', '!', '?')
+    private val TRAILING_NO_DOT = charArrayOf(' ', '\t', '\u00a0', ')', ']', ':', ';', ',', '!', '?')
+    private val LEADING_NEGATIVE = Regex("(?<![\\p{L}\\p{N}])[-\\u2212]\\s*\\d")
 
-    /** Canonical ISO-4217 currency code for known codes and symbols, else blank. Never treats ordinary words like "for" as currencies. */
+    /** Canonical ISO-4217 currency code for uppercase ISO codes, dot-terminated abbreviations, and symbols, else blank. */
     internal fun currencyCode(raw: String): String {
-        val t = raw.trim().trim(*TRAILING_TRIM).trim(*LEADING_TRIM)
+        val keptDot = raw.trim().trim(*TRAILING_NO_DOT).trim(*LEADING_TRIM)
+        val t = keptDot.trimEnd('.')
         if (t.isEmpty()) return ""
         val upper = t.uppercase()
         return when {
-            upper in ISO_CURRENCIES -> upper
+            t in ISO_CURRENCIES -> t
+            keptDot.equals("Fr.", ignoreCase = true) || keptDot.equals("SFr.", ignoreCase = true) -> "CHF"
+            keptDot.equals("Rs.", ignoreCase = true) -> "INR"
             t == "€" || upper == "EURO" || upper == "EUROS" -> "EUR"
             t == "£" -> "GBP"
             t == "$" -> "USD"
-            t == "₹" || upper == "RS" || upper == "RS." -> "INR"
-            upper == "FR" || upper == "FR." || upper == "SFR" || upper == "SFR." -> "CHF"
+            t == "₹" -> "INR"
             else -> ""
         }
     }
@@ -316,6 +332,7 @@ object BillPaper {
         val trimmed = rawValue.trim()
         if (trimmed.isEmpty() || quote.isBlank()) return false
         if (PERCENT_VALUE.containsMatchIn(trimmed)) return false
+        if (LEADING_NEGATIVE.containsMatchIn(trimmed)) return false
         val nums = FolderCheck.amounts(trimmed)
         if (nums.size != 1) return false
         val parsed = nums[0]
@@ -325,13 +342,17 @@ object BillPaper {
                 !PERCENT_AFTER.containsMatchIn(quote.substring(m.range.last + 1))
         }.toList()
         if (matches.isEmpty()) return false
-        val rawCur = currencyFrom(trimmed).ifEmpty { currencyCode(currencyHint) }
+        val valCur = currencyFrom(trimmed)
+        val hintCur = currencyCode(currencyHint)
+        if (valCur.isNotEmpty() && hintCur.isNotEmpty() && valCur != hintCur) return false
+        val rawCur = valCur.ifEmpty { hintCur }
         if (rawCur.isNotEmpty()) {
             val nearCurs = matches.map { currencyNear(quote, it.range) }.filter { it.isNotEmpty() }
             if (nearCurs.isNotEmpty()) {
                 if (rawCur !in nearCurs) return false
-            } else if (!currencyInQuote(rawCur, quote)) {
-                return false
+            } else {
+                val quoteCurs = CURRENCY_WORD.findAll(quote).map { currencyCode(it.value) }.filter { it.isNotEmpty() }.toSet()
+                if (quoteCurs != setOf(rawCur)) return false
             }
         }
         return true
@@ -369,32 +390,36 @@ object BillPaper {
         val rawCashCur = field("cash_paid_currency")
         val rawRefundExpected = field("refund_expected")
         val rawRefundCur = field("refund_currency")
-        val refundInsurer = field("refund_insurer")
+        val rawRefundInsurer = field("refund_insurer")
         val rawRefundState = field("refund_state")
         val rawShareQuote = field("share_quote")
         val rawRefundQuote = field("refund_quote")
 
-        val paidFull = rawPaidFull.value.lowercase() in TRUES
-        val refundValid = rawRefundExpected.value.isNotEmpty() && verifyMoneyInQuote(rawRefundExpected.value, rawRefundExpected.quote, allowZero = false, currencyHint = rawRefundCur.value)
+        val paidFull = !doubted && rawPaidFull.value.lowercase() in TRUES && rawPaidFull.quote.isNotBlank()
+        val allowRefund = !doubted && (paidFull || kind in settled)
+        val refundValid = allowRefund && rawRefundExpected.value.isNotEmpty() && verifyMoneyInQuote(rawRefundExpected.value, rawRefundExpected.quote, allowZero = false, currencyHint = rawRefundCur.value)
         val refundExpected = if (refundValid) rawRefundExpected else Field()
         val refundCurrency = if (refundValid) Field(currencyOfField(rawRefundExpected.value, rawRefundCur.value, rawRefundExpected.quote), rawRefundExpected.quote) else Field()
-        val cashValid = rawCashPaid.value.isNotEmpty() && verifyMoneyInQuote(rawCashPaid.value, rawCashPaid.quote, allowZero = false, currencyHint = rawCashCur.value)
+        val cashValid = allowRefund && rawCashPaid.value.isNotEmpty() && verifyMoneyInQuote(rawCashPaid.value, rawCashPaid.quote, allowZero = false, currencyHint = rawCashCur.value)
         val cashPaid = if (cashValid) rawCashPaid else Field()
         val cashPaidCurrency = if (cashValid) Field(currencyOfField(rawCashPaid.value, rawCashCur.value, rawCashPaid.quote), rawCashPaid.quote) else Field()
         val explicitRefundState = rawRefundState.value.lowercase()
-        val refundState = when {
+        val refundState = if (!allowRefund) "" else when {
             explicitRefundState == FolderBill.REFUND_RECEIVED && rawRefundState.quote.isNotEmpty() -> FolderBill.REFUND_RECEIVED
             refundValid -> FolderBill.REFUND_EXPECTED
             paidFull || explicitRefundState == FolderBill.REFUND_UNSTATED && rawRefundState.quote.isNotEmpty() -> FolderBill.REFUND_UNSTATED
             else -> ""
         }
-        val refundQuote = refundExpected.quote.ifEmpty { rawRefundState.quote }.ifEmpty { rawPaidFull.quote }.ifEmpty { rawRefundQuote.quote.ifEmpty { rawRefundQuote.value } }
-        val isRefundFlow = paidFull || refundState.isNotEmpty()
+        val validRefundQuote = rawRefundQuote.quote.takeIf { rawRefundQuote.value.isNotEmpty() && FolderCheck.find(it, rawRefundQuote.value) != null }.orEmpty()
+        val refundQuote = if (!allowRefund) "" else refundExpected.quote.ifEmpty { rawRefundState.quote }.ifEmpty { rawPaidFull.quote }.ifEmpty { validRefundQuote }
+        val refundInsurer = if (allowRefund) rawRefundInsurer else Field()
+        val isRefundFlow = allowRefund && (paidFull || refundState.isNotEmpty())
 
         val shareValid = !isRefundFlow && rawOwnerShare.value.isNotEmpty() && verifyMoneyInQuote(rawOwnerShare.value, rawOwnerShare.quote, allowZero = true, currencyHint = rawShareCur.value)
         val ownerShare = if (shareValid) rawOwnerShare else Field()
         val shareCurrency = if (shareValid) Field(currencyOfField(rawOwnerShare.value, rawShareCur.value, rawOwnerShare.quote), rawOwnerShare.quote) else Field()
-        val shareQuote = if (isRefundFlow) "" else ownerShare.quote.ifEmpty { rawShareQuote.quote.ifEmpty { rawShareQuote.value } }.ifEmpty { if (rawInsurerInvolved.value.lowercase() in TRUES) rawInsurerInvolved.quote else "" }
+        val validShareQuote = rawShareQuote.quote.takeIf { rawShareQuote.value.isNotEmpty() && FolderCheck.find(it, rawShareQuote.value) != null }.orEmpty()
+        val shareQuote = if (isRefundFlow) "" else ownerShare.quote.ifEmpty { validShareQuote }.ifEmpty { if (rawInsurerInvolved.value.lowercase() in TRUES) rawInsurerInvolved.quote else "" }
         val insurerInvolved = rawInsurerInvolved.value.lowercase() in TRUES || shareValid || isRefundFlow
         return Read(if (doubted) PAY else kind, what?.value?.trim().orEmpty(), field("payee"), field("amount"), field("currency"),
             field("due"), field("paid_day"), field("account"), field("number"), field("reference"), field("pay_url"), field("billed_to"), doubted,
@@ -415,7 +440,7 @@ object BillPaper {
         "share_currency", "cash_paid_currency", "refund_currency" -> currencyCode(e.value).isNotEmpty() && currencyInQuote(e.value, e.quote)
         "insurer_involved", "paid_full" -> e.value.lowercase() in BOOLS && e.quote.isNotBlank()
         "insurer_name", "refund_insurer" -> whole(e.value, e.quote)
-        "share_quote", "refund_quote" -> e.value.isNotBlank() && e.quote.isNotBlank()
+        "share_quote", "refund_quote" -> e.value.isNotBlank() && e.quote.isNotBlank() && FolderCheck.find(e.quote, e.value) != null
         "refund_state" -> e.value.lowercase() in FolderBill.refundStates && e.quote.isNotBlank()
         "due", "paid_day" -> FolderCheck.day(e.value, e.quote, sent, said)
         "account" -> {
