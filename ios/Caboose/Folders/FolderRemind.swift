@@ -538,7 +538,7 @@ nonisolated struct FolderRemind: Sendable {
                 // A bill without a day from a mail of long ago is on the page. It is no news.
                 if let raw = FolderBill.of(e) {
                     let info = effectiveBill(e, raw)
-                    if info.unstatedShare || info.shareCurrencyMismatch || info.insurerPaysAll || info.isRefundFlow { return [] }
+                    if !isRestReminder(e), info.unstatedShare || info.shareCurrencyMismatch || info.insurerPaysAll || info.isRefundFlow { return [] }
                 }
                 guard e.id == step || asked.contains(e.id) || isRestReminder(e), !(FolderBill.of(e) != nil && e.due.isEmpty && Day(e.at, s.zone) < now.day.plus(days: -30)) else { return [] }
                 day = FolderCheck.date(e.due)

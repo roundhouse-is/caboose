@@ -235,7 +235,7 @@ struct BillCard: View {
                 Button("Pay") {}.buttonStyle(OutlineButton()).disabled(true)
             }
         }
-        else if let ins = activeInsurer, ins.insurerPaysAll || ins.isRefundFlow { EmptyView() }
+        else if let ins = activeInsurer, ins.insurerPaysAll || ins.refundFlow { EmptyView() }
         else if live.closed { BillDone(bill: bill, there: live.there, insurer: activeInsurer, temporary: chat.temporary) { chat.unpaid(entry) }; shows }
         else if let d = bill.differs.first { differ(d) }
         else if bill.accounts.count > 1 { accounts }

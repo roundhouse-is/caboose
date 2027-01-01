@@ -333,7 +333,7 @@ nonisolated enum BillCases {
             let paidProof = paidEntry.flatMap(BillMail.paidOf) ?? last.map { p in BillMail.PaidProof(how: steps[p.step] == nil ? BillMail.howYou : BillMail.howMail, who: controller.info.payee, day: p.day, mail: steps[p.step]?.mail ?? 0) } ?? proofOf(controller.info, steps[controller.id]!.mail)
             let paid = paidProof.flatMap { $0.day.isEmpty ? nil : Day($0.day) } ?? (paidProof?.undated == true ? nil : paidEntry.map { Day($0.at, zone) })
             var info = isOpen ? g.owed : controller.info
-            if let src = g.shareSource, src.id != controller.id, g.appliesInsurerShare(src, to: controller) {
+            if g.gateSource == nil, let src = g.shareSource, src.id != controller.id, g.appliesInsurerShare(src, to: controller) {
                 info = BillJoin.Group.withInsurerShare(info, from: src.info)
             }
             // A paper that names no account, such as a copy with a day, does not hide the one that is known.

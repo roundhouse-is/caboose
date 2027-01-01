@@ -708,6 +708,18 @@ import Testing
         let dueRemind = FolderRemind(st, .init(), seen: nil, now: Moment(Day("2027-01-12")!, 600))
         #expect(dueRemind.all.isEmpty && dueRemind.notice.isEmpty)
         #expect(!BillMail.insurerDraft(c, paid: nil, replyTo: "claims@autoshield.example", today: day).body.contains("0.00  mine"))
+
+        let remAt = Moment(Day("2027-01-15")!, 600).date(zone)
+        var rem = FolderBill.Info(payee: "Northgate Glass", amount: "980.00", currency: "EUR", due: "2027-01-25", account: "DE89370400440532013000", section: "one_off", how: BillSections.model, number: "NG-91")
+        rem.kind = BillJoin.reminder; rem.join = BillJoin.same; rem.into = 1; rem.rule = 1; rem.looked = true
+        let m2 = makeMail(2, "Reminder 1 NG-91", at: remAt)
+        let s2 = makeStep(2, rem, mail: 2, at: remAt)
+        let stWithRem = FolderState([m, m2], [s, s2], zone: zone, today: Day("2027-01-15")!)
+        let remRemind = FolderRemind(stWithRem, .init(), seen: at, now: Moment(Day("2027-01-15")!, 600))
+        let remLines = remRemind.lines(remRemind.notice)
+        #expect(remLines.contains { $0.contains("Sender asks for the rest: 980.00 EUR.") })
+        let initQuiet = FolderRemind(stWithRem, .init(), seen: nil, now: Moment(day, 600))
+        #expect(initQuiet.all.allSatisfy { $0.entry?.id != 1 })
     }
 
     @Test func refundFlowSeparatesCashPaidFromWaitingRefundAndMarksReceived() throws {
