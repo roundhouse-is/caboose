@@ -238,4 +238,25 @@ class FolderFitTest {
             }
         }
     }
+
+    @Test fun aForwardedBillFromAKnownFamilyMemberIsSortedAndWaits() = runBlocking {
+        Two(mutableMapOf("Matter" to "unsure")).run {
+            number = "RE-9021"
+            val id = folder("Matter")
+            dao.updateMails(dao.mailsOnce(id).map { it.copy(sender = "pat@gmail.com", senderName = "Pat Partner") })
+            box.items = listOf(
+                Full(
+                    Header(5, "pat@gmail.com", "Pat Partner", "Fwd: Bill RE-9021", time, "<fwd@m.example>"),
+                    "alex@post.example",
+                    Parsed(emptyMap(), "Here is the bill.\n\n---------- Forwarded message ---------\nFrom: New Vendor <billing@new-vendor.example>\nSubject: Bill RE-9021\n\nPlease pay RE-9021.", emptyList(), emptyList()),
+                ),
+            )
+            look(id)
+            assertEquals(listOf("Matter"), asked)
+            val got = dao.mailsOnce(id).single { it.messageId == "<fwd@m.example>" }
+            assertEquals("pat@gmail.com", got.sender)
+            assertEquals("Bill RE-9021", got.subject)
+            assertEquals(FolderMail.WAITS to FolderFit.NUMBER, got.place to got.why)
+        }
+    }
 }

@@ -227,4 +227,18 @@ import Testing
             }
         }
     }
+
+    @Test func aForwardedBillFromAKnownFamilyMemberIsSortedAndWaits() async throws {
+        let t = try Two(["Matter": "unsure"])
+        t.number = "RE-9021"
+        let matter = try t.folder("Matter")
+        matter.mails[0].sender = "pat@gmail.com"
+        matter.mails[0].name = "Pat Partner"
+        try t.store.context.save()
+        t.items = [Mail(uid: 5, from: "pat@gmail.com", name: "Pat Partner", to: "alex@post.example", subject: "Fwd: Bill RE-9021", date: t.time, id: "<fwd@m.example>", unread: false, parsed: Parsed(text: "Here is the bill.\n\n---------- Forwarded message ---------\nFrom: New Vendor <billing@new-vendor.example>\nSubject: Bill RE-9021\n\nPlease pay RE-9021.", links: []))]
+        try await t.look(matter)
+        #expect(t.asked == ["Matter"])
+        let got = try #require(matter.mails.first { $0.messageId == "<fwd@m.example>" })
+        #expect(got.sender == "pat@gmail.com" && got.subject == "Bill RE-9021" && got.place == .waits && got.why == .number)
+    }
 }
