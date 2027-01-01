@@ -56,7 +56,7 @@ class MemRoomTest {
 
     @Test fun aRefusedToolInALargeWindowStaysRefusedAndTheThirdPickedToolStays() {
         val b = Budget.forCtx(131_072)
-        val big = (1..4).map { bigTool("big__t$it", repeat = 160) }
+        val big = (1..4).map { bigTool("big__t$it", repeat = 130) }
         val every = Builtins.all + big
         val three = big.take(3).map { it.name }
         val k = ToolKit(every, b, three) { ToolRegistry.render(it, b.tier) }.also { it.next() }
