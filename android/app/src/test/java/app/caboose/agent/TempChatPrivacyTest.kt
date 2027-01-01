@@ -559,6 +559,8 @@ class TempChatPrivacyTest {
     }
 
     @Test fun readOutPageHonorsTempPageReadingLocalOnlyAndReaderFallbacks() = runBlocking {
+        val ctx = ApplicationProvider.getApplicationContext<Application>()
+        val prefs = Prefs(FakePrefs(), PlainBox(), "1.0.0")
         val prevHost = PageReading.host
         var freeCalled = false
         var kagiCalled = false
