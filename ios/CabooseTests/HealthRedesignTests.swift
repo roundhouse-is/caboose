@@ -149,7 +149,7 @@ import Testing
         let entries = [
             makeMed(1, mail: 10, name: "Ramipril", course: HealthOrders.courseOngoing, perDay: 1, pack: 28, began: "2026-12-10"),
             makeMed(2, mail: 10, name: "Metformin", course: HealthOrders.courseOngoing, perDay: 1, pack: 28, began: "2026-12-11"),
-            makeMed(3, mail: 10, name: "Ibuprofen", course: HealthOrders.courseShortTerm, perDay: 3, durationDays: 7, began: "2026-12-29"),
+            makeMed(3, mail: 10, name: "Ibuprofen", course: HealthOrders.courseShortTerm, perDay: 3, began: "2026-12-29", durationDays: 7),
             makeCare(4, mail: 10, kind: "follow_up", words: "See orthopaedist", due: "2027-01-12"),
             makeCare(5, mail: 10, kind: "appointment", words: "Lab visit", due: "2027-01-05"),
             makeCare(6, mail: 10, kind: "safety_net", words: "Seek immediate help if fever develops"),
