@@ -48,6 +48,48 @@ final class ReportUITests: ScreenTest {
         XCTAssert(app.staticTexts["A chat"].waitForNonExistence(timeout: patience))
         XCTAssert(app.buttons["Send by mail"].isEnabled)
     }
+
+    /// An unsent report survives Done and a relaunch, and clears on Discard draft.
+    func testDraftStaysAfterDoneAndRelaunchAndClearsOnDiscard() {
+        func openReport() {
+            openSettings()
+            let row = app.buttons["Report a problem or a wish"]
+            XCTAssert(app.navigationBars["Settings"].waitForExistence(timeout: patience))
+            for _ in 0..<4 where !row.isHittable { app.swipeUp() }
+            settled(row)
+            row.tap()
+            XCTAssert(app.navigationBars["Report"].waitForExistence(timeout: patience))
+        }
+
+        open()
+        openReport()
+        let field = app.textFields["What is wrong?"]
+        field.tap()
+        field.typeText("The Save button does nothing.")
+        app.buttons["Done"].tap()
+
+        openReport()
+        XCTAssertEqual(app.textFields["What is wrong?"].value as? String, "The Save button does nothing.")
+        XCTAssert(app.buttons["Send by mail"].isEnabled)
+
+        app.terminate()
+        app.launchEnvironment.removeValue(forKey: "CABOOSE_FRESH")
+        app.launch()
+        seen("What are we working on?")
+        openReport()
+        XCTAssertEqual(app.textFields["What is wrong?"].value as? String, "The Save button does nothing.")
+        XCTAssert(app.buttons["Send by mail"].isEnabled)
+
+        let discard = app.buttons["Discard draft"]
+        for _ in 0..<3 where !discard.isHittable { app.swipeUp() }
+        XCTAssert(discard.waitForExistence(timeout: patience))
+        discard.tap()
+        XCTAssert(!app.buttons["Send by mail"].isEnabled)
+        app.buttons["Done"].tap()
+
+        openReport()
+        XCTAssert(!app.buttons["Send by mail"].isEnabled)
+    }
 }
 
 /// Pictures of the row in Settings and of the page, light and dark, normal and largest text.

@@ -11,7 +11,12 @@ import app.caboose.data.Message
 import app.caboose.data.ModelServer
 import app.caboose.data.Settings
 import app.caboose.data.ModelJob
+import app.caboose.net.Json
 import app.caboose.share.ShareFiles
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import java.io.File
 
 /** A report of a problem or a wish. Nothing goes that the page did not show. The rules and their cases are those of the iPhone app, see `reports.json`. */
 object Report {
@@ -37,6 +42,9 @@ object Report {
     /** One line of what goes along. [all] is what stands behind it, for the one that is too long for a line. */
     class Row(val label: String, val value: String, val all: String = "")
     class Clean(val text: String, val taken: List<String>)
+    @Serializable data class SavedDraft(val wish: Boolean = false, val words: String = "", val onlyWords: Boolean = false, val back: List<String> = emptyList(), val placeId: String? = null) {
+        val empty get() = words.isEmpty() && !wish && !onlyWords && back.isEmpty()
+    }
 
     /** [back]: what looked like a key and was put back by the person. */
     data class Draft(
@@ -140,4 +148,58 @@ object Report {
     }
 
     fun words(m: Message) = PastChats.plain(splitDocs(m.content).first)
+}
+
+/** Unsent report drafts kept per target in [file], outside device backup, until sent or discarded. */
+class ReportDrafts(private val file: File) {
+    private var map: MutableMap<String, Report.SavedDraft> = loadAll()
+
+    @Synchronized private fun loadAll(): MutableMap<String, Report.SavedDraft> {
+        if (!file.isFile) return mutableMapOf()
+        return runCatching { Json.decodeFromString<Map<String, Report.SavedDraft>>(file.readText()).toMutableMap() }.getOrDefault(mutableMapOf())
+    }
+
+    @Synchronized private fun write() {
+        if (map.isEmpty()) {
+            File(file.path + ".new").delete()
+            file.delete()
+            return
+        }
+        runCatching {
+            file.parentFile?.mkdirs()
+            val part = File(file.path + ".new")
+            part.writeText(Json.encodeToString(map.toMap()))
+            if (!part.renameTo(file)) { file.writeText(part.readText()); part.delete() }
+        }
+    }
+
+    @Synchronized fun load(key: String): Report.SavedDraft? = map[key]?.takeUnless { it.empty }
+
+    @Synchronized fun save(key: String, draft: Report.SavedDraft) {
+        if (draft.empty) {
+            if (map.remove(key) != null) write()
+        } else if (map[key] != draft) {
+            map[key] = draft
+            write()
+        }
+    }
+
+    @Synchronized fun clear(key: String) {
+        if (map.remove(key) != null) write()
+    }
+
+    @Synchronized fun clearAll() {
+        map.clear()
+        write()
+    }
+
+    companion object {
+        const val GENERAL = "general"
+        fun key(answer: Message?): String = answer?.let { "answer:${it.conversationId}:${it.id}" } ?: GENERAL
+
+        @Volatile private var shared: ReportDrafts? = null
+        fun of(ctx: Context): ReportDrafts = shared ?: synchronized(this) {
+            shared ?: ReportDrafts(File(ctx.applicationContext.noBackupFilesDir, "report-drafts.json")).also { shared = it }
+        }
+    }
 }

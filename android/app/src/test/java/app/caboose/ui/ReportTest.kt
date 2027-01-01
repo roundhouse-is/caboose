@@ -61,4 +61,46 @@ class ReportTest {
         assertEquals("You pick the app it goes with, and who gets it.", Report.who(""))
         assertEquals(listOf("Send by mail", "Send by mail", "Share"), listOf(Report.MAKERS, "reports@example.org", "").map(Report::button))
     }
+
+    @Test fun draftsPersistPerTargetUntilSentOrDiscarded() {
+        val dir = kotlin.io.path.createTempDirectory("report-drafts-").toFile()
+        val file = dir.resolve("report-drafts.json")
+        try {
+            val k1 = ReportDrafts.key(null)
+            val k2 = ReportDrafts.key(m().copy(id = 7))
+            val k3 = ReportDrafts.key(m().copy(id = 8))
+            assertEquals(ReportDrafts.GENERAL, k1)
+            assertNotEquals(k1, k2); assertNotEquals(k2, k3)
+
+            val first = ReportDrafts(file)
+            assertNull(first.load(k1))
+            val general = Report.SavedDraft(wish = true, words = "The Save button does nothing.", onlyWords = true, back = listOf("Lantern77"), placeId = "bills")
+            val answer = Report.SavedDraft(wish = false, words = "Wrong figure.", onlyWords = false, back = emptyList(), placeId = "chat")
+            first.save(k1, general)
+            first.save(k2, answer)
+            assertTrue(file.isFile)
+
+            val restarted = ReportDrafts(file)
+            assertEquals(general, restarted.load(k1))
+            assertEquals(answer, restarted.load(k2))
+            assertNull(restarted.load(k3))
+
+            restarted.clear(k1)
+            val afterClear = ReportDrafts(file)
+            assertNull(afterClear.load(k1))
+            assertEquals(answer, afterClear.load(k2))
+
+            afterClear.save(k2, Report.SavedDraft(placeId = "chat"))
+            assertFalse(file.exists())
+            assertNull(ReportDrafts(file).load(k2))
+
+            file.writeText("{not json")
+            val recovered = ReportDrafts(file)
+            assertNull(recovered.load(k1))
+            recovered.save(k1, answer)
+            assertEquals(answer, ReportDrafts(file).load(k1))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

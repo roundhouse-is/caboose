@@ -68,4 +68,43 @@ struct ReportTests {
         #expect(c.scheme == "mailto" && c.path == "hello@caboose.roundhouse.is")
         #expect(c.queryItems?.map(\.value) == [d.subject, said] && !u.absoluteString.contains("+"))
     }
+    @Test func draftsPersistPerTargetUntilSentOrDiscarded() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "report-drafts-\(UUID().uuidString)")
+        let file = dir.appending(path: "report-drafts.json")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let k1 = ReportDrafts.key(entryId: nil)
+        let k2 = ReportDrafts.key(entryId: UUID())
+        let k3 = ReportDrafts.key(entryId: UUID())
+        #expect(k1 == ReportDrafts.general && k1 != k2 && k2 != k3)
+
+        let first = ReportDrafts(file: file)
+        #expect(first.load(k1) == nil)
+        let general = ReportDraft(wish: true, words: "The Save button does nothing.", onlyWords: true, back: ["Lantern77"], placeId: "bills")
+        let answer = ReportDraft(wish: false, words: "Wrong figure.", onlyWords: false, back: [], placeId: "chat")
+        first.save(k1, general)
+        first.save(k2, answer)
+        #expect(FileManager.default.fileExists(atPath: file.path))
+
+        let restarted = ReportDrafts(file: file)
+        #expect(restarted.load(k1) == general)
+        #expect(restarted.load(k2) == answer)
+        #expect(restarted.load(k3) == nil)
+
+        restarted.clear(k1)
+        let afterClear = ReportDrafts(file: file)
+        #expect(afterClear.load(k1) == nil)
+        #expect(afterClear.load(k2) == answer)
+
+        afterClear.save(k2, ReportDraft(placeId: "chat"))
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        #expect(ReportDrafts(file: file).load(k2) == nil)
+
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data("{not json".utf8).write(to: file)
+        let recovered = ReportDrafts(file: file)
+        #expect(recovered.load(k1) == nil)
+        recovered.save(k1, answer)
+        #expect(ReportDrafts(file: file).load(k1) == answer)
+    }
 }

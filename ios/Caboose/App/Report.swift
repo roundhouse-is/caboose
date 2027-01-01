@@ -99,3 +99,76 @@ extension Report {
         return "Caboose \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""), \(PhoneName.model(PhoneName.code)), iOS \(v.majorVersion).\(v.minorVersion)"
     }
 }
+
+/// Unsent text and choices for one report target.
+nonisolated struct ReportDraft: Codable, Equatable, Sendable {
+    var wish = false, words = "", onlyWords = false, back: [String] = [], placeId: String?
+    var isEmpty: Bool { words.isEmpty && !wish && !onlyWords && back.isEmpty }
+}
+
+/// Unsent report drafts kept per target in `file`, outside device backup, until sent or discarded.
+nonisolated final class ReportDrafts: @unchecked Sendable {
+    static let general = "general"
+    static func key(entryId: UUID?) -> String { entryId.map { "answer:\($0.uuidString)" } ?? general }
+    static let shared = ReportDrafts(file: Store.place.appending(path: "report-drafts.json"))
+
+    private let file: URL
+    private let lock = NSLock()
+    private var map: [String: ReportDraft]
+
+    init(file: URL) {
+        self.file = file
+        self.map = Self.read(file)
+    }
+
+    private static func read(_ file: URL) -> [String: ReportDraft] {
+        guard let data = try? Data(contentsOf: file),
+              let decoded = try? JSONDecoder().decode([String: ReportDraft].self, from: data) else { return [:] }
+        return decoded
+    }
+
+    private func writeLocked() {
+        let fm = FileManager.default
+        if map.isEmpty {
+            try? fm.removeItem(at: file)
+            return
+        }
+        let dir = file.deletingLastPathComponent()
+        let created = !fm.fileExists(atPath: dir.path)
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        var excluded = URLResourceValues()
+        excluded.isExcludedFromBackup = true
+        if created { var dirURL = dir; try? dirURL.setResourceValues(excluded) }
+        guard let data = try? JSONEncoder().encode(map) else { return }
+        try? data.write(to: file, options: .atomic)
+        var fileURL = file
+        try? fileURL.setResourceValues(excluded)
+    }
+
+    func load(_ key: String) -> ReportDraft? {
+        lock.lock(); defer { lock.unlock() }
+        guard let d = map[key], !d.isEmpty else { return nil }
+        return d
+    }
+
+    func save(_ key: String, _ draft: ReportDraft) {
+        lock.lock(); defer { lock.unlock() }
+        if draft.isEmpty {
+            if map.removeValue(forKey: key) != nil { writeLocked() }
+        } else if map[key] != draft {
+            map[key] = draft
+            writeLocked()
+        }
+    }
+
+    func clear(_ key: String) {
+        lock.lock(); defer { lock.unlock() }
+        if map.removeValue(forKey: key) != nil { writeLocked() }
+    }
+
+    func clearAll() {
+        lock.lock(); defer { lock.unlock() }
+        map.removeAll()
+        writeLocked()
+    }
+}

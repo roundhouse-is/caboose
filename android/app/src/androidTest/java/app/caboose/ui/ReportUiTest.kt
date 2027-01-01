@@ -52,11 +52,15 @@ class ReportUiTest {
     private val answer = mutableStateOf<Message?>(null)
 
     @Before fun seed() {
+        ReportDrafts.of(ctx).clearAll()
         Catalog.put(ModelServer.FIRST, SavedList(models = listOf(RhModel("lfm3-8b", "text", "LFM3 8B", alias = false, tools = true)), url = "http://192.0.2.7:11434", program = HomeProgram.Ollama), keep = false)
         prefs.update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, "http://192.0.2.7:11434", "Orla's cellar"))).choose(ModelJob.Chat, "lfm3-8b") }
         LastPages.at(ReportPlace.CHAT); LastPages.at(ReportPlace.BILLS)
     }
-    @After fun tidy() = prefs.update { was }
+    @After fun tidy() {
+        ReportDrafts.of(ctx).clearAll()
+        prefs.update { was }
+    }
 
     private fun shot(name: String) {
         if (!shots) return
@@ -114,4 +118,29 @@ class ReportUiTest {
 
     @Test fun aProblemIsSaidSeenAndReady() = walk(1f, "normal")
     @Test fun theSameWithTheLargestText() = walk(2f, "largest")
+
+    @Test fun aDraftStaysAfterBackAndClearsOnDiscard() {
+        show(1f)
+        page.onNodeWithText(Report.ROW).performScrollTo().performClick()
+        page.onNodeWithContentDescription("What is wrong?").performScrollTo().performTextInput("The Save button does nothing.")
+        page.onNodeWithText("Send by mail").assertIsEnabled()
+        page.onNodeWithContentDescription("Back").performClick()
+        page.onNodeWithText(Report.ROW).performScrollTo().performClick()
+        page.onNodeWithText("The Save button does nothing.").assertExists()
+        page.onNodeWithText("Send by mail").assertIsEnabled()
+        page.onNodeWithText("Discard draft").performScrollTo().performClick()
+        page.onNodeWithText("Send by mail").assertIsNotEnabled()
+        page.onNodeWithContentDescription("Back").performClick()
+        page.onNodeWithText(Report.ROW).performScrollTo().performClick()
+        page.onNodeWithText("Send by mail").assertIsNotEnabled()
+
+        val msg = Message(id = 7, conversationId = "c", role = "assistant", content = "The bill from Voltwerk is paid.", createdAt = 0, model = "lfm3-8b")
+        page.runOnIdle { answer.value = msg }
+        page.onNodeWithContentDescription("What is wrong with the answer?").performScrollTo().performTextInput("Wrong amount.")
+        page.runOnIdle { answer.value = null }
+        page.onNodeWithText(Report.ROW).performScrollTo().performClick()
+        page.onNodeWithText("Send by mail").assertIsNotEnabled()
+        page.runOnIdle { answer.value = msg }
+        page.onNodeWithText("Wrong amount.").assertExists()
+    }
 }

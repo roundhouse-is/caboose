@@ -20,17 +20,38 @@ struct ReportPage: View {
     @Environment(\.openURL) private var open
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.verticalSizeClass) private var high
-    @State private var wish = false
-    @State private var words = ""
-    @State private var back: Set<String> = []
-    @State private var onlyWords = false
-    @State private var places = LastPages.list
-    @State private var place = LastPages.list.first
+    @State private var wish: Bool
+    @State private var words: String
+    @State private var back: Set<String>
+    @State private var onlyWords: Bool
+    @State private var places: [ReportPlace]
+    @State private var place: ReportPlace?
     @State private var changing = false
     @State private var shown = false
     @State private var sharing = false
     @State private var after = ""
     @FocusState private var typing: Bool
+
+    init(entry: Entry? = nil, store: Store? = nil) {
+        self.entry = entry
+        self.store = store
+        let key = ReportDrafts.key(entryId: entry?.id)
+        let saved = ReportDrafts.shared.load(key)
+        let places = LastPages.list
+        _wish = State(initialValue: saved?.wish ?? false)
+        _words = State(initialValue: saved?.words ?? "")
+        _back = State(initialValue: saved.map { Set($0.back) } ?? [])
+        _onlyWords = State(initialValue: saved?.onlyWords ?? false)
+        _places = State(initialValue: places)
+        _place = State(initialValue: saved?.placeId.flatMap(ReportPlace.init(id:)) ?? places.first)
+    }
+
+    private var targetKey: String { ReportDrafts.key(entryId: entry?.id) }
+    private var hasDraft: Bool { !words.isEmpty || wish || onlyWords || !back.isEmpty }
+    private func save() {
+        after = ""
+        ReportDrafts.shared.save(targetKey, ReportDraft(wish: wish, words: words, onlyWords: onlyWords, back: Array(back).sorted(), placeId: place?.id))
+    }
 
     private func report(attached: Int = 0) -> Report {
         Report(wish: wish, words: words, onlyWords: onlyWords, back: back, app: Report.thisPhone, place: place, server: Report.server(app, wrote: entry?.model, asked: entry?.asked),
@@ -49,11 +70,23 @@ struct ReportPage: View {
                 if !r.taken.isEmpty { key(r.taken) }
                 if onlyWords {
                     Text("Only your words are sent.").voice(.body, Ink.soft)
-                    link("Send the rest too") { onlyWords = false }
+                    link("Send the rest too") { onlyWords = false; save() }
                 } else {
                     head("This goes with it").accessibilityAddTraits(.isHeader).padding(.top, 8)
                     VStack(alignment: .leading, spacing: 0) { ForEach(r.rows) { row in if row.id != r.rows[0].id { Rule() }; line(row) } }.padding(.horizontal, 14).card()
-                    link("Send only my words") { onlyWords = true }
+                    link("Send only my words") { onlyWords = true; save() }
+                }
+                if hasDraft {
+                    link("Discard draft") {
+                        typing = false
+                        wish = false
+                        words = ""
+                        back = []
+                        onlyWords = false
+                        place = places.first
+                        after = ""
+                        ReportDrafts.shared.clear(targetKey)
+                    }
                 }
                 if !whole { about }
                 if !fixed { buttons(r) }
@@ -70,7 +103,7 @@ struct ReportPage: View {
     private var kinds: some View {
         ButtonPairView {
             ForEach([false, true], id: \.self) { miss in
-                Button { wish = miss } label: {
+                Button { if wish != miss { wish = miss; save() } } label: {
                     Text(miss ? Report.miss : Report.wrong).voice(.smallStrong, wish == miss ? Ink.ground : Ink.text).multilineTextAlignment(.center)
                         .padding(.horizontal, 10).padding(.vertical, 10).frame(maxWidth: .infinity, minHeight: 48)
                         .background(wish == miss ? Ink.text : .clear, in: .rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(wish == miss ? Ink.text : Ink.edge, lineWidth: 2) }
@@ -91,7 +124,11 @@ struct ReportPage: View {
             // It stays under the marked words, so that a tap goes on writing where the finger is.
             TextField("", text: $words, axis: .vertical).voice(.body).focused($typing).opacity(marked ? 0.02 : 1).frame(maxHeight: marked ? 0 : nil, alignment: .top).clipped()
                 .accessibilityLabel(label).accessibilityValue(r.text)
-                .onChange(of: words) { if words.count > Report.field { words = String(words.prefix(Report.field)) } }
+                .onChange(of: words) { _, next in
+                    let clipped = next.count > Report.field ? String(next.prefix(Report.field)) : next
+                    if clipped != next { words = clipped; return }
+                    save()
+                }
         }
         .padding(12).frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading).card(Ink.edge).contentShape(.rect).onTapGesture { typing = true }
     }
@@ -108,7 +145,7 @@ struct ReportPage: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(taken.count == 1 ? "A key is taken out" : "\(taken.count) keys are taken out").voice(.strong)
             Text("We never need a key or a password.").voice(.body, Ink.soft)
-            Button(taken.count == 1 ? "It is not a key, put it back" : "They are not keys, put them back") { typing = false; back.formUnion(taken) }.buttonStyle(OutlineButton()).padding(.top, 6)
+            Button(taken.count == 1 ? "It is not a key, put it back" : "They are not keys, put them back") { typing = false; back.formUnion(taken); save() }.buttonStyle(OutlineButton()).padding(.top, 6)
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.amber)
         .onAppear { AccessibilityNotification.Announcement("A key is taken out").post() }
@@ -131,7 +168,7 @@ struct ReportPage: View {
         if changing {
             ForEach(others) { p in
                 Rule()
-                Button { place = p; changing = false } label: { Text(p.rawValue).voice(.body).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect) }.buttonStyle(.plain)
+                Button { place = p; changing = false; save() } label: { Text(p.rawValue).voice(.body).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect) }.buttonStyle(.plain)
             }
         }
     }
@@ -156,9 +193,19 @@ struct ReportPage: View {
     }
     private func send(_ r: Report) {
         typing = false
-        let share = { after = "There is no mail app on this iPhone. Send it to \(Report.to) with the app you pick."; sharing = true }
+        let key = targetKey
+        let share = {
+            after = "There is no mail app on this iPhone. Send it to \(Report.to) with the app you pick."
+            ReportDrafts.shared.clear(key)
+            sharing = true
+        }
         guard let u = r.url else { return share() }
-        open(u) { if $0 { after = "It is in your mail app. It goes out when you send it there." } else { share() } }
+        open(u) { ok in
+            if ok {
+                after = "It is in your mail app. It goes out when you send it there."
+                ReportDrafts.shared.clear(key)
+            } else { share() }
+        }
     }
     private func link(_ words: String, _ spoken: String? = nil, _ act: @escaping () -> Void) -> some View {
         Button(action: act) { Text(words).underline().multilineTextAlignment(.leading) }.buttonStyle(WordButton(color: Ink.text)).accessibilityLabel(spoken ?? words)

@@ -87,12 +87,22 @@ fun ReportPage(answer: Message? = null, to: String = BuildConfig.REPORT_TO) {
     val lists by Catalog.lists.collectAsStateWithLifecycle()
     val places = remember { LastPages.list.value }
     val pictures = remember(answer) { pictures(ctx, answer) }
-    var wish by rememberSaveable { mutableStateOf(false) }
-    var words by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
-    var back by rememberSaveable(stateSaver = listSaver({ it.toList() }, { it.toSet() })) { mutableStateOf(emptySet<String>()) }
-    var onlyWords by rememberSaveable { mutableStateOf(false) }
-    var place by rememberSaveable { mutableStateOf(places.firstOrNull()) }
-    var went by rememberSaveable { mutableStateOf<Report.Went?>(null) }
+    val target = remember(answer) { ReportDrafts.key(answer) }
+    val store = remember(ctx) { ReportDrafts.of(ctx) }
+    val saved = remember(target) { store.load(target) }
+    var wish by rememberSaveable(target) { mutableStateOf(saved?.wish ?: false) }
+    var words by rememberSaveable(target, stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(saved?.words.orEmpty().let { TextFieldValue(it, TextRange(it.length)) })
+    }
+    var back by rememberSaveable(target, stateSaver = listSaver({ it.toList() }, { it.toSet() })) { mutableStateOf(saved?.back?.toSet().orEmpty()) }
+    var onlyWords by rememberSaveable(target) { mutableStateOf(saved?.onlyWords ?: false) }
+    var place by rememberSaveable(target) { mutableStateOf(saved?.placeId?.let { id -> ReportPlace.entries.firstOrNull { it.id == id } } ?: places.firstOrNull()) }
+    var went by rememberSaveable(target) { mutableStateOf<Report.Went?>(null) }
+    val hasDraft = words.text.isNotEmpty() || wish || onlyWords || back.isNotEmpty()
+    fun persist(newWish: Boolean = wish, newWords: String = words.text, newBack: Set<String> = back, newOnlyWords: Boolean = onlyWords, newPlace: ReportPlace? = place) {
+        went = null
+        store.save(target, Report.SavedDraft(newWish, newWords, newOnlyWords, newBack.toList(), newPlace?.id))
+    }
     val draft = remember(wish, words.text, back, onlyWords, place, answer, settings, lists) {
         Report.Draft(wish, words.text, onlyWords, back, thisPhone(), place, Report.server(settings, lists, answer?.model, AnswerTag.model(answer?.mediaPath)),
             answer?.let { Report.Answer(Report.words(it), it.kind == "image", pictures.size) })
@@ -105,23 +115,47 @@ fun ReportPage(answer: Message? = null, to: String = BuildConfig.REPORT_TO) {
             focus.clearFocus()
             val sent = if (wish || onlyWords) emptyList() else pictures
             went = Report.open(ctx, if (to.isEmpty()) null else Report.intent(draft, sent, to, mail = true), Report.intent(draft, sent, to, mail = false))
+            if (went == Report.Went.MAIL || went == Report.Went.SHARE) store.clear(target)
         }
     }
     // Beside the keyboard only the button stays, and on a low screen nothing does, to leave room for the words.
     val fixed = LocalConfiguration.current.screenHeightDp >= 600; val whole = fixed && !typing
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Segmented(listOf(Report.WRONG, Report.MISS), if (wish) Report.MISS else Report.WRONG) { wish = it == Report.MISS }
-            WordsField(words, draft, answer != null) { words = if (it.text.length > Report.FIELD) it.copy(it.text.take(Report.FIELD), TextRange(Report.FIELD)) else it }
+            Segmented(listOf(Report.WRONG, Report.MISS), if (wish) Report.MISS else Report.WRONG) {
+                val next = it == Report.MISS
+                if (next != wish) { wish = next; persist(newWish = next) }
+            }
+            WordsField(words, draft, answer != null) {
+                val clipped = if (it.text.length > Report.FIELD) it.copy(it.text.take(Report.FIELD), TextRange(Report.FIELD)) else it
+                val changed = clipped.text != words.text
+                words = clipped
+                if (changed) persist(newWords = clipped.text)
+            }
             if (draft.long) Text(Report.LONG, style = T.body, color = C.text, modifier = Told)
-            if (draft.taken.isNotEmpty()) KeyCard(draft.taken.size) { focus.clearFocus(); back = back + draft.taken }
+            if (draft.taken.isNotEmpty()) KeyCard(draft.taken.size) {
+                focus.clearFocus()
+                val next = back + draft.taken
+                back = next
+                persist(newBack = next)
+            }
             if (onlyWords) {
                 Text("Only your words are sent.", style = T.body, color = C.text2, modifier = Told)
-                WordLink("Send the rest too") { onlyWords = false }
+                WordLink("Send the rest too") { onlyWords = false; persist(newOnlyWords = false) }
             } else {
                 Section("This goes with it", Modifier.padding(top = 8.dp))
-                Panel { draft.rows.forEachIndexed { i, r -> if (i > 0) Rule(); GoesRow(r, places, place) { place = it } } }
-                WordLink("Send only my words") { onlyWords = true }
+                Panel { draft.rows.forEachIndexed { i, r -> if (i > 0) Rule(); GoesRow(r, places, place) { place = it; persist(newPlace = it) } } }
+                WordLink("Send only my words") { onlyWords = true; persist(newOnlyWords = true) }
+            }
+            if (hasDraft) WordLink("Discard draft") {
+                focus.clearFocus()
+                wish = false
+                words = TextFieldValue()
+                back = emptySet()
+                onlyWords = false
+                place = places.firstOrNull()
+                went = null
+                store.clear(target)
             }
             if (!whole) ReportAbout(went, to)
             if (!fixed) button()
