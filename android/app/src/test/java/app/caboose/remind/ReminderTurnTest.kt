@@ -105,7 +105,7 @@ class ReminderTurnTest {
                     "/v1/chat/completions" -> { chats += body; val last = body["messages"]!!.jsonArray.last().jsonObject; val said = last["content"].toString()
 
                         when {
-                            turn.isNotEmpty() && "Question: This is what a person" !in said -> turn.removeFirst().let { a -> if (a.startsWith("timer:")) sse("""{"tool_calls":[{"index":0,"id":"t${chats.size}","type":"function","function":{"name":"timer_set","arguments":${Json.encodeToString("""{"seconds_n":${a.removePrefix("timer:")}}""")}}}]}""", "tool_calls") else if (a.startsWith("?")) sse("""{"tool_calls":[{"index":0,"id":"r${chats.size}","type":"function","function":{"name":"calendar_read","arguments":${Json.encodeToString("""{"from":"${a.drop(1)}","to":"${a.drop(1)}"}""")}}}]}""", "tool_calls") else if (a.startsWith("add{")) sse("""{"tool_calls":[{"index":0,"id":"a${chats.size}","type":"function","function":{"name":"calendar_add","arguments":${Json.encodeToString(a.drop(3))}}}]}""", "tool_calls") else if (a.startsWith("{")) sse("""{"tool_calls":[{"index":0,"id":"t${chats.size}","type":"function","function":{"name":"calendar_change","arguments":${Json.encodeToString(a)}}}]}""", "tool_calls") else if (a.startsWith("T") || a.startsWith("+")) sse("""{"tool_calls":[{"index":0,"id":"t${chats.size}","type":"function","function":{"name":"reminder_add","arguments":${Json.encodeToString("""{"title":"$CAKE","due":"${if (a.startsWith("+")) tomorrow.plusDays(1) else tomorrow}${a.removePrefix("+")}"}""")}}}]}""", "tool_calls") else sse("""{"content":"$a"}""", "stop") }
+                            turn.isNotEmpty() && "Question: This is what a person" !in said -> turn.removeFirst().let { a -> if (a.startsWith("timer:")) sse("""{"tool_calls":[{"index":0,"id":"t${chats.size}","type":"function","function":{"name":"timer_set","arguments":${Json.encodeToString("""{"seconds_n":${a.removePrefix("timer:")}}""")}}}]}""", "tool_calls") else if (a.startsWith("?")) sse("""{"tool_calls":[{"index":0,"id":"r${chats.size}","type":"function","function":{"name":"calendar_read","arguments":${Json.encodeToString("""{"from":"${a.drop(1)}","to":"${a.drop(1)}"}""")}}}]}""", "tool_calls") else if (a.startsWith("add{")) sse("""{"tool_calls":[{"index":0,"id":"a${chats.size}","type":"function","function":{"name":"calendar_add","arguments":${Json.encodeToString(a.drop(3))}}}]}""", "tool_calls") else if (a.startsWith("{")) sse("""{"tool_calls":[{"index":0,"id":"t${chats.size}","type":"function","function":{"name":"calendar_change","arguments":${Json.encodeToString(a)}}}]}""", "tool_calls") else if (a.startsWith("T") || a.startsWith("+")) sse("""{"tool_calls":[{"index":0,"id":"t${chats.size}","type":"function","function":{"name":"reminder_add","arguments":${Json.encodeToString("""{"title":"$CAKE","due":"${if (a.startsWith("+")) tomorrow.plusDays(1) else tomorrow}${a.removePrefix("+")}"}""")}}}]}""", "tool_calls") else if (a.startsWith("chunks:")) sseChunks(a.removePrefix("chunks:").split("|"), "stop") else sse("""{"content":"$a"}""", "stop") }
                             last["role"]!!.jsonPrimitive.content == "tool" -> sse("""{"content":"Done."}""", "stop")
                             // It thinks before it answers, so a few tokens are not enough.
                             "Question: " in said && small != null -> if (body["max_tokens"]!!.jsonPrimitive.int < 500) sse("""{"reasoning":"Let me see."}""", "length") else sse("""{"content":"${if ("one more reminder" in said) small!!.second else small!!.first}"}""", "stop")
@@ -127,6 +127,10 @@ class ReminderTurnTest {
 
     private fun sse(delta: String, finish: String) = MockResponse().setHeader("Content-Type", "text/event-stream")
         .setBody("data: {\"choices\":[{\"index\":0,\"delta\":$delta}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"$finish\"}]}\n\ndata: [DONE]\n\n")
+
+    private fun sseChunks(parts: List<String>, finish: String) = MockResponse().setHeader("Content-Type", "text/event-stream")
+        .setBody(parts.joinToString("") { "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":${Json.encodeToString(it)}}}]}\n\n" } +
+            "data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"$finish\"}]}\n\ndata: [DONE]\n\n")
 
     @After fun down() {
         prefs.update { saved }
@@ -411,6 +415,13 @@ class ReminderTurnTest {
         claims = false; plain = true
         val heard = spoken("Remind me tomorrow at 9 AM to water the fern", "T09:00", "The reminder is set for 9 PM.")
         assertEquals("The reminder is set for 9 AM.", heard.first)
+    }
+
+    /** A spoken 09:00 reminder holds across a day-bearing first chunk so a later 9 PM chunk is still corrected. */
+    @Test fun aSpokenNineAmReminderAcrossChunksDoesNotSayNinePm() = runBlocking {
+        claims = false; plain = true
+        val heard = spoken("Remind me tomorrow at 9 AM to water the fern", "T09:00", "chunks:Got it for tomorrow. |I'll remind you at 9 PM.")
+        assertEquals("Got it for tomorrow. I'll remind you at 9 AM.", heard.first)
     }
     /** A reminder and a changed event in one talk: each is done after its yes, and the day of neither is put in place of the other. */
     @Test fun liveSetsAReminderAndMovesAnEvent() = runBlocking {

@@ -426,6 +426,12 @@ struct AgentLoopTests {
         #expect(res.words == "The reminder is set for 9 AM.")
     }
 
+    /// A spoken 09:00 reminder holds across a day-bearing first chunk so a later 9 PM chunk is still corrected.
+    @Test func aSpokenNineAmReminderAcrossChunksDoesNotSayNinePm() async throws {
+        let res = try await setting("Remind me tomorrow at 9 AM to water the fern", [due("09:00"), [.text("Got it for tomorrow. "), .text("I'll remind you at 9 PM."), .done(finish: "stop", model: nil)]], spoken: true)
+        #expect(res.words == "Got it for tomorrow. I'll remind you at 9 AM.")
+    }
+
     @Test func afterANoNothingStandsThereAsDone() async throws {
         let told = try await setting("Remind me tomorrow at 6", [due("18:00"), said("I have set it."), said("It is not set.")], no: true)
         #expect(told.ran.isEmpty && told.words == "It is not set.", "\(told)")

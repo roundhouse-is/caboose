@@ -625,8 +625,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 steps.any { app.caboose.surfaces.PhoneStart.waiting(it.result) != null } -> {}
                 // After a no the whole answer is looked at, whatever else the turn did.
                 DoneCheck.refused(steps).isNotEmpty() -> {}
-                // The time may still be the one before the card was changed, anywhere in it.
-                did && retimed.isNotEmpty() -> {}
+                // The time may still be the one before the card was changed, or have the wrong AM/PM, anywhere in it.
+                did && (retimed.isNotEmpty() || reminderTimes.isNotEmpty()) -> {}
                 did -> { val due = dues.singleOrNull(); if (due == null || DoneCheck.begun(t) && "http" !in t && DueDay.names(t, dayNames(t))) { if (due != null) sameDay(); hold(false) } }
                 onlyWords -> hold(false)
                 untold && !changedBefore && DoneCheck.begun(t) -> firstWords.let { b -> if (b == null) firstWords = asking?.async { falsely(t) } else if (b.isCompleted && !b.await()) hold(false) }
