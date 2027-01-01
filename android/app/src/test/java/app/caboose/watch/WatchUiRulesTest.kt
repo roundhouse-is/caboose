@@ -166,7 +166,7 @@ class WatchUiRulesTest {
     @Test fun trackerOverlapFindsKeptTripAndShoppingFolders() {
         val folders = listOf(
             Folder(id = 1, name = "Trip to Cedar City", kind = Folder.TRIP, state = Folder.KEPT, createdAt = 1),
-            Folder(id = 2, name = "Your shopping", kind = Folder.GENERAL, state = Folder.KEPT, createdAt = 2),
+            Folder(id = 2, name = "Your shopping", kind = "", state = Folder.KEPT, createdAt = 2),
         )
         assertEquals("Trip to Cedar City", WatchUiRules.findExistingTracker("Cedar City", "", folders))
         assertNull(WatchUiRules.findExistingTracker("EU battery rules", "https://northline.example/rules", folders))
