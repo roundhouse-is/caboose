@@ -888,7 +888,7 @@ struct Agent {
         let given = args
         var question = tool.ask(args), always = false, plan: EventPlan?, changed = ""
         if let why = await EventPlan.first(tool.name, args, ran, context) { end(.done, why); return why }
-        if tool.name == "reminder_add", let why = await ReminderBook.already(context.reminders, args) { end(.done, why); return why }
+        if tool.name == "reminder_add", !context.resumed, let why = await ReminderBook.already(context.reminders, args) { end(.done, why); return why }
         // A day that the person wrote themselves was looked at before.
         let first = own.flatMap { $0.name == tool.name ? nil : Arguments($0.arguments) }
         let checked = first == nil ? tool.name : own!.name
