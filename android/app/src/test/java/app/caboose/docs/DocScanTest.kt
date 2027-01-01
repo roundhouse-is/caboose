@@ -84,4 +84,73 @@ class DocScanTest {
         assertEquals("Page 4 goes as a picture now. The others are read when an answer needs them.", DocReader.laterNote("", listOf(4)))
         assertEquals("Only 3 of 5 pages go, as pictures.", DocReader.scanNote(3, 5))
     }
+
+    private fun inventedMetadataPdf(): ByteArray = buildString {
+        val offsets = mutableListOf<Int>()
+        fun obj(num: Int, body: String) {
+            while (offsets.size < num) offsets += 0
+            offsets[num - 1] = length
+            append("$num 0 obj\n$body\nendobj\n")
+        }
+        val xmp = "<?xpacket begin=\"\"?><x:xmpmeta><dc:creator>SecretXmpAuthor</dc:creator><exif:GPSLatitude>46.9N</exif:GPSLatitude></x:xmpmeta><?xpacket end=\"w\"?>"
+        val decoyStream = "BT /Info 1 0 R SecretKeep ET"
+        append("%PDF-1.4\n")
+        obj(1, "<</Type /Catalog /Pages 2 0 R /Metadata 6 0 R>>")
+        obj(2, "<</Type /Pages /Count 1 /Kids [3 0 R]>>")
+        obj(3, "<</Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R>>")
+        obj(4, "<</Length ${decoyStream.length}>>\nstream\n$decoyStream\nendstream")
+        obj(5, "<</Title (Lease Draft) /Author 7 0 R /Subject (Home) /Keywords (Rent) /Creator (SecretCreator) /Producer (SecretProducer) /CreationDate (D:20261231100000Z) /ModDate (D:20261231110000Z)>>")
+        obj(6, "<</Type /Metadata /Subtype /XML /Length ${xmp.length}>>\nstream\n$xmp\nendstream")
+        obj(7, "(SecretIndirectAuthor)")
+        val xref1 = length
+        append("xref\n0 8\n0000000000 65535 f \n")
+        offsets.forEach { append("%010d 00000 n \n".format(it)) }
+        append("trailer\n<</Size 8 /Root 1 0 R /Info 5 0 R>>\nstartxref\n$xref1\n%%EOF\n")
+        // Incremental update pointing at a second Info object.
+        val obj8At = length
+        append("8 0 obj\n<</Author (SecretUpdatedAuthor) /Producer (UpdatedProducer)>>\nendobj\n")
+        val xref2 = length
+        append("xref\n8 1\n%010d 00000 n \n".format(obj8At))
+        append("trailer\n<</Size 9 /Root 1 0 R /Info 8 0 R /Prev $xref1>>\nstartxref\n$xref2\n%%EOF\n")
+    }.toByteArray(Charsets.ISO_8859_1)
+
+    @Test fun stripPdfMetadataRemovesInfoXmpIndirectAndIncrementalMetadata() {
+        val raw = inventedMetadataPdf()
+        val stripped = DocReader.stripPdfMetadata(raw, keepTitle = false)
+        assertEquals(raw.size, stripped.size)
+        val s = String(stripped, Charsets.ISO_8859_1)
+        for (secret in listOf("Lease Draft", "SecretIndirectAuthor", "SecretCreator", "SecretProducer", "SecretXmpAuthor", "GPSLatitude", "SecretUpdatedAuthor", "UpdatedProducer", "20261231100000Z", "20261231110000Z", "/Metadata 6 0 R")) {
+            assertFalse("leaked $secret", secret in s)
+        }
+        assertTrue("stream payload must stay intact", "BT /Info 1 0 R SecretKeep ET" in s)
+        // Confirm xref offsets still point at each object header.
+        val rawS = String(raw, Charsets.ISO_8859_1)
+        val xrefAt = rawS.indexOf("xref\n0 8\n")
+        Regex("(\\d{10}) 00000 n ").findAll(rawS, xrefAt).take(7).forEachIndexed { idx, m ->
+            assertTrue("object ${idx + 1} offset shifted", s.startsWith("${idx + 1} 0 obj", m.groupValues[1].toInt()))
+        }
+
+        val withTitle = String(DocReader.stripPdfMetadata(raw, keepTitle = true), Charsets.ISO_8859_1)
+        assertTrue("/Title (Lease Draft)" in withTitle)
+        for (secret in listOf("SecretIndirectAuthor", "SecretCreator", "SecretProducer", "SecretXmpAuthor", "SecretUpdatedAuthor", "20261231100000Z")) {
+            assertFalse("keepTitle leaked $secret", secret in withTitle)
+        }
+    }
+
+    @Test fun stripPdfMetadataDetachesXRefInfoAndCopyLeavesSourceUntouched() {
+        val raw = inventedMetadataPdf()
+        val src = folder.newFile("source.pdf").apply { writeBytes(raw) }
+        val dst = folder.root.resolve("stripped.pdf")
+        DocReader.copyStrippedPdf(src, dst)
+        assertArrayEquals(raw, src.readBytes())
+        assertFalse("SecretIndirectAuthor" in String(dst.readBytes(), Charsets.ISO_8859_1))
+
+        val xrefPdf = "%PDF-1.5\n1 0 obj\n<</Type /XRef /Size 2 /Info 99 0 R /Length 0>>\nstream\n\nendstream\nendobj\n%%EOF\n".toByteArray(Charsets.ISO_8859_1)
+        val strippedXref = DocReader.stripPdfMetadata(xrefPdf, keepTitle = false)
+        assertEquals(xrefPdf.size, strippedXref.size)
+        assertFalse("/Info 99 0 R" in String(strippedXref, Charsets.ISO_8859_1))
+
+        val notPdf = "plain text".toByteArray()
+        assertArrayEquals(notPdf, DocReader.stripPdfMetadata(notPdf))
+    }
 }

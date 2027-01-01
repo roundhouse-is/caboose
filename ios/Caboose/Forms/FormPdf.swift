@@ -18,7 +18,7 @@ nonisolated enum FormPdf {
         let fields = card.pdfFields
         let fileTitle = card.filledCopyFileName(now: now)
         let format = UIGraphicsPDFRendererFormat()
-        format.documentInfo = [kCGPDFContextTitle as String: fileTitle]
+        format.documentInfo = [:]
         let bounds = CGRect(origin: .zero, size: a4)
         let margin: CGFloat = 34
         let contentW = a4.width - margin * 2
@@ -33,7 +33,7 @@ nonisolated enum FormPdf {
         let lineCol = UIColor(red: 210 / 255, green: 206 / 255, blue: 192 / 255, alpha: 1)
         let cardFill = UIColor(red: 248 / 255, green: 245 / 255, blue: 238 / 255, alpha: 1)
 
-        return UIGraphicsPDFRenderer(bounds: bounds, format: format).pdfData { ctx in
+        let raw = UIGraphicsPDFRenderer(bounds: bounds, format: format).pdfData { ctx in
             ctx.beginPage()
             let cg = ctx.cgContext
             UIColor.white.setFill()
@@ -148,6 +148,7 @@ nonisolated enum FormPdf {
 
             (footer as NSString).draw(in: CGRect(x: margin, y: a4.height - margin - 14, width: contentW, height: 14), withAttributes: metaAttr)
         }
+        return DocPaper.stripMetadata(raw, keepTitle: false)
     }
 
     private static func aspectFit(_ size: CGSize, inside rect: CGRect) -> CGRect {

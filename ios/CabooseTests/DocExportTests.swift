@@ -77,6 +77,71 @@ struct DocExportTests {
         #expect(p.outlineRoot?.numberOfChildren == 1 && top.label == "Plants" && (0..<top.numberOfChildren).map { top.child(at: $0)?.label } == ["Care", "End"])
         #expect(top.child(at: 1)?.destination?.page == p.page(at: p.pageCount - 1))
         #expect(p.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String == "Plants")
+        #expect(p.documentAttributes?[PDFDocumentAttribute.authorAttribute] == nil)
+        #expect(p.documentAttributes?[PDFDocumentAttribute.subjectAttribute] == nil)
+        #expect(p.documentAttributes?[PDFDocumentAttribute.keywordsAttribute] == nil)
+        #expect(p.documentAttributes?[PDFDocumentAttribute.creatorAttribute] == nil)
+        #expect(p.documentAttributes?[PDFDocumentAttribute.producerAttribute] == nil)
+        #expect(p.documentAttributes?[PDFDocumentAttribute.creationDateAttribute] == nil)
+        #expect(p.documentAttributes?[PDFDocumentAttribute.modificationDateAttribute] == nil)
+        let bytes = String(decoding: try await DocPaper.pdf("Plants", .markdown, text) { _ in nil }, as: UTF8.self)
+        #expect(!bytes.contains("Quartz PDFContext") && !bytes.contains("/CreationDate") && !bytes.contains("/ModDate"))
+    }
+
+    @Test func stripMetadataRemovesInfoXmpIndirectAndIncrementalMetadata() {
+        var offsets: [Int] = []
+        var s = "%PDF-1.4\n"
+        func obj(_ num: Int, _ body: String) {
+            while offsets.count < num { offsets.append(0) }
+            offsets[num - 1] = s.utf8.count
+            s += "\(num) 0 obj\n\(body)\nendobj\n"
+        }
+        let xmp = "<?xpacket begin=\"\"?><x:xmpmeta><dc:creator>SecretXmpAuthor</dc:creator><exif:GPSLatitude>46.9N</exif:GPSLatitude></x:xmpmeta><?xpacket end=\"w\"?>"
+        let decoy = "BT /Info 1 0 R SecretKeep ET"
+        obj(1, "<</Type /Catalog /Pages 2 0 R /Metadata 6 0 R>>")
+        obj(2, "<</Type /Pages /Count 1 /Kids [3 0 R]>>")
+        obj(3, "<</Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R>>")
+        obj(4, "<</Length \(decoy.utf8.count)>>\nstream\n\(decoy)\nendstream")
+        obj(5, "<</Title (Lease Draft) /Author 7 0 R /Subject (Home) /Keywords (Rent) /Creator (SecretCreator) /Producer (SecretProducer) /CreationDate (D:20261231100000Z) /ModDate (D:20261231110000Z)>>")
+        obj(6, "<</Type /Metadata /Subtype /XML /Length \(xmp.utf8.count)>>\nstream\n\(xmp)\nendstream")
+        obj(7, "(SecretIndirectAuthor)")
+        let xref1 = s.utf8.count
+        s += "xref\n0 8\n0000000000 65535 f \n"
+        for off in offsets { s += String(format: "%010d 00000 n \n", off) }
+        s += "trailer\n<</Size 8 /Root 1 0 R /Info 5 0 R>>\nstartxref\n\(xref1)\n%%EOF\n"
+        let obj8At = s.utf8.count
+        s += "8 0 obj\n<</Author (SecretUpdatedAuthor) /Producer (UpdatedProducer)>>\nendobj\n"
+        let xref2 = s.utf8.count
+        s += "xref\n8 1\n" + String(format: "%010d 00000 n \n", obj8At)
+        s += "trailer\n<</Size 9 /Root 1 0 R /Info 8 0 R /Prev \(xref1)>>\nstartxref\n\(xref2)\n%%EOF\n"
+
+        let raw = Data(s.utf8)
+        let stripped = DocPaper.stripMetadata(raw, keepTitle: false)
+        #expect(stripped.count == raw.count)
+        let out = String(decoding: stripped, as: UTF8.self)
+        for secret in ["Lease Draft", "SecretIndirectAuthor", "SecretCreator", "SecretProducer", "SecretXmpAuthor", "GPSLatitude", "SecretUpdatedAuthor", "UpdatedProducer", "20261231100000Z", "20261231110000Z", "/Metadata 6 0 R"] {
+            #expect(!out.contains(secret), "leaked \(secret)")
+        }
+        #expect(out.contains(decoy))
+        let outBytes = [UInt8](stripped)
+        for (idx, off) in offsets.enumerated() {
+            let head = String(decoding: outBytes[off..<min(off + 12, outBytes.count)], as: UTF8.self)
+            #expect(head.hasPrefix("\(idx + 1) 0 obj"), "object \(idx + 1) offset shifted")
+        }
+
+        let withTitle = String(decoding: DocPaper.stripMetadata(raw, keepTitle: true), as: UTF8.self)
+        #expect(withTitle.contains("/Title (Lease Draft)"))
+        for secret in ["SecretIndirectAuthor", "SecretCreator", "SecretProducer", "SecretXmpAuthor", "SecretUpdatedAuthor", "20261231100000Z"] {
+            #expect(!withTitle.contains(secret), "keepTitle leaked \(secret)")
+        }
+
+        let xrefPdf = Data("%PDF-1.5\n1 0 obj\n<</Type /XRef /Size 2 /Info 99 0 R /Length 0>>\nstream\n\nendstream\nendobj\n%%EOF\n".utf8)
+        let strippedXref = DocPaper.stripMetadata(xrefPdf, keepTitle: false)
+        #expect(strippedXref.count == xrefPdf.count)
+        #expect(!String(decoding: strippedXref, as: UTF8.self).contains("/Info 99 0 R"))
+
+        let plain = Data("plain text".utf8)
+        #expect(DocPaper.stripMetadata(plain) == plain)
     }
     /// Upright, then on its side, then as lists, on the paper of both worlds.
     @Test(arguments: [CGSize(width: 595, height: 842), CGSize(width: 612, height: 792)]) func aWideTableFindsItsRoom(_ sheet: CGSize) async throws {

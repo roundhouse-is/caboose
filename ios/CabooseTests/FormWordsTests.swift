@@ -161,6 +161,36 @@ struct FormWordsTests {
             #expect(text.contains("Answer-\(i)"), "missing Answer-\(i) in rendered PDF")
         }
     }
+
+    @Test func savedPdfDropsAllDocumentMetadata() throws {
+        let dec30 = try #require(BillCheck.date("2026-12-30"))
+        let card = FormCard(
+            title: "Music school enrolment",
+            expectedPages: 1,
+            fields: [
+                FormAnswerField(page: 1, number: 1, label: "Child's name", originalLabel: "Name des Kindes", state: .ready, answer: "Mila Hartwig"),
+                FormAnswerField(page: 1, number: 2, label: "ID document number", originalLabel: "Ausweisnummer", kind: .locked, lockedKind: .idNumber, state: .locked, answer: "SECRET-ID-9988"),
+            ]
+        )
+        let data = FormPdf.render(card, now: dec30) { _ in nil }
+        let doc = try #require(PDFDocument(data: data))
+        #expect(doc.pageCount == 1)
+        let attrs = doc.documentAttributes ?? [:]
+        for key in [
+            PDFDocumentAttribute.titleAttribute,
+            PDFDocumentAttribute.authorAttribute,
+            PDFDocumentAttribute.subjectAttribute,
+            PDFDocumentAttribute.keywordsAttribute,
+            PDFDocumentAttribute.creatorAttribute,
+            PDFDocumentAttribute.producerAttribute,
+            PDFDocumentAttribute.creationDateAttribute,
+            PDFDocumentAttribute.modificationDateAttribute,
+        ] {
+            #expect(attrs[key] == nil, "unexpected PDF attribute \(key.rawValue)")
+        }
+        let raw = String(decoding: data, as: UTF8.self)
+        #expect(!raw.contains("Quartz PDFContext") && !raw.contains("/CreationDate") && !raw.contains("/ModDate") && !raw.contains("SECRET-ID-9988"))
+    }
 }
 
 @MainActor struct FormDeskTests {

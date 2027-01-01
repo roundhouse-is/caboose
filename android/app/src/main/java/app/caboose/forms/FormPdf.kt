@@ -12,6 +12,8 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextDirectionHeuristics
 import android.text.TextPaint
+import app.caboose.docs.DocReader
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.OutputStream
 import java.time.LocalDate
@@ -178,7 +180,8 @@ object FormPdf {
             }
 
             finishPage()
-            doc.writeTo(out)
+            val raw = ByteArrayOutputStream().also { doc.writeTo(it) }.toByteArray()
+            out.write(DocReader.stripPdfMetadata(raw, keepTitle = false))
             return pageNum
         } finally {
             page?.let { doc.finishPage(it) }
