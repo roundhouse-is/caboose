@@ -34,6 +34,14 @@ object ComputerAsServer {
      * the computer is kept with the answer, and stays when the chats move or the computer goes. The row that was asked is in [app.caboose.agent.AnswerTag].
      */
     fun signed(served: String?, name: String): String? = if (served == null || row(served)) name.ifBlank { served } else served
+    /** The computer's current display name, or [fallback] if it is no longer known. */
+    fun currentName(desk: ComputerDesk, fallback: String): String =
+        if (desk.view.value.computer == null) fallback else runCatching { desk.name }.getOrDefault(fallback)
+    /** The current display name of each connected computer. */
+    fun names(computers: List<KnownComputer>): Map<ComputerId, String> {
+        val shown = ComputerPageWords.names(computers)
+        return computers.indices.associate { computers[it].id to shown[it] }
+    }
     /** Whether [model] is a row of a computer, and so no name to show. Answers from before [signed] have only that. */
     fun row(model: String) = Does.entries.any { it.model == model }
     fun does(job: ModelJob) = Does.entries.any { it.job == job.at }
@@ -110,8 +118,15 @@ object ComputerAsServer {
     /** The computer can begin to read before a question comes. A service on the internet would be paid for that. */
     fun warms(sv: ModelServer) = sv.computer?.let(desk)?.view?.value?.computer?.let(WhoAnswers::atHome) == true
     fun answersChats(s: Settings, id: ComputerId) = s.of(ModelJob.Chat).computer == id
-    /** Only those that are still connected. */
-    fun settled(s: Settings, connected: Set<ComputerId>): Settings = s.servers.mapNotNull { it.computer }.filter { it !in connected }.fold(s, ::left)
+    /** Only those that are still connected, with the name each has now. */
+    fun settled(s: Settings, connected: Set<ComputerId>, names: Map<ComputerId, String> = emptyMap()): Settings {
+        val left = s.servers.mapNotNull { it.computer }.filter { it !in connected }.fold(s, ::left)
+        if (names.isEmpty()) return left
+        return left.copy(servers = left.servers.map { sv ->
+            val fresh = sv.computer?.let(names::get)?.takeIf { it.isNotBlank() }
+            if (fresh == null || fresh == sv.name) sv else sv.copy(name = fresh)
+        })
+    }
 
     /** At the start of the app. */
     fun start(ctx: Context, scope: CoroutineScope) {
@@ -119,6 +134,11 @@ object ComputerAsServer {
         // A file that cannot be read now says nothing about who is connected.
         desk = { id -> try { ComputerDesk.of(ctx, id).takeIf { it.view.value.computer != null } } catch (_: IOException) { null } }
         val store = ComputerStore.get(ctx)
-        scope.launch { store.changes.map { store.connected() }.filterNotNull().distinctUntilChanged().collect { ids -> Prefs.get(ctx).let { p -> if (settled(p.value, ids) != p.value) p.update { settled(it, ids) } } } }
+        scope.launch {
+            store.changes.map { store.connected()?.let { ids -> ids to runCatching { names(store.book.computers) }.getOrDefault(emptyMap()) } }
+                .filterNotNull().distinctUntilChanged().collect { (ids, names) ->
+                    Prefs.get(ctx).let { p -> if (settled(p.value, ids, names) != p.value) p.update { settled(it, ids, names) } }
+                }
+        }
     }
 }

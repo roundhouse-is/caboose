@@ -95,9 +95,9 @@ class ComputerChatTest {
         }
     }
     private val sv = ModelServer("computer-c-1", ComputerAsServer.url("c-1"), "Studio")
-    private fun rh(line: ComputerLine): Rh {
+    private fun rh(line: ComputerLine, named: String? = hello.name): Rh {
         val store = ComputerStore(File(tmp.newFolder(), "computer"), PlainBox())
-        store.connected("c-1", store.meets("c-1", "key-1", typed = false), hello, 1_798_051_320L)
+        store.connected("c-1", store.meets("c-1", "key-1", typed = false), hello.copy(name = named), 1_798_051_320L)
         val desk = ComputerDesk(store, "c-1", { _, _ -> line }, kept = 200.milliseconds) { 1_798_051_320L }
         ComputerAsServer.desk = { desk }
         return Rh(sv)
@@ -190,8 +190,10 @@ class ComputerChatTest {
         for (c in cases) {
             val name = c["name"]!!.jsonPrimitive.content; val kept = c["kept"]!!.jsonPrimitive.content
             if ("old" !in c) {
+                val computer = c["computer"]?.jsonPrimitive?.content ?: "Studio"
                 val says = c["served"]!!.jsonPrimitive.contentOrNull?.let { "\"model\":\"$it\"," }.orEmpty(); var by: String? = null
-                Rh(sv.copy(name = c["computer"]?.jsonPrimitive?.content ?: "Studio")).also { rh(Keeping(answer = "data: {$says\"choices\":[{\"delta\":{\"content\":\"Yes.\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".toByteArray())) }
+                if (computer.isEmpty()) by = ComputerAsServer.signed(c["served"]!!.jsonPrimitive.contentOrNull, computer)
+                else Rh(sv.copy(name = computer)).also { rh(Keeping(answer = "data: {$says\"choices\":[{\"delta\":{\"content\":\"Yes.\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".toByteArray()), named = computer) }
                     .chat("answers", messages, null, "chat-1") { if (it is ChatEvent.Done) by = it.model }
                 assertEquals(name, kept, by)
             }
@@ -199,6 +201,40 @@ class ComputerChatTest {
             assertEquals(name, c["shows"]!!.jsonPrimitive.contentOrNull, answerModelName(m)); c["wrote"]!!.jsonPrimitive.contentOrNull?.let { assertEquals(name, it, AnswerTag.about(m.mediaPath, m.model!!)) }
             assertFalse(name, AnswerTag.unusual(m.mediaPath, kept, emptyList()))
         }
+    }
+
+    /** When a computer is renamed, new answers carry its current name while older answers keep theirs. */
+    @Test fun aRenamedComputerSignsNewAnswersWithItsNewName() = soon {
+        val store = ComputerStore(File(tmp.newFolder(), "computer"), PlainBox())
+        val pairing = store.meets("c-1", "key-1", typed = false)
+        store.connected("c-1", pairing, hello.copy(name = "Studio"), 1_798_051_320L)
+        val line = Keeping(answer = "data: {\"model\":\"answers\",\"choices\":[{\"delta\":{\"content\":\"Yes.\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".toByteArray())
+        val desk = ComputerDesk(store, "c-1", { _, _ -> line }, kept = 200.milliseconds) { 1_798_051_320L }
+        ComputerAsServer.desk = { desk }
+        val stale = Rh(sv)
+        suspend fun signed(): String? {
+            var by: String? = null
+            stale.chat("answers", messages, null, "chat-1") { if (it is ChatEvent.Done) by = it.model }
+            return by
+        }
+        val old = Message(conversationId = "c", role = "assistant", content = "Yes.", createdAt = 1, mediaPath = AnswerTag.by("answers"), model = signed())
+        assertEquals("Studio", old.model)
+        store.change("c-1", pairing) { it.hears("c-1", hello.copy(name = "Workshop"), 1_798_051_321L) }
+        assertEquals("Workshop", signed())
+        assertEquals("Studio", old.model)
+        store.change("c-1", pairing) { it.hears("c-1", hello.copy(name = null), 1_798_051_322L) }
+        assertEquals("Home computer", signed())
+        assertEquals("Studio", old.model)
+    }
+
+    /** Syncing connected computer names updates the stored server label without changing other fields. */
+    @Test fun settledUpdatesRenamedComputerServerName() {
+        val gateway = ModelServer("first", "https://gateway.example", "Gateway", "key")
+        val there = ComputerAsServer.chosen(Settings(servers = listOf(gateway)).choose(ModelJob.Chat, "coder"), "c-1", "Studio")
+        val renamed = ComputerAsServer.settled(there, setOf("c-1"), mapOf("c-1" to "Workshop"))
+        assertEquals("Workshop", renamed.of(ModelJob.Chat).name)
+        assertEquals(there, ComputerAsServer.settled(there, setOf("c-1")))
+        assertEquals(Settings(servers = listOf(gateway)).choose(ModelJob.Chat, "coder"), ComputerAsServer.settled(renamed, emptySet(), mapOf("c-1" to "Workshop")))
     }
 
     /** What was asked stays the row, so the same computer is not offered for a second opinion. Moved and disconnected the answer keeps its name. */

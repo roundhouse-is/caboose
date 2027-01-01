@@ -58,8 +58,9 @@ private final class Here {}
             return true
         }
     }
-    private func line(_ cuts: [Int] = [], answer: Data = ComputerChatTests.whole, refuses: (() -> (any Error)?)? = nil) throws -> Keeping {
-        let hello = laid(try vector("standing")["hello"], .obj(("computer", .string("c-1"))))
+    private func line(_ cuts: [Int] = [], answer: Data = ComputerChatTests.whole, named: String? = nil, refuses: (() -> (any Error)?)? = nil) throws -> Keeping {
+        let over: JSON = named.map { .obj(("computer", .string("c-1")), ("name", .string($0))) } ?? .obj(("computer", .string("c-1")))
+        let hello = laid(try vector("standing")["hello"], over)
         return Keeping(try #require(ContractReading.read(ComputerHello.self, hello.encoded)), try state(), cuts, answer: answer, refuses: refuses)
     }
     private nonisolated final class Drawer: Sendable {
@@ -162,10 +163,17 @@ private final class Here {}
         for c in cases {
             let name = Comment(rawValue: c["name"]?.text ?? ""), kept = c["kept"]?.text
             if c["old"] == nil {
-                let says = c["served"]?.text.map { "\"model\":\"\($0)\"," } ?? "", body = "data: {\(says)\"choices\":[{\"delta\":{\"content\":\"Yes.\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
-                _ = try server(line(answer: Data(body.utf8))); let desk = desk
-                let server = Server(url: ComputerAsServer.url("c-1"), key: "", name: c["computer"]?.text ?? "Studio", desks: { _ in desk }); var by: String?
-                for try await e in server.chat(ChatRequest(model: "answers", messages: hallo, session: "chat-1", maxOut: nil, intent: "interactive")) { if case .done(_, let m) = e { by = m } }
+                let computer = c["computer"]?.text ?? "Studio"
+                let by: String?
+                if computer.isEmpty {
+                    by = ComputerAsServer.signed(c["served"]?.text, computer)
+                } else {
+                    let says = c["served"]?.text.map { "\"model\":\"\($0)\"," } ?? "", body = "data: {\(says)\"choices\":[{\"delta\":{\"content\":\"Yes.\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+                    _ = try server(line(answer: Data(body.utf8), named: computer)); let desk = desk
+                    let server = Server(url: ComputerAsServer.url("c-1"), key: "", name: computer, desks: { _ in desk }); var seen: String?
+                    for try await e in server.chat(ChatRequest(model: "answers", messages: hallo, session: "chat-1", maxOut: nil, intent: "interactive")) { if case .done(_, let m) = e { seen = m } }
+                    by = seen
+                }
                 #expect(by == kept, name)
             }
             let e = Entry(order: 0, role: .assistant, text: "Yes."); e.asked = "answers"; e.model = kept
@@ -174,6 +182,40 @@ private final class Here {}
             e.another = "answers"; #expect(e.foot == "", "its name stands above it: \(name)")
             if let wrote = c["wrote"]?.text, kept == "Studio" { #expect(e.about?.hasPrefix(wrote) == true, name) }
         }
+    }
+
+    /// When a computer is renamed, new answers carry its current name while older answers keep theirs.
+    @Test func aRenamedComputerSignsNewAnswersWithItsNewName() async throws {
+        let answer = Data(#"data: {"model":"answers","choices":[{"delta":{"content":"Yes."},"finish_reason":"stop"}]}"#.utf8) + Data("\n\ndata: [DONE]\n\n".utf8)
+        let line = try line(answer: answer, named: "Studio")
+        let store = ComputerStore(home.appending(path: UUID().uuidString), keys: Drawer().box)
+        let pairing = try store.meets("c-1", key: "key-1", typed: false)
+        try store.connected("c-1", pairing, line.its, now: Self.now)
+        let desk = ComputerDesk(store, "c-1", line: { _, _ in line }, kept: .milliseconds(200), now: { Self.now })
+        let stale = Server(url: ComputerAsServer.url("c-1"), key: "", name: "Studio", desks: { _ in desk })
+        func signed() async throws -> String? {
+            var by: String?
+            for try await e in stale.chat(ChatRequest(model: "answers", messages: hallo, session: "chat-1", maxOut: nil, intent: "interactive")) { if case .done(_, let m) = e { by = m } }
+            return by
+        }
+        let old = Entry(order: 0, role: .assistant, text: "Yes."); old.asked = "answers"; old.model = try await signed()
+        #expect(old.model == "Studio")
+        try store.change("c-1", pairing) { _ = $0.hears("c-1", ComputerHello(contract: line.its.contract, app: line.its.app, computer: "c-1", name: "Workshop", language: line.its.language, standing: .in, can: line.its.can), now: Self.now + 1) }
+        #expect(try await signed() == "Workshop")
+        #expect(old.model == "Studio")
+        try store.change("c-1", pairing) { _ = $0.hears("c-1", ComputerHello(contract: line.its.contract, app: line.its.app, computer: "c-1", name: nil, language: line.its.language, standing: .in, can: line.its.can), now: Self.now + 2) }
+        #expect(try await signed() == "Home computer")
+        #expect(old.model == "Studio")
+    }
+
+    /// Syncing connected computer names updates the stored server label without changing other fields.
+    @Test func settledUpdatesRenamedComputerServerName() {
+        var gateway = Settings(); gateway.servers = [ModelServer(url: "https://gateway.example", name: "Gateway")]; gateway = gateway.choosing(.chat, "coder", on: ModelServer.first)
+        let there = ComputerAsServer.chosen(gateway, "c-1", "Studio")
+        let renamed = ComputerAsServer.settled(there, ["c-1"], names: ["c-1": "Workshop"])
+        #expect(renamed.of(.chat).name == "Workshop")
+        #expect(ComputerAsServer.settled(there, ["c-1"]) == there)
+        #expect(ComputerAsServer.settled(renamed, [], names: ["c-1": "Workshop"]) == gateway)
     }
 
     /// What was asked stays the row, so the same computer is not offered for a second opinion. Moved and disconnected the answer keeps its name.

@@ -17,6 +17,15 @@ nonisolated enum ComputerAsServer {
         guard let served else { return name.isEmpty ? nil : name }
         return row(served) && !name.isEmpty ? name : served
     }
+    /// The computer's current display name, or `fallback` if it is no longer known.
+    @MainActor static func currentName(_ desk: ComputerDesk, fallback: String) -> String {
+        desk.view.computer == nil ? fallback : desk.name
+    }
+    /// The current display name of each connected computer.
+    static func names(_ computers: [KnownComputer]) -> [ComputerId: String] {
+        let shown = ComputerPageWords.names(computers)
+        return Dictionary(uniqueKeysWithValues: computers.indices.map { (computers[$0].id, shown[$0]) })
+    }
     /// Whether `model` is a row of a computer, and so no name to show. Answers from before `signed` have only that.
     static func row(_ model: String?) -> Bool { all.contains { $0.model == model } }
     static func does(_ job: Job) -> Bool { all.contains { $0.job == (job == .second || job == .research ? .chat : job) } }
@@ -98,8 +107,18 @@ nonisolated enum ComputerAsServer {
     /// Who has the chats after `left`. Blank when nobody does.
     static func after(_ s: Settings, _ id: ComputerId) -> String { left(s, id).of(.chat).name }
     static func answersChats(_ s: Settings, _ id: ComputerId) -> Bool { s.of(.chat).computer == id }
-    /// Only those that are still connected.
-    static func settled(_ s: Settings, _ connected: Set<ComputerId>) -> Settings { s.servers.compactMap(\.computer).filter { !connected.contains($0) }.reduce(s, left) }
+    /// Only those that are still connected, with the name each has now.
+    static func settled(_ s: Settings, _ connected: Set<ComputerId>, names: [ComputerId: String] = [:]) -> Settings {
+        var next = s.servers.compactMap(\.computer).filter { !connected.contains($0) }.reduce(s, left)
+        guard !names.isEmpty else { return next }
+        next.servers = next.servers.map { sv in
+            guard let id = sv.computer, let fresh = names[id], !fresh.isEmpty, fresh != sv.name else { return sv }
+            var updated = sv
+            updated.name = fresh
+            return updated
+        }
+        return next
+    }
 }
 
 nonisolated extension Settings {
