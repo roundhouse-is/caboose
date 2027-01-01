@@ -55,16 +55,16 @@ class RealtimeProbeTest {
 
     private class Fake(models: String, var endpoint: Endpoint = Endpoint.UPGRADE, var realtime: String? = null) : AutoCloseable {
         val server = MockWebServer()
-        val paths: MutableList<String> = Collections.synchronizedList(mutableListOf())
+        private val rawPaths: MutableList<String> = Collections.synchronizedList(mutableListOf())
         private val models = models
         /** What it says of a model beyond its list, as llama.cpp does. */
         var voices: String? = null
-        val said: MutableList<String> = Collections.synchronizedList(mutableListOf())
+        private val rawSaid: MutableList<String> = Collections.synchronizedList(mutableListOf())
         init {
             server.dispatcher = object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest): MockResponse {
                     val path = request.path.orEmpty()
-                    paths += path
+                    rawPaths += path
                     return when {
                         path == "/v1/models" -> MockResponse().setBody(models)
                         path.startsWith("/v1/realtime") -> when (endpoint) {
@@ -88,7 +88,7 @@ class RealtimeProbeTest {
                             }
                         }
                         path.startsWith("/props?model=") && voices != null -> MockResponse().setBody(voices!!)
-                        path == "/v1/audio/speech" -> { said += request.body.readUtf8(); MockResponse().setHeader("Content-Type", "audio/pcm;rate=24000;encoding=signed-int;bits=16").setBody(okio.Buffer().write(ByteArray(480))) }
+                        path == "/v1/audio/speech" -> { rawSaid += request.body.readUtf8(); MockResponse().setHeader("Content-Type", "audio/pcm;rate=24000;encoding=signed-int;bits=16").setBody(okio.Buffer().write(ByteArray(480))) }
                         else -> MockResponse().setResponseCode(404)
                     }
                 }
@@ -97,8 +97,10 @@ class RealtimeProbeTest {
             server.start()
         }
         val url get() = server.url("/").toString().trimEnd('/')
-        val probes get() = paths.filter { it.startsWith("/v1/realtime") }
-        val modelProbes get() = paths.filter { it.startsWith("/v1/realtime?model=") }
+        val paths get() = synchronized(rawPaths) { rawPaths.toList() }
+        val said get() = synchronized(rawSaid) { rawSaid.toList() }
+        val probes get() = synchronized(rawPaths) { rawPaths.filter { it.startsWith("/v1/realtime") } }
+        val modelProbes get() = synchronized(rawPaths) { rawPaths.filter { it.startsWith("/v1/realtime?model=") } }
         override fun close() = server.shutdown()
     }
 
