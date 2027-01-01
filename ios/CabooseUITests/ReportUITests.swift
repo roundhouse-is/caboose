@@ -124,8 +124,22 @@ final class ReportUITests: ScreenTest {
         tap("Report this answer")
         XCTAssert(app.navigationBars["Report"].waitForExistence(timeout: patience))
 
+        let nav = app.navigationBars["Report"]
+        let send = app.buttons["Send by mail"]
+        XCTAssert(send.waitForExistence(timeout: patience))
+        settled(send)
+        // Drag inside the scroll area above the pinned footer, since app.swipeUp() hits the footer buttons at AX5.
+        func scrollUp() {
+            let fromY = send.frame.minY - 24
+            let toY = nav.frame.maxY + 24
+            guard fromY > toY else { return }
+            let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.midX, dy: fromY))
+            let end = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.midX, dy: toY))
+            start.press(forDuration: 0.05, thenDragTo: end)
+        }
+
         let field = app.textFields["What is wrong with the answer?"]
-        for _ in 0..<4 where !field.isHittable { app.swipeUp() }
+        for _ in 0..<4 where !field.isHittable { scrollUp() }
         focus(field)
         let keys = app.keyboards.firstMatch
         XCTAssert(keys.waitForExistence(timeout: patience))
@@ -133,8 +147,6 @@ final class ReportUITests: ScreenTest {
         write(draft)
         settled(field)
 
-        let nav = app.navigationBars["Report"]
-        let send = app.buttons["Send by mail"]
         XCTAssert(send.waitForExistence(timeout: patience) && send.isHittable && send.isEnabled, "Send by mail is not reachable while typing")
         XCTAssertLessThanOrEqual(send.frame.maxY, keys.frame.minY + 1, "Send by mail is covered by the keyboard")
         XCTAssertGreaterThanOrEqual(field.frame.minY, nav.frame.maxY - 1, "The top of the field is under the navigation bar")
@@ -144,11 +156,12 @@ final class ReportUITests: ScreenTest {
         XCTAssertEqual(field.value as? String, draft)
 
         let top = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.3))
-        top.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.85)))
+        top.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.98)))
         XCTAssert(nav.exists, "The words are lost with the page")
         if keys.exists {
             let heading = app.staticTexts["This goes with it"]
-            if heading.waitForExistence(timeout: 2), heading.isHittable { heading.tap() }
+            for _ in 0..<4 where keys.exists && !(heading.exists && heading.isHittable && heading.frame.midY < send.frame.minY) { scrollUp() }
+            if keys.exists, heading.waitForExistence(timeout: 2), heading.isHittable, heading.frame.midY < send.frame.minY { heading.tap() }
         }
         XCTAssert(keys.waitForNonExistence(timeout: patience), "The keyboard did not close")
         let share = app.buttons["Share with the picture"]
