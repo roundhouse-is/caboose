@@ -307,8 +307,9 @@ final class ActionsDesk {
                 }
             }
             if f.isHealth {
+                let ended = Set(f.told.endedMedicines)
                 let trips = s.patient.isEmpty ? PackDesk.away(store.folders, zone, today) : []
-                for e in s.medicines where e.sure && !e.gone {
+                for e in s.medicines where e.sure && !e.gone && !ended.contains(e.id) {
                     let info = HealthOrders.parseInfo(e)
                     let plan = HealthOrders.plan(name: e.value, info: info, region: region, closed: HealthOrders.closed(s.notices), patient: s.patient, trips: trips)
                     guard let title = plan.turnTitle, let due = plan.turnDue else { continue }

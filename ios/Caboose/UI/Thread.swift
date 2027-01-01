@@ -614,13 +614,40 @@ struct EntryView: View {
                                folder: f.map { "Also add to \($0.shown)" } ?? "", onFolder: { if let f { for p in steps { chat.addCalendarReceiptToFolder(p.step, to: f) } } })
             .padding(.vertical, 4)
     }
+    private var explainRef: ExplainRef? {
+        ExplainChats.of(chat.chat?.id, chat.app.links)
+    }
+    private var isFirstExplainAnswer: Bool {
+        guard explainRef != nil, entry.role == .assistant, entry.kind == .text, !entry.text.isEmpty else { return false }
+        let idx = HealthHub.firstExplainAssistantIndex(entries: chat.entries.map {
+            (role: $0.role == .assistant ? "assistant" : "user", isText: $0.kind == .text, hasText: !$0.text.isEmpty)
+        })
+        guard let idx else { return false }
+        return chat.entries[idx].id == entry.id
+    }
     private var answer: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let explain = isFirstExplainAnswer ? explainRef : nil
+        return VStack(alignment: .leading, spacing: 8) {
             let results = EventResults.may(entry) ? chat.results : [], behind = CardsAside.behind(entry.steps)
             if !entry.steps.isEmpty, !WeatherTool.alone(entry.steps) { TrackView(steps: entry.steps, track: chat.tracks ? { chat.keepTrack(of: $0) } : nil, folders: chat.temporary ? [] : chat.app.store.folders, add: { chat.add($0, to: $1) }, temporary: chat.temporary, privateBrowser: chat.app.settings.privateBrowser, behind: behind.sorted().map { entry.steps[$0] }) { s in AnyView(AnswerCards(steps: [s], said: "", chat: chat) { _, _ in }) } }
             ForEach(results.filter { $0.home == entry.id.uuidString && !$0.events.isEmpty }) { result($0) }
             receipts(gone: false, Set(results.flatMap(\.rows).map(\.id)))
-            if !entry.text.isEmpty { let shown = IdWords.plain(entry.text, IdWords.names(entry.text, entry.steps, chat.app.store.folders)); WithAnswerPlaces(answer: shown, steps: entry.steps) { MarkdownView(text: CalendarText.shown(shown), charts: true) } }
+            if let explain {
+                let targetFolder = explain.leads ? chat.app.store.folder(explain.folder) : nil
+                let meta = HealthHub.explainPaperMeta(ref: explain, mails: targetFolder?.mails ?? [], entries: targetFolder?.entries ?? [])
+                let savedAlready = targetFolder?.told.savedExplains["\(explain.mail)"] != nil
+                ExplainReportCard(
+                    text: CalendarText.shown(entry.text),
+                    ref: explain,
+                    paperMeta: meta,
+                    region: HealthRegion.current,
+                    alreadySaved: savedAlready,
+                    onSaveToPaper: targetFolder.map { f in { summary in
+                        _ = chat.app.folders.work.saveExplainSummary(f, mailId: explain.mail, summary: summary)
+                    } }
+                )
+                .id(entry.id)
+            } else if !entry.text.isEmpty { let shown = IdWords.plain(entry.text, IdWords.names(entry.text, entry.steps, chat.app.store.folders)); WithAnswerPlaces(answer: shown, steps: entry.steps) { MarkdownView(text: CalendarText.shown(shown), charts: true) } }
             AnswerCards(steps: entry.steps, said: entry.text, chat: chat) { chat.change(card: $1, at: $0, of: entry) }
             ForEach(SetUpLinkTool.offers(entry.steps)) { s in if let o = s.setUp { SetUpCardView(step: s, offer: o, chat: chat, entry: entry).padding(.vertical, 4) } }
             SearchSourceLine(steps: entry.steps, temporary: chat.temporary, privateBrowser: chat.app.settings.privateBrowser)
@@ -648,9 +675,6 @@ struct EntryView: View {
                 if newest, let f = aloud.fault { Text(f).voice(.small, Ink.redText) }
                 if newest, let next = chat.next { Text(next).voice(.small, Ink.faint) }
                 if newest { FolderOfferLine(chat: chat, answer: entry) }
-                if newest, !chat.busy, let ref = ExplainChats.of(chat.chat?.id, chat.app.links) {
-                    ExplainCallCard(ref: ref, region: HealthRegion.current)
-                }
                 if newest { connOffers }
             }
         }

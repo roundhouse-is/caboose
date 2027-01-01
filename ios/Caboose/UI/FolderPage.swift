@@ -197,6 +197,8 @@ struct FolderPage: View {
     @State private var rolePerson: FolderEntry?
     @State private var bookingEntry: FolderEntry?
     @State private var findDoctorTarget: FindDoctorTarget?
+    @State private var healthDest: HealthDest?
+    @State private var reviewEditingMedicine: FolderEntry?
     private struct FindDoctorTarget: Identifiable { let id = UUID(); var kind = "" }
     /// Add a doctor, or one of Your doctors to change.
     private struct DoctorTarget: Identifiable { let id = UUID(); var entry: FolderEntry? }
@@ -242,6 +244,7 @@ struct FolderPage: View {
         medCamera = false; medFiles = false; reviewingMedicine = false; linkingMedicine = nil
         editingPractice = false; selectedDiagnosis = nil; addingPerson = false
         rolePerson = nil; bookingEntry = nil; findDoctorTarget = nil; doctorTarget = nil; instead = nil
+        healthDest = nil; reviewEditingMedicine = nil
         addReceipt = false; whereOpen = false; connecting = false; statementPick = false; statementState = nil
         if app.shop.tracking == id { app.shop.tracking = nil }
         if app.shop.findResult != nil { app.shop.findResult = nil }
@@ -501,7 +504,7 @@ struct FolderPage: View {
                 FolderPickBar(count: picked.count, onMove: { if !picked.isEmpty { moving = FolderMoveTarget.of(mails: pickedMails()) } }, onOut: { let l = pickedMails(); picking = false; picked = []; if !l.isEmpty { notThese(l) } }, onCancel: { picking = false; picked = [] })
             }
         }
-            .modifier(FolderWorkHost(asking: asking, name: folder?.shown ?? "Folder", box: boxed))
+            .modifier(FolderWorkHost(asking: asking, name: folder?.shown ?? "Folder", box: boxed, placeholder: folder?.isHealth == true ? HealthWords.askAboutYourHealth : "Message"))
             .modifier(RetakesPaper(folder: folder, state: $retake) { swap in
                 guard let folder else { return }
                 back = Back(said: "The new picture is in, and the poor one is out") { Task { await desk.act(folder) { await $0.undo(folder, mails: swap.undo) } } }
@@ -596,6 +599,19 @@ struct FolderPage: View {
     private func healthSheets<V: View>(_ content: V) -> some View {
         content
             .sheetUnderLock(item: $editingMedicine) { medicineSheet($0) }
+            .sheetUnderLock(item: $reviewEditingMedicine) { e in
+                if let folder {
+                    ReviewCourseEditSheet(entry: e) { course, days, end in
+                        let old = desk.work.setHealthEntryCourse(folder, entryId: e.id, course: course, durationDays: days, endDate: end)
+                        if !old.isEmpty {
+                            back = Back(said: "Saved") { Task { await desk.act(folder) { await $0.undo(folder, entries: old) } } }
+                        }
+                    }
+                }
+            }
+            .navigationDestination(item: $healthDest) { dest in
+                healthDestination(dest)
+            }
             .choices($addingMedicine, HealthWords.addMedicine) { medicineWays }
             .modifier(PageCamera(open: $medCamera, take: medicineShot, failed: { back = Back(said: "The camera did not work. Try again.", undo: nil) }, refused: $medCameraOff))
             .fileImporter(isPresented: $medFiles, allowedContentTypes: [.pdf, .image], onCompletion: medicineFile)
@@ -825,6 +841,15 @@ struct FolderPage: View {
                 onToggleChronic: {
                     let old = desk.work.toggleChronic(folder, entryIds: row.entries.map(\.id))
                     back = Back(said: "Saved") { Task { await desk.act(folder) { await $0.undo(folder, entries: old) } } }
+                },
+                onMoveToFindings: {
+                    var old: [FolderEntry] = []
+                    for entryId in row.entries.map(\.id) {
+                        old += desk.work.recategorizeHealthEntry(folder, entryId: entryId, to: .finding)
+                    }
+                    if !old.isEmpty {
+                        back = Back(said: HealthWords.categoryChanged) { Task { await desk.act(folder) { await $0.undo(folder, entries: old) } } }
+                    }
                 },
                 onOpenPaper: { read($0) },
                 onExplain: explainAction
@@ -1631,76 +1656,19 @@ struct FolderPage: View {
                 if let held = pack.held, held.at == .below { PackRow(folder: f.id, held: held).padding(.top, 12).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
             } else if trip != nil || !stops.isEmpty { Rows(of: f) { days(trip, tripActs(open), stops) } }
             if f.isHealth {
-                YourDoctorsPart(folder: f, open: open, onPractice: { editingPractice = true }, onDoctor: { doctorTarget = DoctorTarget(entry: $0) },
-                                onAdd: { doctorTarget = DoctorTarget(entry: nil) })
-                if open {
-                    HealthCheckPart(
-                        folder: f,
-                        state: state,
-                        onKeep: { e in
-                            let old = desk.work.keepWaiting(f, entryId: e.id)
-                            back = Back(said: "Saved") { Task { await desk.act(f) { await $0.undo(f, entries: old) } } }
-                        },
-                        onNotRight: { e in takeOut(e, "Taken out") },
-                        onOpenPaper: { read($0) }
-                    )
-                }
-                HealthMedicinesPart(
+                HealthOverviewHub(
                     folder: f,
                     state: state,
                     open: open,
                     region: HealthRegion.current,
-                    cardMedicine: f.isHealth && state.stepCards.isEmpty ? nearestMedicineTurn(f)?.entry.id : nil,
-                    onAdd: addMedicine,
-                    onEdit: { editingMedicine = MedicineSheetTarget(entry: $0) },
+                    trips: desk.work.away(f, state),
+                    onNavigate: { healthDest = $0 },
                     onOrder: { orderingMedicine = $0 },
                     onOrdered: { markMedicineOrdered(f, $0) },
                     onCollected: { markMedicineCollected(f, $0) },
-                    onPractice: { editingPractice = true },
-                    onLink: { linkingMedicine = $0 }
-                )
-                HealthPracticePart(
-                    folder: f,
-                    state: state,
-                    open: open,
-                    onChangePage: { editingPractice = true },
-                    onNotRight: { e in takeOut(e, "Taken out") },
-                    onRemind: { e in _ = desk.word(f) { $0.remindOffer(f, e) } }
-                )
-                HealthDiagnosesPart(state: state) { selectedDiagnosis = $0 }
-                HealthPeoplePart(
-                    folder: f, state: state, open: open, region: HealthRegion.current,
-                    canSearch: app.caps.tools && Tools.named("web_search").map { app.settings.level($0) != .off } == true,
-                    onAddPerson: { addingPerson = true },
-                    onRole: { rolePerson = $0 },
-                    onFind: { kind in findDoctorTarget = FindDoctorTarget(kind: kind) },
-                    notForMe: notSuggested.map(\.place),
-                    onMyDoctor: { e in
-                        let info = DoctorFind.decodeCandidate(e.plan ?? "")
-                        let kind = info.searched.isBlank ? HealthWords.kindKey(info.kind) : info.searched
-                        if let own = desk.work.ownOfKind(f, kind.isBlank ? "doctor" : kind) {
-                            instead = Instead(entry: e, name: own.value)
-                        } else { myDoctor(e, replace: false) }
-                    },
-                    onBook: { e in bookingEntry = e },
-                    onNotForMe: { info in
-                        let p = DoctorFind.place(info)
-                        let undo = NotSuggestedStore(context: app.store.context).add(p)
-                        back = Back(said: NotForMe.note(p.name), undo: undo)
-                    },
-                    onSuggestAgain: { p in
-                        let undo = NotSuggestedStore(context: app.store.context).remove(p)
-                        back = Back(said: "\(NotForMe.suggestAgain): \(p.name)", undo: undo)
-                    },
-                    onSearchFurther: { any in
-                        if let spec = app.folders.doctorSpec(f.id) {
-                            let next = DoctorDesk.Spec(kind: spec.kind, custom: spec.custom, town: spec.town, region: spec.region,
-                                insurance: any ? "" : spec.insurance, languages: spec.languages, depth: min(spec.depth * 2, 20),
-                                language: spec.language, nearHere: spec.nearHere)
-                            app.folders.findDoctors(f, spec: next)
-                        }
-                    },
-                    onStopSearch: { app.folders.stopDoctors(f.id) }
+                    onMarkBooked: { markCareStepBooked(f, $0) },
+                    onBook: { bookFollowUp(f, $0) },
+                    onArchiveEpisode: { archiveEpisode(f, $0) }
                 )
             }
             // An order page says what was paid once, in its Paid row; an expense list there repeated it with the payment service as payee.
@@ -1740,6 +1708,7 @@ struct FolderPage: View {
     }
     /// The numbers, the timeline, the papers and the mails.
     @ViewBuilder private func sources(_ f: Folder, _ sp: ShopPage?, _ open: Bool, _ acts: FolderActs, _ threads: [Conversation]) -> some View {
+        if !f.isHealth {
         // The numbers that the summary offers to copy are not said twice. A trip and a health folder have no summary.
         let hideNumbers = trip(f) != nil || f.isHealth || sp?.isShopping == true || sp?.isOrder == true
         let shown = hideNumbers ? [] : Set(ManyWords.key(state.numbers).map(\.id))
@@ -1778,6 +1747,7 @@ struct FolderPage: View {
         }
         if open, !state.waiting.isEmpty { part("Not sure about") { FirstFew(all: state.waiting) { waits(f, $0).plainRow() } } }
         if open, sp?.isShopping != true, let remind, let leave { FolderSwitch(folder: f, remind: remind, leave: leave).padding(.top, 24).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
+        }
     }
     private func myDoctor(_ e: FolderEntry, replace: Bool) {
         guard let folder, let was = desk.word(folder, { $0.myDoctor(folder, entryId: e.id, replace: replace) }) else { return }
@@ -2054,27 +2024,26 @@ struct FolderPage: View {
                 }
             }
             if let held = pack.held, held.at == .above { PackRow(folder: f.id, held: held) }
-            ForEach(Array(state.stepCards.enumerated()), id: \.element.id) { i, e in
-                stepCard(e).id(i == 0 ? AnyHashable(FolderSpot.Part.next) : AnyHashable("step-\(e.id)"))
-                if f.state == .kept, e.yours {
-                    Pair {
-                        if FolderReply.canReply(state, e) {
-                            Button("Reply") { replying = e }.buttonStyle(MainButton()).accessibilityLabel("Reply: \(e.words)")
+            if !f.isHealth {
+                ForEach(Array(state.stepCards.enumerated()), id: \.element.id) { i, e in
+                    stepCard(e).id(i == 0 ? AnyHashable(FolderSpot.Part.next) : AnyHashable("step-\(e.id)"))
+                    if f.state == .kept, e.yours {
+                        Pair {
+                            if FolderReply.canReply(state, e) {
+                                Button("Reply") { replying = e }.buttonStyle(MainButton()).accessibilityLabel("Reply: \(e.words)")
+                            }
+                            // A bill to pay is done once it is paid, so its card says so, as the main action.
+                            if e.label == FolderBill.pay {
+                                Button("I paid it") { did(f, step: e) }.buttonStyle(MainButton()).accessibilityLabel("I paid it: \(e.words)")
+                            } else {
+                                Button(CoverPart.button(e)) { did(f, step: e) }.buttonStyle(OutlineButton()).accessibilityLabel("\(CoverPart.button(e)): \(e.words)")
+                            }
                         }
-                        // A bill to pay is done once it is paid, so its card says so, as the main action.
-                        if e.label == FolderBill.pay {
-                            Button("I paid it") { did(f, step: e) }.buttonStyle(MainButton()).accessibilityLabel("I paid it: \(e.words)")
-                        } else {
-                            Button(CoverPart.button(e)) { did(f, step: e) }.buttonStyle(OutlineButton()).accessibilityLabel("\(CoverPart.button(e)): \(e.words)")
+                        if let turn = remind?.openTurn(e.id) {
+                            Button("Later") { later(turn) }.buttonStyle(OutlineButton()).accessibilityLabel("Later, remind me tomorrow")
                         }
-                    }
-                    if let turn = remind?.openTurn(e.id) {
-                        Button("Later") { later(turn) }.buttonStyle(OutlineButton()).accessibilityLabel("Later, remind me tomorrow")
                     }
                 }
-            }
-            if state.stepCards.isEmpty, f.isHealth, let dueMed = nearestMedicineTurn(f) {
-                healthTurnCard(f, dueMed.entry, dueMed.plan).id(FolderSpot.Part.next)
             }
         }
         // It runs without a card as well: a return or a check-out can be the next to come. The page can come back long after it was left, with
@@ -2097,54 +2066,210 @@ struct FolderPage: View {
             }
         }
     }
-    private func nearestMedicineTurn(_ f: Folder) -> (entry: FolderEntry, plan: HealthOrders.OrderPlan)? {
-        let region = HealthRegion.current
-        let closed = HealthOrders.closed(state.given)
-        let trips = desk.work.away(f, state)
-        return HealthOrders.sorted(state.medicines, region: region, closed: closed, trips: trips).compactMap { entry -> (FolderEntry, HealthOrders.OrderPlan)? in
-            let p = HealthOrders.plan(name: entry.value, info: HealthOrders.parseInfo(entry), region: region, closed: closed, trips: trips)
-            return p.turnTitle != nil && p.turnDue != nil ? (entry, p) : nil
-        }.first
+    private var healthUndoBar: AnyView? {
+        guard let back else { return nil }
+        return AnyView(
+            UndoBar(
+                said: back.said,
+                undo: back.undo.map { fn in { fn(); self.back = nil } },
+                open: back.open.map { fn in { fn(); self.back = nil } },
+                gone: { self.back = nil }
+            )
+        )
     }
-    private func healthTurnCard(_ f: Folder, _ entry: FolderEntry, _ plan: HealthOrders.OrderPlan) -> some View {
-        let info = HealthOrders.parseInfo(entry)
-        return VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 6) {
-                Stencil("Your turn", Ink.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(plan.turnTitle ?? "").voice(.strong)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let d = plan.turnDue {
-                    let day = HealthOrders.shortDay(d)
-                    let line = info.stage == "collect"
-                        ? (HealthRegion.current.uppercased() == "DE" ? HealthWords.pickUpByLine(day) : HealthWords.collectByLine(day))
-                        : HealthWords.orderByLine(day)
-                    Text(line).voice(.body)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if let line = plan.line {
-                    Text(line).voice(.small, Ink.soft)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+    private func markMedicineEnded(_ f: Folder, _ e: FolderEntry, said: String) {
+        let was = desk.work.markMedicineEnded(f, entryId: e.id)
+        back = Back(said: said) { desk.work.restoreEndedMedicines(f, was) }
+    }
+    private func restoreMedicineEntry(_ f: Folder, _ e: FolderEntry) {
+        let was = desk.work.restoreMedicine(f, entryId: e.id)
+        back = Back(said: "Restored") { desk.work.restoreEndedMedicines(f, was) }
+    }
+    private func markCareStepBooked(_ f: Folder, _ e: FolderEntry) {
+        let was = desk.work.markCareStepBooked(f, entryId: e.id)
+        back = Back(said: HealthWords.booked) { desk.work.restoreBookedCareSteps(f, was) }
+    }
+    private func hideCareStep(_ f: Folder, _ e: FolderEntry) {
+        let was = desk.work.hideCareStep(f, entryId: e.id)
+        back = Back(said: HealthWords.hidden) { desk.work.restoreHiddenCareSteps(f, was) }
+    }
+    private func bookFollowUp(_ f: Folder, _ e: FolderEntry) {
+        if let ref = state.given.first(where: { $0.kind == .person && $0.label == "referral" && !$0.gone && $0.mail == e.mail }) {
+            findDoctorTarget = FindDoctorTarget(kind: ref.value)
+        } else {
+            let info = HealthOrders.parseCareStep(e)
+            addRequest = AddRequest(choice: .event, day: Day(e.due) ?? Day(info.due))
+        }
+    }
+    private func archiveEpisode(_ f: Folder, _ sourceId: Int) {
+        let was = desk.work.archiveEpisode(f, sourceId: sourceId)
+        back = Back(said: HealthWords.archived) { desk.work.restoreArchivedEpisodes(f, was) }
+    }
+    private func restoreEpisode(_ f: Folder, _ sourceId: Int) {
+        let was = desk.work.restoreEpisode(f, sourceId: sourceId)
+        back = Back(said: "Restored") { desk.work.restoreArchivedEpisodes(f, was) }
+    }
+    @ViewBuilder private func healthDestination(_ dest: HealthDest) -> some View {
+        if let f = folder, f.isHealth, !isHealthLocked {
+            let open = f.state == .kept
+            let canSearch = app.caps.tools && Tools.named("web_search").map { app.settings.level($0) != .off } == true
+            switch dest {
+            case .review:
+                HealthReviewPage(
+                    folder: f,
+                    state: state,
+                    open: open,
+                    canExplain: { canExplain($0) },
+                    onOpenPaper: { read($0) },
+                    onExplain: { explainPaper(f, $0) },
+                    onAddSelected: { ids in
+                        let old = desk.work.keepWaitingBatch(f, entryIds: ids)
+                        if !old.isEmpty {
+                            back = Back(said: HealthWords.addedCount(ids.count)) { Task { await desk.act(f) { await $0.undo(f, entries: old) } } }
+                        }
+                    },
+                    onSkip: { ids in
+                        let old = desk.work.skipWaitingBatch(f, entryIds: ids)
+                        if !old.isEmpty {
+                            back = Back(said: HealthWords.skippedCount(old.count)) { Task { await desk.act(f) { await $0.undo(f, entries: old) } } }
+                        }
+                    },
+                    onEditMedicine: { reviewEditingMedicine = $0 },
+                    onChangeCategory: { entry, target in
+                        let old = desk.work.recategorizeHealthEntry(f, entryId: entry.id, to: target)
+                        if !old.isEmpty {
+                            back = Back(said: HealthWords.categoryChanged) { Task { await desk.act(f) { await $0.undo(f, entries: old) } } }
+                        }
+                    },
+                    undoBar: healthUndoBar
+                )
+            case .medicines:
+                HealthMedicinesPage(
+                    folder: f,
+                    state: state,
+                    open: open,
+                    region: HealthRegion.current,
+                    trips: desk.work.away(f, state),
+                    onAdd: addMedicine,
+                    onEdit: { editingMedicine = MedicineSheetTarget(entry: $0) },
+                    onOrder: { orderingMedicine = $0 },
+                    onOrdered: { markMedicineOrdered(f, $0) },
+                    onCollected: { markMedicineCollected(f, $0) },
+                    onFinish: { markMedicineEnded(f, $0, said: HealthWords.finished) },
+                    onStop: { markMedicineEnded(f, $0, said: HealthWords.stopped) },
+                    onRemove: { takeOut($0, HealthWords.removedEntry) },
+                    onRestore: { restoreMedicineEntry(f, $0) },
+                    onPractice: { editingPractice = true },
+                    onLink: { linkingMedicine = $0 },
+                    undoBar: healthUndoBar
+                )
+            case .conditions:
+                HealthConditionsPage(
+                    state: state,
+                    open: open,
+                    canExplain: { canExplain($0) },
+                    onTapDiagnosis: { selectedDiagnosis = $0 },
+                    onChangeCategory: { entry, target in
+                        let old = desk.work.recategorizeHealthEntry(f, entryId: entry.id, to: target)
+                        if !old.isEmpty {
+                            back = Back(said: HealthWords.categoryChanged) { Task { await desk.act(f) { await $0.undo(f, entries: old) } } }
+                        }
+                    },
+                    onOpenPaper: { read($0) },
+                    onExplain: { explainPaper(f, $0) },
+                    onRemove: { takeOut($0, HealthWords.removedEntry) },
+                    undoBar: healthUndoBar
+                )
+            case .careTeam:
+                HealthCareTeamPage(
+                    folder: f,
+                    state: state,
+                    open: open,
+                    region: HealthRegion.current,
+                    canSearch: canSearch,
+                    notForMe: notSuggested.map(\.place),
+                    onPractice: { editingPractice = true },
+                    onDoctor: { doctorTarget = DoctorTarget(entry: $0) },
+                    onAddDoctor: { doctorTarget = DoctorTarget(entry: nil) },
+                    onNotRightNotice: { takeOut($0, "Taken out") },
+                    onRemindNotice: { e in _ = desk.word(f) { $0.remindOffer(f, e) } },
+                    onAddPerson: { addingPerson = true },
+                    onRole: { rolePerson = $0 },
+                    onFind: { kind in findDoctorTarget = FindDoctorTarget(kind: kind) },
+                    onMyDoctor: { e in
+                        let info = DoctorFind.decodeCandidate(e.plan ?? "")
+                        let kind = info.searched.isBlank ? HealthWords.kindKey(info.kind) : info.searched
+                        if let own = desk.work.ownOfKind(f, kind.isBlank ? "doctor" : kind) {
+                            instead = Instead(entry: e, name: own.value)
+                        } else { myDoctor(e, replace: false) }
+                    },
+                    onBook: { bookingEntry = $0 },
+                    onNotForMe: { info in
+                        let p = DoctorFind.place(info)
+                        let undo = NotSuggestedStore(context: app.store.context).add(p)
+                        back = Back(said: NotForMe.note(p.name), undo: undo)
+                    },
+                    onSuggestAgain: { p in
+                        let undo = NotSuggestedStore(context: app.store.context).remove(p)
+                        back = Back(said: "\(NotForMe.suggestAgain): \(p.name)", undo: undo)
+                    },
+                    onSearchFurther: { any in
+                        if let spec = app.folders.doctorSpec(f.id) {
+                            let next = DoctorDesk.Spec(kind: spec.kind, custom: spec.custom, town: spec.town, region: spec.region,
+                                insurance: any ? "" : spec.insurance, languages: spec.languages, depth: min(spec.depth * 2, 20),
+                                language: spec.language, nearHere: spec.nearHere)
+                            app.folders.findDoctors(f, spec: next)
+                        }
+                    },
+                    onStopSearch: { app.folders.stopDoctors(f.id) },
+                    undoBar: healthUndoBar
+                )
+            case .documents:
+                HealthDocumentsPage(
+                    papers: { Rows(of: f) { paperPart(f) } },
+                    mails: { mailsPart(open) },
+                    extra: {
+                        if open, !state.waiting.isEmpty { part("Not sure about") { FirstFew(all: state.waiting) { waits(f, $0).plainRow() } } }
+                        checked(f).padding(.top, 12).plainRow().listRowSeparator(.hidden)
+                        if open, let remind, let leave { FolderSwitch(folder: f, remind: remind, leave: leave).padding(.top, 24).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
+                    },
+                    undoBar: healthUndoBar
+                )
+            case .episode(let sourceId):
+                HealthEpisodePage(
+                    sourceId: sourceId,
+                    folder: f,
+                    state: state,
+                    open: open,
+                    canExplain: { canExplain($0) },
+                    onOpenPaper: { read($0) },
+                    onExplain: { explainPaper(f, $0) },
+                    onEditMedicine: { editingMedicine = MedicineSheetTarget(entry: $0) },
+                    onFinishMedicine: { markMedicineEnded(f, $0, said: HealthWords.finished) },
+                    onMarkBooked: { markCareStepBooked(f, $0) },
+                    onBook: { bookFollowUp(f, $0) },
+                    onHideCareStep: { hideCareStep(f, $0) },
+                    onChangeCategory: { entry, target in
+                        let old = desk.work.recategorizeHealthEntry(f, entryId: entry.id, to: target)
+                        if !old.isEmpty {
+                            back = Back(said: HealthWords.categoryChanged) { Task { await desk.act(f) { await $0.undo(f, entries: old) } } }
+                        }
+                    },
+                    onArchive: { archiveEpisode(f, sourceId) },
+                    onRestore: { restoreEpisode(f, sourceId) },
+                    undoBar: healthUndoBar
+                )
+            case .pastEpisodes:
+                HealthPastEpisodesPage(
+                    folder: f,
+                    state: state,
+                    open: open,
+                    onOpenEpisode: { healthDest = .episode($0) },
+                    onRestore: { restoreEpisode(f, $0) }
+                )
             }
-            .multilineTextAlignment(.leading)
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .card(Ink.amber, fill: Ink.amberFill)
-
-            if f.state == .kept {
-                if info.stage == "collect" {
-                    Button(HealthWords.collected) { markMedicineCollected(f, entry) }
-                        .buttonStyle(OutlineButton())
-                } else {
-                    ButtonPairView {
-                        Button(HealthWords.orderNow) { orderingMedicine = entry }
-                            .buttonStyle(MainButton())
-                        Button(HealthWords.iOrdered) { markMedicineOrdered(f, entry) }
-                            .buttonStyle(OutlineButton(fill: true))
-                    }
-                }
-            }
+        } else if let f = folder, isHealthLocked {
+            lockedGate(f)
         }
     }
     /// A new question about the folder, in the sheet over the page. Nothing is sent.
@@ -2368,6 +2493,16 @@ struct FolderMailPage: View {
                                 .accessibilityLabel(noMailWords(mail) ? (mail.shows.isBlank ? "Picture" : mail.shows) : FolderWords.subject(mail))
                         }
                         head(mail)
+                        if let saved = app.store.folder(place.folder)?.told.savedExplains["\(place.mail)"], !saved.isBlank {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Stencil(HealthWords.explainSavedSummary, Ink.soft)
+                                    .accessibilityAddTraits(.isHeader)
+                                MarkdownView(text: saved)
+                            }
+                            .padding(14)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .card(Ink.edge)
+                        }
                         if mail.reader != .poor, !noMailWords(mail) { Rule(); if mail.isPaper { text } else { look(mail) } }
                     }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
                 }

@@ -595,7 +595,25 @@ struct ChatScreen: View {
             let now = EventResults.of(chat.steps.enumerated().compactMap { i, s in EventResults.row(s, "now#\(i)", .now).map(EventResults.Item.act) }), told = Set(now.flatMap(\.rows).map(\.id))
             ForEach(now.filter { !$0.events.isEmpty }) { g in EventResultView(group: g, desk: chat.events, auto: chat.steps.contains { $0.decision == .auto && $0.tool.hasPrefix("calendar_") }, live: true).padding(.vertical, 4) }
             ForEach(chat.steps.enumerated().filter { !told.contains("now#\($0.offset)") }.map(\.element).filter { $0.receipted && $0.corrected == nil && !quiet.contains($0.id) && ![.running, .waiting, .unsure].contains($0.state) }) { s in ReceiptView(step: s, change: { await chat.takeBackChange($0) }) }
-            if !chat.streaming.isEmpty { MarkdownView(text: CalendarText.shown(chat.streaming), written: true, ended: chat.streaming == chat.atStep) }
+            if !chat.streaming.isEmpty {
+                let explainRef = ExplainChats.of(chat.chat?.id, app.links)
+                let hasFirstExplain = HealthHub.firstExplainAssistantIndex(entries: chat.entries.map {
+                    (role: $0.role == .assistant ? "assistant" : "user", isText: $0.kind == .text, hasText: !$0.text.isEmpty)
+                }) != nil
+                if let explainRef, !hasFirstExplain {
+                    let targetFolder = explainRef.leads ? app.store.folder(explainRef.folder) : nil
+                    let meta = HealthHub.explainPaperMeta(ref: explainRef, mails: targetFolder?.mails ?? [], entries: targetFolder?.entries ?? [])
+                    ExplainReportCard(
+                        text: CalendarText.shown(chat.streaming),
+                        ref: explainRef,
+                        paperMeta: meta,
+                        region: HealthRegion.current,
+                        streaming: true
+                    )
+                } else {
+                    MarkdownView(text: CalendarText.shown(chat.streaming), written: true, ended: chat.streaming == chat.atStep)
+                }
+            }
             if let w = WeatherTool.card(chat.steps) { WeatherCardView(card: w).padding(.vertical, 4) }
             ForEach(chat.cards, id: \.self) { CardView(kept: $0) }
             ForEach(chat.papers, id: \.key) { d in DocumentCard(name: d.name, line: d.line, busy: d.busy) { chat.reading = .init(doc: d.doc, key: d.key) } }

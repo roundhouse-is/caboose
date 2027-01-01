@@ -127,6 +127,16 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
     var merchantCategories: [String: BillCategories.CategoryEntry] = [:]
     /// Owner-merged merchant name variants mapping alias `merchantKey` to canonical `merchantKey`.
     var merchantVariants: [String: String] = [:]
+    /// Health medicine entry IDs marked finished or stopped (shown in Past courses, excluded from repeat reminders).
+    var endedMedicines: [Int] = []
+    /// Health episode source paper IDs archived into Past episodes.
+    var archivedEpisodes: [Int] = []
+    /// Health follow-up/appointment care step entry IDs marked booked.
+    var bookedCareSteps: [Int] = []
+    /// Health care step or safety-net entry IDs hidden by the person.
+    var hiddenCareSteps: [Int] = []
+    /// Saved Explain summary text keyed by source paper ID string (no schema migration).
+    var savedExplains: [String: String] = [:]
 
     private static let most = 40
     private static func newest(_ d: [String: String]) -> [String: String] {
@@ -193,6 +203,11 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
         autoPaySeries = try c.get(.autoPaySeries, [:])
         merchantCategories = try c.get(.merchantCategories, [:])
         merchantVariants = try c.get(.merchantVariants, [:])
+        endedMedicines = try c.get(.endedMedicines, [])
+        archivedEpisodes = try c.get(.archivedEpisodes, [])
+        bookedCareSteps = try c.get(.bookedCareSteps, [])
+        hiddenCareSteps = try c.get(.hiddenCareSteps, [])
+        savedExplains = try c.get(.savedExplains, [:])
     }
     init(_ text: String) { self = (try? JSONDecoder().decode(Self.self, from: Data(text.utf8))) ?? Self() }
     var text: String { self == Self() ? "" : (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "" }
@@ -235,6 +250,11 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
             var q = p; q[1] = "\(n)"; return q.joined(separator: ":")
         }
         t.splitSeriesBills = splitSeriesBills.compactMap { entries[$0] }
+        t.endedMedicines = endedMedicines.compactMap { entries[$0] }
+        t.archivedEpisodes = archivedEpisodes.compactMap { mails[$0] }
+        t.bookedCareSteps = bookedCareSteps.compactMap { entries[$0] }
+        t.hiddenCareSteps = hiddenCareSteps.compactMap { entries[$0] }
+        t.savedExplains = Dictionary(savedExplains.compactMap { k, v in Int(k).flatMap { mails[$0] }.map { ("\($0)", v) } }) { a, _ in a }
         return t
     }
 }
@@ -395,7 +415,8 @@ nonisolated struct FolderRemind: Sendable {
     private var closedRanges: [HealthOrders.Closed] { HealthOrders.closed(s.notices) }
 
     private var medicines: [Nudge] {
-        s.medicines.filter { $0.sure && !$0.gone }.flatMap { e -> [Nudge] in
+        let ended = Set(told.endedMedicines)
+        return s.medicines.filter { $0.sure && !$0.gone && !ended.contains($0.id) }.flatMap { e -> [Nudge] in
             let info = HealthOrders.parseInfo(e)
             guard info.stage != "collect" else { return [] }
             let plan = HealthOrders.plan(name: e.value, info: info, region: "", closed: closedRanges, trips: trips)

@@ -47,7 +47,7 @@ nonisolated enum HealthWords {
     static func saveMedicines(_ n: Int) -> String { n == 1 ? save : "Save \(n) medicines" }
     static let orderNow = "Order now"
     static let iOrdered = "I ordered"
-    static let collected = "I picked it up"
+    static let collected = "Picked up"
     static let markedAsOrdered = "Marked as ordered"
     static let markedAsCollected = "Picked up"
     static let asNeeded = "As needed"
@@ -604,6 +604,119 @@ nonisolated enum HealthWords {
     static let openThePage = "Open the page"
     static let remindMe = "Remind me"
     static let past = "Past"
+
+    // Wave 2 UX redesign (#538, #539, #540, #543)
+    static let todayAndNext = "Today & next"
+    static let followUp = "Follow-up"
+    static let waitingOnPractice = "Waiting on practice"
+    static let conditionsAndFindings = "Conditions & findings"
+    static let findingsFromReports = "Findings from reports"
+    static let careTeam = "Care team"
+    static let documents = "Documents"
+    static let whenToGetHelp = "When to get help"
+    static let activeEpisode = "Active episode"
+    static let pastEpisodes = "Past episodes"
+    static let askAboutYourHealth = "Ask about Your health"
+    static let add = "Add"
+    static let reviewFromPapers = "Review from papers"
+    static let reviewIntro = "Choose what to add. Original papers stay in Papers."
+    static let selectAll = "Select all"
+    static let deselectAll = "Deselect all"
+    static let skip = "Skip"
+    static let skipRest = "Skip rest"
+    static let openPdf = "Open PDF"
+    static let openPaper = "Open paper"
+    static let explain = "Explain"
+    static let edit = "Edit"
+    static let changeCategory = "Change category"
+    static let reviewEmpty = "Nothing waiting to review."
+    static let reviewExcerpt = "From the paper"
+    static let keptInPapers = "Paper stays in Papers."
+    static let shortCourseToMedicines = "Short course -> Medicines"
+    static let ongoingToMedicines = "Ongoing -> Medicines"
+    static let asNeededToMedicines = "As needed -> Medicines"
+    static let courseUnconfirmedToMedicines = "Course not confirmed -> Medicines"
+    static let reportFindingToConditions = "Report finding -> Conditions & findings"
+    static let diagnosisToConditions = "Diagnosis -> Conditions & findings"
+    static let careStepToEpisode = "Care step -> Episode"
+    static let safetyNetToHelp = "When to get help -> Episode"
+    static let referralToCareTeam = "Referral -> Care team"
+    static let typeMedicine = "Medicine"
+    static let typeDiagnosis = "Diagnosis"
+    static let typeFinding = "Finding"
+    static let typeCareStep = "Care step"
+    static let typeSafetyNet = "When to get help"
+    static let typeFollowUp = "Follow-up"
+    static let typeDevice = "Device"
+    static let typeSelfCare = "Self-care"
+    static let typeAppointment = "Appointment"
+    static let typeReferral = "Referral"
+    static func addSelected(_ n: Int) -> String { "Add \(n) selected" }
+    static func reviewBanner(items: Int, papers: Int) -> String {
+        let i = items == 1 ? "1 item" : "\(items) items"
+        let p = papers == 1 ? "1 paper" : "\(papers) papers"
+        return "\(i) from \(p) to review"
+    }
+    static func addedCount(_ n: Int) -> String { n == 1 ? "Added 1 item. \(keptInPapers)" : "Added \(n) items. \(keptInPapers)" }
+    static func skippedCount(_ n: Int) -> String { n == 1 ? "Skipped 1 item. \(keptInPapers)" : "Skipped \(n) items. \(keptInPapers)" }
+    static let shortCourses = "Short courses"
+    static let pastCourses = "Past courses"
+    static let markFinished = "Mark finished"
+    static let stopMedicine = "Stop medicine"
+    static let removeEntry = "Remove entry"
+    static let restoreMedicine = "Restore medicine"
+    static let pickUp = "Pick up"
+    static let courseLabel = "Course"
+    static let durationDaysLabel = "Duration (days)"
+    static let endDateLabel = "End date"
+    static let hasEndDate = "Has end date"
+    static let setDuration = "Set duration"
+    static let finished = "Finished"
+    static let stopped = "Stopped"
+    static let removedEntry = "Entry removed"
+    static let emptyShortCourses = "No short courses."
+    static let emptyOngoing = "No ongoing medicines."
+    static let emptyAsNeeded = "No as-needed medicines."
+    static func courseProgress(day: Int, total: Int) -> String { "Day \(day) of \(total)" }
+    static func endsOn(_ day: String) -> String { "Ends \(day)" }
+    static func finishedCount(_ n: Int) -> String { n == 1 ? "1 past course" : "\(n) past courses" }
+    static let conditionsDisclaimer = "Shown as your papers state them. Caboose does not interpret findings or grade severity. Ask your doctor about any item."
+    static let moveToDiagnoses = "Move to Diagnoses"
+    static let moveToFindings = "Move to Findings from reports"
+    static let findingsEmpty = "Findings from reports appear here once a paper is read."
+    static let conditionsEmpty = "Diagnoses and findings appear here once a paper is read."
+    static let undated = "Date not stated"
+    static let categoryChanged = "Category updated"
+    static let markBooked = "Mark booked"
+    static let hide = "Hide"
+    static let booked = "Booked"
+    static let hidden = "Hidden"
+    static let archiveEpisode = "Archive this episode"
+    static let restoreEpisode = "Restore episode"
+    static let archivePrompt = "Archive this episode?"
+    static let archivePromptBody = "Follow-up has passed and short courses are finished."
+    static let archived = "Archived"
+    static let keepActive = "Keep active"
+    static let careAndDevices = "Care & devices"
+    static let episodeMedicines = "Short-term medicines"
+    static let episodesEmpty = "No past episodes."
+    static let episodeNotFound = "This episode is no longer here."
+    static let whenToGetHelpNote = "From your papers. Ask your doctor about any symptom."
+    static func episodeSources(_ n: Int) -> String { n == 1 ? "1 source" : "\(n) sources" }
+    static let overviewDocsEmpty = "Papers and mails"
+    static let explainUrgentTitle = "Report asks for prompt care"
+    static let explainCheckOnPaper = "Check on the paper"
+    static let explainStandsOut = "Stands out"
+    static let explainNotSeen = "Not seen in this report"
+    static let explainCopySummary = "Copy summary"
+    static let explainCopyQuestions = "Copy"
+    static let explainOpenFull = "Open full answer"
+    static let explainSaveToPaper = "Save to paper"
+    static let explainSavedToPaper = "Saved to paper"
+    static let explainFullTitle = "Full explanation"
+    static let explainAddingSections = "Adding sections..."
+    static let explainCopyAll = "Copy all"
+    static let explainSavedSummary = "Saved explanation"
     static let robotsRefused = "The practice's site asks apps not to read it."
     static func offerStep(_ text: String) -> String { "Ask about the \(text)" }
     static func closureLine(_ from: Day, _ to: Day) -> String { "the practice is closed \(HealthOrders.dayMonth(from)) to \(HealthOrders.dayMonth(to))" }
@@ -803,6 +916,22 @@ nonisolated enum HealthWords {
             foundTitle("gp", 4), foundTitle("dentist", 1), foundTitle("other", 2), insteadOf("Hausarztpraxis Lind"), soonestIn(0), soonestIn(1), soonestIn(3), kindLabel("gp"), kindLabel("dentist"),
             NotForMe.notForMe, NotForMe.leftOut, NotForMe.suggestAgain, NotForMe.partTitle(3), NotForMe.partLine, NotForMe.note("Dr Otto Brenner"), NotForMe.hiddenLine(1),
             noResultsNext, searchStopped, yourName, yourNameHint, addName, editName, nameNote, nameWarning, HealthHours.display("nach Absprache"),
+            todayAndNext, followUp, waitingOnPractice, conditionsAndFindings, findingsFromReports, careTeam, documents,
+            whenToGetHelp, activeEpisode, pastEpisodes, askAboutYourHealth, add,
+            reviewFromPapers, reviewIntro, selectAll, deselectAll, skip, skipRest, openPdf, openPaper, explain, edit, changeCategory,
+            reviewEmpty, reviewExcerpt, keptInPapers,
+            shortCourseToMedicines, ongoingToMedicines, asNeededToMedicines, courseUnconfirmedToMedicines,
+            reportFindingToConditions, diagnosisToConditions, careStepToEpisode, safetyNetToHelp, referralToCareTeam,
+            typeMedicine, typeDiagnosis, typeFinding, typeCareStep, typeSafetyNet, typeFollowUp, typeDevice, typeSelfCare, typeAppointment, typeReferral,
+            addSelected(3), reviewBanner(items: 6, papers: 2), addedCount(2), skippedCount(1),
+            shortCourses, pastCourses, markFinished, stopMedicine, removeEntry, restoreMedicine, pickUp,
+            courseLabel, durationDaysLabel, endDateLabel, hasEndDate, setDuration, finished, stopped, removedEntry,
+            emptyShortCourses, emptyOngoing, emptyAsNeeded, courseProgress(day: 3, total: 7), endsOn("5 Jan"), finishedCount(2),
+            conditionsDisclaimer, moveToDiagnoses, moveToFindings, findingsEmpty, conditionsEmpty, undated, categoryChanged,
+            markBooked, hide, booked, hidden, archiveEpisode, restoreEpisode, archivePrompt, archivePromptBody, archived, keepActive,
+            careAndDevices, episodeMedicines, episodesEmpty, episodeNotFound, whenToGetHelpNote, episodeSources(1), overviewDocsEmpty,
+            explainUrgentTitle, explainCheckOnPaper, explainStandsOut, explainNotSeen, explainCopySummary, explainCopyQuestions,
+            explainOpenFull, explainSaveToPaper, explainSavedToPaper, explainFullTitle, explainAddingSections, explainCopyAll, explainSavedSummary,
         ]
     }
 }

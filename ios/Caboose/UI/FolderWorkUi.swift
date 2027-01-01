@@ -288,14 +288,15 @@ struct FolderWorkAll: View {
 
 /// The box at the foot of a folder page. It looks like the text box of a chat, and opens the sheet of a new question.
 struct MessageBox: View {
+    var placeholder = "Message"
     let type: () -> Void
     @Environment(\.dynamicTypeSize) private var size
     var body: some View {
         HStack(spacing: 0) {
             Button(action: type) {
-                Text("Message").voice(.body, Ink.faint).lineLimit(1).minimumScaleFactor(0.8).padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
+                Text(placeholder).voice(.body, Ink.faint).lineLimit(1).minimumScaleFactor(0.8).padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
             }
-            .buttonStyle(.plain).accessibilityLabel("Message").accessibilityHint("Asks about this folder").accessibilityIdentifier("folder-message")
+            .buttonStyle(.plain).accessibilityLabel(placeholder).accessibilityHint("Asks about this folder").accessibilityIdentifier("folder-message")
         }
         .padding(size.isAccessibilitySize ? 12 : 6).box().onTapGesture(perform: type)
         .padding(.horizontal, 12).padding(.top, size.isAccessibilitySize ? 12 : 8).padding(.bottom, 8)
@@ -383,10 +384,11 @@ struct FolderWorkHost: ViewModifier {
     let box: Bool
     /// Of Your people: whose page it is.
     var person = 0
+    var placeholder = "Message"
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     func body(content: Content) -> some View {
-        content.safeAreaInset(edge: .bottom, spacing: 0) { if box { MessageBox { asking.ask(app, router, person: person) } } }
+        content.safeAreaInset(edge: .bottom, spacing: 0) { if box { MessageBox(placeholder: placeholder) { asking.ask(app, router, person: person) } } }
         .sheet(isPresented: Binding(get: { asking.open && !asking.all }, set: { if !$0 { asking.close(app, router) } })) { ExchangeSheet(asking: asking, name: name) }
         .onAppear {
             #if DEBUG
