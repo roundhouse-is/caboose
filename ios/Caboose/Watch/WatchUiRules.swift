@@ -751,7 +751,7 @@ nonisolated enum WatchUiRules {
 
     static func reminderButtonLabel(dueDay: String, today: Day = Day(.now, .current)) -> String? {
         guard let d = suggestedRemindDay(dueDay: dueDay, today: today) else { return nil }
-        return "Remind me \(d.short)"
+        return "Remind me \(TripFrame.monthDay(d))"
     }
 
     /// Injects grounded WATCH UPDATE context into the user turn tail so follow-up questions
