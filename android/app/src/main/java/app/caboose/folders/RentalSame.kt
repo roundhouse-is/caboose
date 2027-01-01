@@ -49,8 +49,12 @@ object RentalSame {
             val end = if (whole == null || FolderCheck.time(whole.leg.end) != null) whole?.leg?.end else group.filter { it.last == whole.last && FolderCheck.time(it.leg.end) != null }.maxWithOrNull(compareBy({ it.e.at }, { it.e.id }))?.leg?.end ?: whole.leg.end
             var begins = start
             for (c in group.sortedWith(compareBy({ it.e.at }, { it.e.id }))) {
-                // A start that was still to come when its mail was sent is a new one. Any other is the day of the paper.
-                val moves = whole != null && c.last == null && !c.e.mine && c.e.at > whole.e.at && c.day > Instant.ofEpochMilli(c.e.at).atZone(zone).toLocalDate() && FolderState.held(whole.e.value, c.e.value) != whole.e.value
+                val base = begins ?: whole?.e?.value
+                val mailDay = Instant.ofEpochMilli(c.e.at).atZone(zone).toLocalDate()
+                // A future start, or a new pick-up time sent on the pick-up day itself, moves the start; any other day without a return is the day of the paper.
+                val moves = whole != null && base != null && c.last == null && !c.e.mine && c.e.at > whole.e.at &&
+                    (c.day > mailDay || c.day == mailDay && c.day == FolderCheck.date(base) && FolderCheck.time(c.e.value) != null) &&
+                    FolderState.held(base, c.e.value) != base
                 if (moves) begins = c.e.value
                 val value = if (begins != null && (c.last == null || c === whole) && !c.e.mine) begins else c.e.value
                 // Another start takes the return away that only another part has, see [Leg.with].

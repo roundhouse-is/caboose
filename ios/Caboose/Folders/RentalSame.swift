@@ -58,8 +58,11 @@ nonisolated enum RentalSame {
             var begins = (timed ?? whole)?.e.value
             for c in group.sorted(by: { $0.before($1) }) {
                 if let whole, let back, let last = whole.last {
-                    // A start that was still to come when its mail was sent is a new one. Any other is the day of the paper.
-                    let moves = c.last == nil && !c.e.mine && c.e.at > whole.e.at && c.day > Day(c.e.at, zone) && FolderState.held(whole.e.value, c.e.value) != whole.e.value
+                    let base = begins ?? whole.e.value, mailDay = Day(c.e.at, zone)
+                    // A future start, or a new pick-up time sent on the pick-up day itself, moves the start; any other day without a return is the day of the paper.
+                    let moves = c.last == nil && !c.e.mine && c.e.at > whole.e.at &&
+                        (c.day > mailDay || c.day == mailDay && c.day == FolderCheck.date(base) && FolderCheck.time(c.e.value) != nil) &&
+                        FolderState.held(base, c.e.value) != base
                     if moves { begins = c.e.value }
                     if let begins, c.last == nil || c.e.id == whole.e.id, !c.e.mine { now[c.e.id]?.value = begins }
                     // Another start takes the return away that only another part has, see `Leg.with`.
