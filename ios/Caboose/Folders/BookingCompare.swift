@@ -116,9 +116,16 @@ nonisolated enum BookingCompare {
         let stay = l.contains(where: \.guess) ? [] : [Choice(label: one.map { $0.open ? open : "Keep \($0.read)" } ?? keep, entry: nil)]
         let use = one.map { p in p.uses.map { u in Choice(label: u.label == out ? out : "Use \(u.label)", entry: with([u.change])) } }
             ?? (l.allSatisfy { $0.uses.count == 1 } ? [Choice(label: useAll, entry: with(l.map { $0.uses[0].change }))] : [])
-        let line = one.map { p in
-            p.open ? "\(head): not sure of \(p.printed)." : p.uses.isEmpty || p.uses.contains { $0.label == out } ? "\(head): \(p.read) is not in its source." : "\(head): \(p.read) or \(p.printed)?"
-        } ?? head + "."
+        func missing(_ p: Point) -> Bool { !p.open && (p.uses.isEmpty || p.uses.contains { $0.label == out }) }
+        func say(_ p: Point) -> String { p.open ? "not sure of \(p.printed)" : missing(p) ? "\(p.read) is not in its source" : "\(p.read) or \(p.printed)" }
+        let line: String
+        if let one {
+            line = "\(head): \(say(one))\(one.open || missing(one) ? "." : "?")"
+        } else if l.allSatisfy(missing) {
+            line = "\(head): \(l.map(\.read).joined(separator: ", ")) are not in its source."
+        } else {
+            line = "\(head): \(l.map(say).joined(separator: ", "))."
+        }
         return Note(lines: [head] + l.flatMap { ["\(mine): \($0.read)", "\(theirs): \($0.printed)"] }, line: line, choices: stay + use)
     }
 

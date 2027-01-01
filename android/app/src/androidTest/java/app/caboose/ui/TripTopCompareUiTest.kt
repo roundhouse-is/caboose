@@ -29,6 +29,6 @@ class TripTopCompareUiTest {
         val acts = TripActs(open = true, show = {}, fix = {}, file = {}, close = {})
         page.setContent { CabooseTheme("light") { TripTop(trip, now, emptyList(), acts) } }
         page.waitForIdle()
-        page.onNodeWithText("Compare the time, number and place.").assertExists()
+        page.onNodeWithText("Compare the time, number and place: 14:00, RE98, Ammerfeld Hbf, Tindvik are not in its source.").assertExists()
     }
 }

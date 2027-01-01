@@ -8,7 +8,7 @@ import Testing
 
     @Test func bothValuesStandThereWithTheirSourceAndAChoice() throws {
         let doc = try vectors("booking-compare"), zone = try #require(TimeZone(identifier: s(doc, "zone"))), cases = doc["cases"]?.items ?? []
-        #expect(cases.count == 11)
+        #expect(cases.count == 12)
         for c in cases {
             let id = s(c, "id")
             let mails = try (c["mails"]?.items ?? []).map { o in

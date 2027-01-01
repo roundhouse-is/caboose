@@ -24,7 +24,7 @@ class BookingCompareTest {
     }
 
     @Test fun bothValuesStandThereWithTheirSourceAndAChoice() {
-        val cases = doc.l("cases"); assertEquals(11, cases.size); val wrong = ArrayList<String>()
+        val cases = doc.l("cases"); assertEquals(12, cases.size); val wrong = ArrayList<String>()
         for (c in cases) {
             val s = state(c); val n = s.planEntries.single().let { BookingCompare.of(it, s) }; val x = c["expect"] as? JsonObject
             fun same(what: String, want: Any?, got: Any?) { if (want != got) wrong += "${c.s("id")}, $what: want $want, got $got" }

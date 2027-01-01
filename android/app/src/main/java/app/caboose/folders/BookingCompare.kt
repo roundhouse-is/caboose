@@ -91,7 +91,13 @@ object BookingCompare {
         val one = l.singleOrNull()
         val stay = if (l.any { it.guess }) emptyList() else listOf(Choice(if (one == null) keep else if (one.open) OPEN else "Keep ${one.read}", null))
         val use = if (one != null) one.uses.map { (w, f) -> Choice(if (w == OUT) OUT else "Use $w", with(listOf(f))) } else if (l.all { it.uses.size == 1 }) listOf(Choice(USE_ALL, with(l.map { it.uses[0].second }))) else emptyList()
-        val line = if (one == null) lines[0] + "." else if (one.open) "${lines[0]}: not sure of ${one.printed}." else if (one.uses.any { it.first == OUT } || one.uses.isEmpty()) "${lines[0]}: ${one.read} is not in its source." else "${lines[0]}: ${one.read} or ${one.printed}?"
+        fun missing(p: Point) = !p.open && (p.uses.isEmpty() || p.uses.any { it.first == OUT })
+        fun say(p: Point) = if (p.open) "not sure of ${p.printed}" else if (missing(p)) "${p.read} is not in its source" else "${p.read} or ${p.printed}"
+        val line = when {
+            one != null -> "${lines[0]}: ${say(one)}${if (one.open || missing(one)) "." else "?"}"
+            l.all(::missing) -> "${lines[0]}: ${l.joinToString(", ") { it.read }} are not in its source."
+            else -> "${lines[0]}: ${l.joinToString(", ", transform = ::say)}."
+        }
         return Note(lines, line, stay + use)
     }
 

@@ -535,7 +535,7 @@
           "Caboose read: R 14",
           "Mail from Nordbahn, 4 Feb: not there"
         ],
-        "line": "Compare the time and number.",
+        "line": "Compare the time and number: 13:14 or 13:40, R 14 is not in its source.",
         "choices": [
           {
             "label": "Keep what Caboose read"
@@ -550,6 +550,66 @@
               },
               "to": {
                 "name": "Kornmark"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "time-number-and-place-in-one-line",
+      "about": "The time, number and destination differ, and the one-line summary carries the compared values.",
+      "mails": [
+        {
+          "id": 1,
+          "at": "2027-02-04T09:00:00Z",
+          "name": "Nordbahn",
+          "subject": "Your ticket",
+          "paper": false,
+          "text": "Your ticket: Train R 41 from Almfeld to Eschenau on Tuesday 9 February 2027 at 13:40"
+        }
+      ],
+      "entry": {
+        "id": 1,
+        "kind": "plan",
+        "words": "",
+        "value": "2027-02-09T13:14",
+        "quote": "Your ticket: Train R 41 from Almfeld to Eschenau on Tuesday 9 February 2027 at 13:40",
+        "mail": 1,
+        "doubt": "compare",
+        "plan": {
+          "type": "train",
+          "number": "R 14",
+          "from": {
+            "name": "Almfeld"
+          },
+          "to": {
+            "name": "Birkenhafen"
+          }
+        }
+      },
+      "expect": {
+        "lines": [
+          "Compare the time, number and place",
+          "Caboose read: 13:14",
+          "Mail from Nordbahn, 4 Feb: 13:40",
+          "Caboose read: R 14",
+          "Mail from Nordbahn, 4 Feb: not there",
+          "Caboose read: Birkenhafen",
+          "Mail from Nordbahn, 4 Feb: not there"
+        ],
+        "line": "Compare the time, number and place: 13:14 or 13:40, R 14 is not in its source, Birkenhafen is not in its source.",
+        "choices": [
+          {
+            "label": "Keep what Caboose read"
+          },
+          {
+            "label": "Use the other values",
+            "value": "2027-02-09T13:40",
+            "plan": {
+              "type": "train",
+              "from": {
+                "name": "Almfeld"
               }
             }
           }
