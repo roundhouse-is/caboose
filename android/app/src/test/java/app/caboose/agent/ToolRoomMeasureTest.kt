@@ -26,9 +26,9 @@ class ToolRoomMeasureTest {
             val b = Budget.forCtx(ctx)
             val shape = ToolShape.of(all, b)
             assertEquals("$ctx base tools", 44, shape.tools.size)
-            assertEquals("$ctx base cost", 8_579, shape.base)
+            assertEquals("$ctx base cost", 8_889, shape.base)
             assertEquals("$ctx more cost", 121, shape.more)
-            assertEquals("$ctx margin", 543, ToolRoom.margin(all, b))
+            assertEquals("$ctx margin", 563, ToolRoom.margin(all, b))
             assertEquals("$ctx room", if (ctx == 131_072) 16_384 else 24_000, b.toolTokens)
             assertTrue("$ctx save in base", MemTools.SAVE in shape.tools.map { it.name })
             assertEquals("$ctx remaining offered", 6, shape.listed.size)
@@ -63,7 +63,7 @@ class ToolRoomMeasureTest {
                 assertNull("$n all offered are in base", shape.spec)
             } else {
                 assertEquals(42, shape.tools.size)
-                assertEquals(8_421, shape.base)
+                assertEquals(8_731, shape.base)
                 assertNotNull(shape.spec)
             }
         }
