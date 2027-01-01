@@ -435,6 +435,17 @@ nonisolated enum AgreementTerms {
         func cardsOf(_ base: String) -> [String] { order.filter { (groupBase[$0] ?? $0) == base }.sorted() }
         /// The cards of `base` that a ticket stands on, not only a mail that cancels.
         func ticketsOf(_ base: String) -> [String] { cardsOf(base).filter { (groups[$0] ?? []).contains(where: ofTicket) } }
+        /// True when an earlier unsettled cancellation of `base` precedes a newer ticket or booking of `base` at or before `at`.
+        func rebooked(_ base: String, source: Int, at: Date, bookingsAt: [(FolderEntry, Leg)]) -> Bool {
+            let earlier = cancelLines.filter { !settled($0) && orderOf[$0.entry.id] == base && $0.entry.mail != source && $0.entry.at < at }.map(\.entry.at) +
+                legs.compactMap { e -> Date? in
+                    guard let l = Leg.of(e), l.cancelled, e.fix != .gone, e.mail != source, e.at < at, belongs(l, base) else { return nil }
+                    return e.at
+                }
+            guard let firstCancel = earlier.min() else { return false }
+            if ticketsOf(base).contains(where: { k in (groups[k] ?? []).contains { $0.entry.mail != source && ofTicket($0) && $0.entry.at > firstCancel && $0.entry.at <= at } }) { return true }
+            return bookingsAt.contains { $0.0.at > firstCancel && $0.0.at <= at }
+        }
         /// Bookings of the ticket `k` that no mail cancels.
         func trips(_ k: String) -> [(FolderEntry, Leg)] { (bookingsByKey[k] ?? []).filter { !$0.1.cancelled && !cancelSources.contains($0.0.mail) } }
         /// The tickets of one of `days`.
@@ -632,7 +643,7 @@ nonisolated enum AgreementTerms {
                     func ride(_ e: FolderEntry, _ l: Leg) -> String { "\(FolderCheck.date(e.value)?.iso ?? "")|\(Leg.plain(l.number))|\(Leg.plain(l.from.name))|\(Leg.plain(l.to.name))" }
                     let manyAt = ticketsAt.count > 1 || Set(bookingsAt.map { FolderCheck.date($0.0.value) }).count > 1 ||
                         Set(bookingsAt.map(\.0.mail)).count > 1 && Set(bookingsAt.map { ride($0.0, $0.1) }).count > 1
-                    if manyAt {
+                    if manyAt, rebooked(base, source: mail, at: line.entry.at, bookingsAt: bookingsAt) {
                         silent.insert(line.entry.id)
                         if !ticketsOf(base).isEmpty { ask(mail, ticketsOf(base)) }
                         continue
@@ -954,7 +965,7 @@ nonisolated enum AgreementTerms {
                                      all: (marks[a.key] ?? []).sorted().filter { m in !carried.contains { $0.mail == m } }.map { .init(mail: $0, by: said(a.key, $0)) })
         }
         /// The trains among `then` that mail `s` means. Empty when that is not sure.
-        func meantBy(_ s: Int, _ then: [(FolderEntry, Leg)]) -> [(FolderEntry, Leg)] {
+        func meantBy(_ base: String, _ s: Int, until: Date, _ then: [(FolderEntry, Leg)]) -> [(FolderEntry, Leg)] {
             let ls = cancelLines.filter { $0.entry.mail == s }, own = gone(s)
             let days = Set(ls.flatMap { startDays($0.fact.detail) } + own.compactMap { FolderCheck.date($0.0.value) })
             let numbers = (ls.map(\.fact.leg) + own.map(\.1.number)).map(Leg.plain).filter { $0.contains(where: \.isNumber) }
@@ -969,10 +980,10 @@ nonisolated enum AgreementTerms {
             let manyDays = Set(there.map { FolderCheck.date($0.0.value) }).count > 1
             let roundTrip = from.known && to.known && BookingTerms.near(from, to)
             if !ls.contains(where: way) {
-                // A code-only mail must not hide multiple distinct bookings under the same code, such as a rebooked train.
+                // A code-only mail after a rebooking must not hide multiple distinct bookings under the same code.
                 func ride(_ e: FolderEntry, _ l: Leg) -> String { "\(FolderCheck.date(e.value)?.iso ?? "")|\(Leg.plain(l.number))|\(Leg.plain(l.from.name))|\(Leg.plain(l.to.name))" }
                 let many = manyDays || roundTrip || Set(there.map(\.0.mail)).count > 1 && Set(there.map { ride($0.0, $0.1) }).count > 1
-                return own.isEmpty && numbers.isEmpty && days.isEmpty && many ? [] : there
+                return own.isEmpty && numbers.isEmpty && days.isEmpty && many && rebooked(base, source: s, at: until, bookingsAt: then) ? [] : there
             }
             return manyDays || roundTrip ? [] : there
         }
@@ -986,7 +997,7 @@ nonisolated enum AgreementTerms {
                 let at = first(s), chosen = said(a.key, s) == CancelTold.you
                 // The ticket that the person chose can have come after the mail that cancels. What was booked after both is a new one.
                 let papers = chosen ? settledOnes.filter { $0.mail == s && $0.answers }.compactMap { sayers[$0.ticket]?.map(\.at).max() } : []
-                let until = max(at, papers.max() ?? at), then = trips.filter { $0.0.mail != s && $0.0.at <= until }, meant = meantBy(s, then)
+                let until = max(at, papers.max() ?? at), then = trips.filter { $0.0.mail != s && $0.0.at <= until }, meant = meantBy(meta[a.key]?.base ?? a.key, s, until: until, then)
                 for (e, _) in meant.isEmpty && chosen && then.count == 1 ? then : meant { out[e.id] = max(until, out[e.id] ?? .distantPast) }
             }
             return out

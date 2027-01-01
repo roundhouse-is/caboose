@@ -426,6 +426,14 @@ object AgreementTerms {
         fun cardsOf(base: String) = groups.keys.filter { (groupBase[it] ?: it) == base }.sorted()
         /** The cards of [base] that a ticket stands on, not only a mail that cancels. */
         fun ticketsOf(base: String) = cardsOf(base).filter { groups[it].orEmpty().any(::ofTicket) }
+        /** True when an earlier unsettled cancellation of [base] precedes a newer ticket or booking of [base] at or before [at]. */
+        fun rebooked(base: String, source: Long, at: Long, bookingsAt: List<Pair<FolderEntry, Leg>>): Boolean {
+            val earlier = cancelLines.filter { !settled(it) && orderOf[it.entry.id] == base && it.entry.sourceId != source && it.entry.at < at }.map { it.entry.at } +
+                legs.mapNotNull { e -> Leg.of(e)?.takeIf { it.cancelled && e.fix != FolderEntry.GONE && e.sourceId != source && e.at < at && belongs(it, base) }?.let { e.at } }
+            val firstCancel = earlier.minOrNull() ?: return false
+            return ticketsOf(base).any { k -> groups[k].orEmpty().any { it.entry.sourceId != source && ofTicket(it) && it.entry.at > firstCancel && it.entry.at <= at } } ||
+                bookingsAt.any { (e, _) -> e.at > firstCancel && e.at <= at }
+        }
         /** Bookings of the ticket [k] that no mail cancels. */
         fun trips(k: String) = bookingsByKey[k].orEmpty().filter { (e, l) -> !l.cancelled && e.sourceId !in cancelSources }
         /** The tickets of one of [days]. */
@@ -583,7 +591,7 @@ object AgreementTerms {
                         .filter { (e, l) -> l.type == f.agreement_kind && !l.cancelled && e.fix != FolderEntry.GONE && e.sourceId != line.entry.sourceId && e.at <= line.entry.at }
                     val manyAt = ticketsAt.size > 1 || bookingsAt.distinctBy { FolderCheck.date(it.first.value)?.toString() }.size > 1 ||
                         bookingsAt.distinctBy { it.first.sourceId }.size > 1 && bookingsAt.distinctBy { (e, l) -> listOf(FolderCheck.date(e.value)?.toString(), Leg.plain(l.number), Leg.plain(l.from.name), Leg.plain(l.to.name)) }.size > 1
-                    if (manyAt) {
+                    if (manyAt && rebooked(base, line.entry.sourceId, line.entry.at, bookingsAt)) {
                         silent += line.entry.id
                         ticketsOf(base).takeIf { it.isNotEmpty() }?.let { ask(line.entry.sourceId, it) }
                         continue
@@ -870,7 +878,7 @@ object AgreementTerms {
                 marks.getValue(a.key).filter { m -> carried.none { it.mail == m } }.map { it to by[a.key to it].orEmpty() })
         }
         /** The trains among [then] that mail [s] means. Empty when that is not sure. */
-        fun meantBy(s: Long, then: List<Pair<FolderEntry, Leg>>): List<Pair<FolderEntry, Leg>> {
+        fun meantBy(base: String, s: Long, until: Long, then: List<Pair<FolderEntry, Leg>>): List<Pair<FolderEntry, Leg>> {
             val ls = cancelLines.filter { it.entry.sourceId == s }; val own = legs.filter { it.sourceId == s }.mapNotNull { e -> Leg.of(e)?.takeIf { it.cancelled }?.let { e to it } }
             fun day(e: FolderEntry) = FolderCheck.date(e.value)?.toString()
             val days = ls.flatMap { startDays(it.fact.detail) }.toSet() + own.mapNotNull { day(it.first) }
@@ -885,10 +893,10 @@ object AgreementTerms {
             val manyDays = there.distinctBy { day(it.first) }.size > 1
             val roundTrip = from.known && to.known && BookingTerms.near(from, to)
             if (ls.none { !it.fact.detail["direction"].isNullOrBlank() }) {
-                // A code-only mail must not hide multiple distinct bookings under the same code, such as a rebooked train.
+                // A code-only mail after a rebooking must not hide multiple distinct bookings under the same code.
                 val many = manyDays || roundTrip || there.distinctBy { it.first.sourceId }.size > 1 &&
                     there.distinctBy { (e, l) -> listOf(day(e), Leg.plain(l.number), Leg.plain(l.from.name), Leg.plain(l.to.name)) }.size > 1
-                return if (own.isEmpty() && numbers.isEmpty() && days.isEmpty() && many) emptyList() else there
+                return if (own.isEmpty() && numbers.isEmpty() && days.isEmpty() && many && rebooked(base, s, until, then)) emptyList() else there
             }
             return if (manyDays || roundTrip) emptyList() else there
         }
@@ -904,7 +912,7 @@ object AgreementTerms {
                 // The ticket that the person chose can have come after the mail that cancels. What was booked after both is a new one.
                 val until = if (chosen) maxOf(at, settledOnes.filter { it.mail == s && it.answers }.maxOfOrNull { t -> sayers[t.ticket]?.maxOf { it.at } ?: at } ?: at) else at
                 val then = trips.filter { (e, _) -> e.sourceId != s && e.at <= until }
-                for ((e, _) in meantBy(s, then).ifEmpty { if (chosen && then.size == 1) then else emptyList() }) out[e.id] = maxOf(until, out[e.id] ?: 0)
+                for ((e, _) in meantBy(a.base, s, until, then).ifEmpty { if (chosen && then.size == 1) then else emptyList() }) out[e.id] = maxOf(until, out[e.id] ?: 0)
             }
             return out
         }
