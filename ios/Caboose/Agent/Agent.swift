@@ -367,7 +367,7 @@ struct Agent {
         func sameDay(_ text: String) {
             guard !spoken || wish.open, DoneCheck.fits(text) else { return }
             let timed = MovedTimes.fix(text, retimed), words = timed ?? text, due = dues.count == 1 ? dues[0] : nil
-            let dayed = due.flatMap { DueDay.fix(words, $0, today: .init(.now), names: DueDay.names(language(words))) }
+            let dayed = due.flatMap { DueDay.fix(words, $0, today: DueDay.Day(today().iso) ?? .init(.now), names: DueDay.names(language(words))) }
             let afterDay = dayed ?? words
             let meridiem = retimed.isEmpty && dues.count == 1 && reminderTimes.count == 1 ? ReminderBook.fixMeridiem(afterDay, hour: reminderTimes[0].hour, minute: reminderTimes[0].minute) : nil
             guard let right = meridiem ?? dayed ?? timed else { return }
