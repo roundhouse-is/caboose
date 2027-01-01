@@ -625,19 +625,21 @@ nonisolated struct WatchNoticeEvent: Equatable, Sendable {
 
             if hadEmptySnapshot && report.sourceOutcome == .ok {
                 src.baselineEmpty = false
-                if report.isPostRestoreRebaseline {
-                    app.store.context.insert(WatchEvent(
-                        watchId: watch.id,
-                        sourceId: src.id,
-                        sourceKind: WatchEventSourceKind.official.rawValue,
-                        level: .baseline,
-                        title: "Baseline refreshed after restore",
-                        summary: "Re-baselined silently.",
-                        url: src.url,
-                        checkedAt: now
-                    ))
+                if !report.needsModel {
+                    if report.isPostRestoreRebaseline {
+                        app.store.context.insert(WatchEvent(
+                            watchId: watch.id,
+                            sourceId: src.id,
+                            sourceKind: WatchEventSourceKind.official.rawValue,
+                            level: .baseline,
+                            title: "Baseline refreshed after restore",
+                            summary: "Re-baselined silently.",
+                            url: src.url,
+                            checkedAt: now
+                        ))
+                    }
+                    continue
                 }
-                continue
             }
 
             if report.needsModel && !report.diffText.isEmpty {

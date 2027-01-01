@@ -548,7 +548,7 @@ nonisolated enum StandingWatchRules {
         let wantsAction = candidate.actionChance.map { $0 >= decisionThreshold } ?? !cleanAction.isEmpty
         let keptQuote = hasChange ? String(cleanChange.prefix(maxQuoteChars)) : (hasAction ? String(cleanAction.prefix(maxQuoteChars)) : "")
         let outUrl = candidate.candidateUrl.isEmpty ? "" : cleanUrl(candidate.candidateUrl)
-        let terminal = verifyTerminalState(claim: candidate.terminalClaim, verifiedQuote: "\(keptQuote) \(cleanAction)", watchType: watchType)
+        let terminal = verifyTerminalState(claim: candidate.terminalClaim, verifiedQuote: "\(keptQuote) \(hasAction ? cleanAction : "")", watchType: watchType)
 
         if wantsAction && hasAction {
             let due = extractDueDay(from: cleanAction, today: today)?.iso ?? ""

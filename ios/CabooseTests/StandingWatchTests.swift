@@ -648,7 +648,17 @@ import Testing
         src.localSnapshotText = large
         try app.store.context.save()
         #expect(src.localSnapshotData.count > 58_000)
-        #expect(src.localSnapshotText == large.trimmingCharacters(in: .whitespacesAndNewlines))
+        #expect(src.localSnapshotText == large)
+
+        var oversized = large
+        while oversized.utf8.count <= StandingWatchRules.maxSnapshotBytes { oversized += line }
+        #expect(oversized.utf8.count > StandingWatchRules.maxSnapshotBytes)
+        src.localSnapshotText = oversized
+        try app.store.context.save()
+        #expect(src.localSnapshotData.count > 58_000)
+        #expect(src.localSnapshotData.count <= StandingWatchRules.maxSnapshotBytes)
+        #expect(!src.localSnapshotText.isEmpty)
+        #expect(oversized.hasPrefix(src.localSnapshotText))
     }
 
     @Test func healthFolderBlocksPublicSearchEvenWhenLockOffAndLanUrlBlocked() async throws {
@@ -1013,6 +1023,201 @@ import Testing
             finalUrl: "https://kestrel.example/login"
         )
         #expect(outcome == .blocked)
+    }
+
+    @Test func unverifiedActionQuoteCannotEndEntityWatch() {
+        let blocked = StandingWatchRules.gate(
+            candidate: StandingWatchRules.CandidateUpdate(
+                summary: "Gate changed",
+                goalChance: 0.9,
+                actionChance: 0.9,
+                changeQuote: "Flight NV 412 gate changed to B14.",
+                actionQuote: "Flight NV 412 landed.",
+                candidateUrl: "https://northline.example/nv412",
+                terminalClaim: "landed"
+            ),
+            fetchedText: "Flight NV 412 gate changed to B14.",
+            verifiedNewUrls: [],
+            knownUrlsBefore: [],
+            today: Day("2027-01-01")!,
+            watchType: .entity
+        )
+        guard case .publish(let blockedLevel, _, let blockedAction, _, _, let blockedTerminal, let downgraded) = blocked else {
+            Issue.record("expected publish")
+            return
+        }
+        #expect(blockedLevel == .fyi)
+        #expect(blockedAction.isEmpty)
+        #expect(downgraded == true)
+        #expect(blockedTerminal == nil)
+
+        let allowed = StandingWatchRules.gate(
+            candidate: StandingWatchRules.CandidateUpdate(
+                summary: "Flight landed",
+                goalChance: 0.9,
+                actionChance: 0.9,
+                changeQuote: "Flight NV 412 gate changed to B14.",
+                actionQuote: "Flight NV 412 landed.",
+                candidateUrl: "https://northline.example/nv412",
+                terminalClaim: "landed"
+            ),
+            fetchedText: "Flight NV 412 gate changed to B14. Flight NV 412 landed.",
+            verifiedNewUrls: [],
+            knownUrlsBefore: [],
+            today: Day("2027-01-01")!,
+            watchType: .entity
+        )
+        guard case .publish(let allowedLevel, _, let allowedAction, _, _, let allowedTerminal, _) = allowed else {
+            Issue.record("expected publish")
+            return
+        }
+        #expect(allowedLevel == .action)
+        #expect(allowedAction == "Flight NV 412 landed.")
+        #expect(allowedTerminal == .landed)
+    }
+
+    @Test func nonDraftShareChipWatchDiscoversFeedOnFirstCheckAndCatchesNewPost() async throws {
+        let (app, defaults) = try makeApp()
+        let postUrl = "https://kestrel.example/log/winter-build-log"
+        let feedUrl = "https://kestrel.example/log/rss.xml"
+        let pad = String(repeating: "Detailed build notes for batch tracking. ", count: 8)
+        let initialHtml = """
+        <html><head>
+        <title>Kestrel Winter Build Log</title>
+        <link rel="alternate" type="application/rss+xml" href="\(feedUrl)">
+        </head><body><main><h1>Winter Log</h1><p>\(pad)</p></main></body></html>
+        """
+        let feedV1 = """
+        <?xml version="1.0"?><rss version="2.0"><channel><title>Kestrel Log</title><item><guid>p1</guid><title>Winter log</title><link>\(postUrl)</link></item></channel></rss>
+        """
+        let feedV2 = """
+        <?xml version="1.0"?><rss version="2.0"><channel><title>Kestrel Log</title>
+        <item><guid>p2</guid><title>December update</title><link>https://kestrel.example/log/december-log</link><description>Confirm your shipping address by 18 Jan to keep your Batch 2 slot.</description></item>
+        <item><guid>p1</guid><title>Winter log</title><link>\(postUrl)</link></item></channel></rss>
+        """
+
+        let feedState = LockBox(feedV1)
+        let page304 = LockBox(false)
+        let checker = WatchCheck(defaults: defaults) { req in
+            let u = req.url?.absoluteString ?? ""
+            if u.hasSuffix("/robots.txt") {
+                return WatchCheck.FetchOutcome(status: .ok, httpCode: 200, finalUrl: u, body: Data("User-agent: *\nAllow: /\n".utf8))
+            }
+            if u == feedUrl {
+                return WatchCheck.FetchOutcome(status: .ok, httpCode: 200, finalUrl: u, body: Data(feedState.value.utf8), contentType: "application/rss+xml", etag: "\"f\"")
+            }
+            if u == postUrl {
+                if page304.value {
+                    return WatchCheck.FetchOutcome(status: .notModified, httpCode: 304, finalUrl: u, etag: "\"p1\"")
+                }
+                return WatchCheck.FetchOutcome(status: .ok, httpCode: 200, finalUrl: u, body: Data(initialHtml.utf8), contentType: "text/html", etag: "\"p1\"")
+            }
+            return WatchCheck.FetchOutcome(status: .gone, httpCode: 404, finalUrl: u)
+        }
+
+        let desk = WatchDesk(app, checker: checker)
+        desk.evaluateHook = { req in
+            #expect(req.untrustedDiff.contains("<web_text trust=\"untrusted\">"))
+            return WatchEvalAnswer(
+                summary: "Batch 2 address needed",
+                title: "December update",
+                changeQuote: "December update",
+                actionQuote: "Confirm your shipping address by 18 Jan to keep your Batch 2 slot.",
+                candidateUrl: "https://kestrel.example/log/december-log",
+                goalChance: 0.9,
+                actionChance: 0.95
+            )
+        }
+
+        guard case .created(let id, .startWithUndo) = desk.createWatch(title: "Kestrel Log", goal: "Delays or actions", url: postUrl, origin: .shareChip) else {
+            Issue.record("expected non-draft share chip watch")
+            return
+        }
+        #expect(desk.watch(id)?.state == .reading)
+
+        let t0 = Date(milliseconds: 1_798_786_800_000)
+        let utc = TimeZone(identifier: "UTC")!
+        await desk.checkWatch(id, now: t0, zone: utc)
+        #expect(desk.modelCallCount == 0, "first check baselines page and discovered feed silently")
+        #expect(desk.sources(of: id).contains { $0.kind == .feed && $0.url == feedUrl })
+
+        page304.value = true
+        feedState.value = feedV2
+        await desk.checkWatch(id, now: t0.addingTimeInterval(86_400), zone: utc)
+        #expect(desk.modelCallCount == 1)
+        let actionEvent = try #require(desk.events(of: id).first { $0.level == .action })
+        #expect(actionEvent.dueDay == "2027-01-18")
+    }
+
+    @Test func postRestoreRebaselineEvaluatesDiffWithToldSummaries() async throws {
+        let (app, defaults) = try makeApp()
+        let freshUrl = "https://kestrel.example/status-fresh"
+        let dupUrl = "https://kestrel.example/status-dup"
+        let thinUrl = "https://kestrel.example/status-thin"
+        let thinFeedUrl = "https://kestrel.example/rss.xml"
+        let pad = String(repeating: "Detailed schedule notes for batch tracking. ", count: 6)
+        let changedHtml = "<html><body><main><p>\(pad)Batch 2 delayed 3 weeks.</p></main></body></html>"
+        let thinHtml = "<html><body><main><p>Loading status...</p></main></body></html>"
+
+        let copy = WatchCopy(
+            watches: [
+                WatchCopy.Watch(id: 1, title: "Fresh Status", goal: "Delays", kind: "page", state: "on", createdAt: 1_798_786_800_000, updatedAt: 1_798_786_800_000, toldSummariesJson: "[\"Already reported shift\"]"),
+                WatchCopy.Watch(id: 2, title: "Dup Status", goal: "Delays", kind: "page", state: "on", createdAt: 1_798_786_800_000, updatedAt: 1_798_786_800_000, toldSummariesJson: "[\"Already reported shift\"]"),
+                WatchCopy.Watch(id: 3, title: "Thin Status", goal: "Delays", kind: "page", state: "on", createdAt: 1_798_786_800_000, updatedAt: 1_798_786_800_000, toldSummariesJson: "[\"Already reported shift\"]"),
+            ],
+            sources: [
+                WatchCopy.Source(id: 1, watchId: 1, slot: "official", kind: "page", url: freshUrl, contentHash: StandingWatchRules.sha256Hex("old fresh")),
+                WatchCopy.Source(id: 2, watchId: 2, slot: "official", kind: "page", url: dupUrl, contentHash: StandingWatchRules.sha256Hex("old dup")),
+                WatchCopy.Source(id: 3, watchId: 3, slot: "official", kind: "page", url: thinUrl, discoveredFeedUrl: thinFeedUrl, contentHash: StandingWatchRules.sha256Hex("old thin")),
+            ],
+            events: []
+        )
+        copy.restore(into: app.store, folders: [], chats: [:])
+
+        let checker = WatchCheck(defaults: defaults) { req in
+            let u = req.url?.absoluteString ?? ""
+            if u.hasSuffix("/robots.txt") {
+                return WatchCheck.FetchOutcome(status: .ok, httpCode: 200, finalUrl: u, body: Data("User-agent: *\nAllow: /\n".utf8))
+            }
+            if u == thinFeedUrl {
+                return WatchCheck.FetchOutcome(status: .notModified, httpCode: 304, finalUrl: u)
+            }
+            if u == thinUrl {
+                return WatchCheck.FetchOutcome(status: .ok, httpCode: 200, finalUrl: u, body: Data(thinHtml.utf8), contentType: "text/html")
+            }
+            return WatchCheck.FetchOutcome(status: .ok, httpCode: 200, finalUrl: u, body: Data(changedHtml.utf8), contentType: "text/html")
+        }
+        let desk = WatchDesk(app, checker: checker)
+        let seenPostRestore = LockBox<[String]>([])
+        desk.evaluateHook = { req in
+            #expect(req.isPostRestore == true)
+            #expect(req.toldSummaries == ["Already reported shift"])
+            seenPostRestore.value.append(req.watchTitle)
+            if req.watchTitle == "Dup Status" {
+                return WatchEvalAnswer(summary: "Already reported shift", title: "Already reported shift", changeQuote: "Batch 2 delayed 3 weeks.", candidateUrl: dupUrl, goalChance: 0.9, actionChance: 0.1)
+            }
+            return WatchEvalAnswer(summary: "Batch 2 delayed 3 weeks", title: "Delay", changeQuote: "Batch 2 delayed 3 weeks.", candidateUrl: freshUrl, goalChance: 0.9, actionChance: 0.1)
+        }
+
+        let t0 = Date(milliseconds: 1_798_786_800_000)
+        let utc = TimeZone(identifier: "UTC")!
+        let freshWatch = try #require(app.store.allStandingWatches.first { $0.title == "Fresh Status" })
+        let dupWatch = try #require(app.store.allStandingWatches.first { $0.title == "Dup Status" })
+        let thinWatch = try #require(app.store.allStandingWatches.first { $0.title == "Thin Status" })
+
+        await desk.checkWatch(freshWatch.id, now: t0, zone: utc)
+        #expect(desk.sources(of: freshWatch.id).first?.baselineEmpty == false)
+        #expect(desk.events(of: freshWatch.id).contains { $0.level == .fyi && $0.title == "Delay" })
+
+        await desk.checkWatch(dupWatch.id, now: t0, zone: utc)
+        #expect(desk.sources(of: dupWatch.id).first?.baselineEmpty == false)
+        #expect(desk.events(of: dupWatch.id).filter { $0.level == .fyi || $0.level == .action }.isEmpty)
+
+        await desk.checkWatch(thinWatch.id, now: t0, zone: utc)
+        #expect(desk.sources(of: thinWatch.id).first { $0.slot == .official }?.baselineEmpty == false)
+        #expect(desk.events(of: thinWatch.id).contains { $0.level == .baseline && $0.title == "Baseline refreshed after restore" })
+        #expect(seenPostRestore.value == ["Fresh Status", "Dup Status"])
+        #expect(desk.modelCallCount == 2)
     }
 }
 

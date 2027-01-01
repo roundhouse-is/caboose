@@ -249,7 +249,7 @@ final class WatchCheck {
             return SourceCheckReport(fetchStatus: .gone, httpCode: httpCode, finalUrl: finalUrl, sourceOutcome: .gone, pageTitle: extracted.title)
         }
 
-        let discovered = (baseline || (extracted.isThin && !hasDiscoveredFeed))
+        let discovered = ((baseline || oldContentHash.isEmpty || extracted.isThin) && !hasDiscoveredFeed)
             ? await discoverForPermalink(urlString: finalUrl, html: html, obeyRobots: obeyRobots, now: now, zone: zone)
             : (feedUrl: "", indexUrl: "")
         let hasFeedNow = hasDiscoveredFeed || !discovered.feedUrl.isEmpty || !discovered.indexUrl.isEmpty
@@ -289,7 +289,7 @@ final class WatchCheck {
             finalUrl: finalUrl,
             sourceOutcome: .ok,
             changed: diff.changed,
-            needsModel: diff.changed && !diff.isPostRestoreRebaseline,
+            needsModel: diff.changed && !extracted.isThin,
             isThinSpa: extracted.isThin,
             isPostRestoreRebaseline: diff.isPostRestoreRebaseline,
             pageTitle: extracted.title,
