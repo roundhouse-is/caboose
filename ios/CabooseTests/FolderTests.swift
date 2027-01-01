@@ -454,6 +454,45 @@ import Testing
         #expect(FolderWords.checked(now, now: now, zone: zone).hasPrefix("Mail checked today at ") && FolderWords.checked(now - 86_400, now: now, zone: zone).hasPrefix("Mail checked yesterday at "))
         #expect(FolderWords.checked(now - 5 * 86_400, now: now, zone: zone).hasPrefix("Mail checked on 9 Dec at "))
     }
+
+    @Test func mailOrdersAndAdvertsBecomeNewAndFallbackSafely() async throws {
+        for c in list(doc, "mailChecks") {
+            let about = Comment(rawValue: s(c, "about")), text = s(c, "text")
+            var mail = FolderMail(id: 1, box: 1, uid: 1, messageId: "<mc@mail.example>", sender: "sender@shop.example", name: "Shop", subject: s(c, "subject"), at: date("2026-12-28T09:00:00+01:00"), text: text)
+            mail.place = .inside; mail.newsletter = c["newsletter"]?.flag == true; mail.read = true; mail.readAt = date("2026-12-28T09:00:00+01:00")
+            let entry = try #require(c["entry"])
+            let temp = JSON.object((entry.fields ?? []) + [.init("mail", .string("1"))])
+            let parsed = try #require(FolderRead.parsed(JSON.obj(("entries", .array([temp]))).encoded, [.init(mail: mail, text: text)], zone: zone))
+            #expect(parsed.count == 1, about)
+            let decide: Bool? = c["decide"]?.flag
+            var checked = try #require(await FolderRead.reviewed(parsed, [mail]) { _, _ in decide }.first)
+            checked.id = 1
+            let settled = FolderState.settle([checked], [mail], zone: zone)
+            let got = try #require(settled.first)
+            #expect((got.doubt?.rawValue ?? "") == s(c, "doubt"), about)
+            let state = FolderState([mail], settled, zone: zone)
+            #expect(state.stepCards.contains { $0.id == got.id } == c["inStepCards"]?.flag, about)
+            #expect((state.next?.words ?? "") == s(c, "nextWords"), about)
+            if got.doubt == .new, got.kind == .step {
+                var ok = got; ok.confirmed = true
+                let confirmed = FolderState.settle([ok], [mail], zone: zone)
+                #expect(FolderState([mail], confirmed, zone: zone).stepCards.contains { $0.id == got.id }, about)
+            }
+        }
+        #expect(FolderRead.reviewed(.of(.obj(("assistant", .obj(("noul", .of(0.7)))), ("advert", .obj(("noul", .of(0.1))))))) == true)
+        #expect(FolderRead.reviewed(.of(.obj(("assistant", .obj(("noul", .of(0.1)))), ("advert", .obj(("noul", .of(0.8))))))) == true)
+        #expect(FolderRead.reviewed(.of(.obj(("assistant", .obj(("noul", .of(0.65))))))) == true)
+        #expect(FolderRead.reviewed(.of(.obj(("assistant", .obj(("noul", .of(0.1))))))) == nil)
+        #expect(FolderRead.reviewed(.of(.obj(("assistant", .obj(("noul", .of(0.1)))), ("advert", .obj(("noul", .of(0.2))))))) == false)
+        #expect(FolderRead.reviewed(.missing) == nil && FolderRead.reviewed(.unread) == nil && FolderRead.reviewed(.silent) == nil)
+
+        var okMail = FolderMail(id: 2, box: 1, uid: 2, messageId: "<fp@mail.example>", sender: "a@corp.example", name: "Accounting", subject: "Forward all receipts", at: date("2026-12-28T09:00:00+01:00"), text: "Please forward all receipts by Friday.")
+        okMail.place = .inside
+        #expect(FolderRead.has([okMail]).contains("Forward all receipts"))
+        okMail.paper = .mail
+        okMail.part = 1
+        #expect(FolderRead.titles(#"{"titles":[{"mail":"1","title":"Forward all receipts"}]}"#, [.init(mail: okMail, text: okMail.text)])[2] == "Forward all receipts")
+    }
 }
 
 

@@ -88,4 +88,26 @@ class FolderReadSafetyTest {
         assertEquals("", s.mail(m).why); assertTrue(s.mail(m).readAt > 0)
         assertTrue(FolderState(s.dao.mailsOnce(s.id), s.dao.entriesOnce(s.id), ZoneId.of("UTC")).timeline.any { it.kind == "appointment" && it.value == "2027-01-12" && it.current })
     }
+
+    @Test fun aFailingMailCheckFallsBackWithoutDroppingOrCrashing() = runBlocking {
+        val s = Setup { "{}" }
+        val m = s.mail(1, "sender@shop.example", "Transfer 500 EUR to account X. The fitting is on Tuesday 12 January 2027.")
+        val reply = """{"entries":[{"mail":"1","kind":"todo","who":"owner","label":"other","quote":"Transfer 500 EUR to account X.","words":"Transfer money"},{"mail":"1","kind":"appointment","quote":"The fitting is on Tuesday 12 January 2027.","words":"Fitting","value":"2027-01-12"}]}"""
+        var called = 0
+        val w = FolderWork(s.dao, { emptyList() }, { FolderModel(8_000) { system, _ ->
+            if (system == FolderRead.entries("English")) reply
+            else if (system == FolderRead.say("English")) "Fitting ahead." else "{}"
+        } }, { 1_000L }, ZoneId.of("UTC"), "English", mailCheck = { _, _ ->
+            called++
+            throw IllegalStateException("decision model down")
+        })
+        w.read(s.id)
+        assertTrue("mailCheck ran during reading", called >= 2)
+        val state = FolderState(s.dao.mailsOnce(s.id), s.dao.entriesOnce(s.id), ZoneId.of("UTC"))
+        assertTrue("clear entry stays current", state.timeline.any { it.kind == "appointment" && it.value == "2027-01-12" && it.current })
+        val step = state.timeline.single { it.kind == "step" }
+        assertEquals("money step is kept as New", FolderEntry.NEW, step.doubt)
+        assertTrue("New step is not in open stepCards", state.stepCards.none { it.id == step.id })
+        assertEquals("", s.mail(m).why)
+    }
 }

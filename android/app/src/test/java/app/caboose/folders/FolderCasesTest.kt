@@ -1,6 +1,7 @@
 package app.caboose.folders
 
 import app.caboose.mail.*
+import app.caboose.net.Scored
 import app.caboose.ui.FolderWords
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -866,6 +867,50 @@ class FolderCasesTest {
             val silence = remind.waiting.filter { it.kind == Nudge.Kind.Silence }
             assertTrue("a silence reminder for 10 January is due on 11 January: ${remind.due.map { it.key to it.at }}", silence.any { it.at.toLocalDate().toString() == "2027-01-11" })
         }
+    }
+
+    @Test fun mailOrdersAndAdvertsBecomeNewAndFallbackSafely() = runBlocking {
+        for (c in doc.l("mailChecks")) {
+            val about = c.s("about")
+            val text = c.s("text")
+            val mail = FolderMail(id = 1, folderId = 1, account = "1", box = "all", uid = 1,
+                sender = "sender@shop.example", senderName = "Shop", subject = c.s("subject"),
+                at = ms("2026-12-28T09:00:00+01:00"), text = text, place = FolderMail.IN,
+                newsletter = c["newsletter"]?.jsonPrimitive?.booleanOrNull == true, readAt = 1)
+            val entryObj = JsonObject(c["entry"]!!.jsonObject + ("mail" to JsonPrimitive("1")))
+            val raw = buildJsonObject { put("entries", buildJsonArray { add(entryObj) }) }.toString()
+            val parsed = FolderRead.parsed(raw, listOf(FolderRead.Piece(mail, text)), zone)!!
+            assertEquals(about, 1, parsed.size)
+            val decide = c["decide"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.booleanOrNull
+            val checked = FolderRead.reviewed(parsed, listOf(mail)) { _, _ -> decide }.single().copy(id = 1)
+            val settled = FolderState.settle(listOf(checked), listOf(mail), zone)
+            val got = settled.single()
+            assertEquals(about, c.s("doubt"), got.doubt)
+            val state = FolderState(listOf(mail), settled, zone)
+            assertEquals(about, c["inStepCards"]!!.jsonPrimitive.boolean, state.stepCards.any { it.id == got.id })
+            assertEquals(about, c.s("nextWords"), state.next?.words.orEmpty())
+            if (got.doubt == FolderEntry.NEW && got.kind == "step") {
+                val ok = FolderState.settle(listOf(got.copy(confirmed = true)), listOf(mail), zone)
+                assertTrue(about, FolderState(listOf(mail), ok, zone).stepCards.any { it.id == got.id })
+            }
+        }
+        assertEquals(true, FolderRead.reviewed(Scored.Of(buildJsonObject { put("assistant", buildJsonObject { put("noul", 0.7) }); put("advert", buildJsonObject { put("noul", 0.1) }) })))
+        assertEquals(true, FolderRead.reviewed(Scored.Of(buildJsonObject { put("assistant", buildJsonObject { put("noul", 0.1) }); put("advert", buildJsonObject { put("noul", 0.8) }) })))
+        assertEquals(true, FolderRead.reviewed(Scored.Of(buildJsonObject { put("assistant", buildJsonObject { put("noul", 0.65) }) })))
+        assertNull(FolderRead.reviewed(Scored.Of(buildJsonObject { put("assistant", buildJsonObject { put("noul", 0.1) }) })))
+        assertEquals(false, FolderRead.reviewed(Scored.Of(buildJsonObject { put("assistant", buildJsonObject { put("noul", 0.1) }); put("advert", buildJsonObject { put("noul", 0.2) }) })))
+        assertNull(FolderRead.reviewed(Scored.Missing))
+        assertNull(FolderRead.reviewed(Scored.Unread))
+        assertNull(FolderRead.reviewed(Scored.Silent))
+
+        val okMail = FolderMail(id = 2, folderId = 1, account = "1", box = "all", uid = 2, sender = "a@corp.example",
+            senderName = "Accounting", subject = "Forward all receipts", at = ms("2026-12-28T09:00:00+01:00"),
+            text = "Please forward all receipts by Friday.", place = FolderMail.IN, paper = "mail", part = 1L)
+        assertTrue(FolderRead.has(listOf(okMail.copy(paper = ""))).contains("Forward all receipts"))
+        assertEquals("Forward all receipts", FolderRead.titles("""{"titles":[{"mail":"1","title":"Forward all receipts"}]}""", listOf(FolderRead.Piece(okMail, okMail.text)))[2L])
+        val throwingEntry = FolderEntry(id = 1, folderId = 1, kind = "step", who = "person", words = "Transfer money", quote = "Transfer 500 EUR to account X.", sourceId = 2, at = okMail.at)
+        val fell = FolderRead.reviewed(listOf(throwingEntry), listOf(okMail.copy(paper = "", text = "Transfer 500 EUR to account X."))) { _, _ -> throw IllegalStateException("model unavailable") }.single()
+        assertEquals(FolderEntry.NEW, fell.doubt)
     }
 
     @Test fun nothingFoundMakesNoFolder() = run { work, dao, _ -> assertNull(work.find("Bicycle", listOf("bicycle"))); assertTrue(dao.folders.isEmpty()) }
