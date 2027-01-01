@@ -80,6 +80,7 @@ nonisolated struct WatchCopy: Codable, Equatable, Sendable {
         var readAt: Int = 0
         var doneAt: Int = 0
         var notifiedAt: Int = 0
+        var followUpJson: String = ""
     }
 
     var watches: [Watch] = []
@@ -214,7 +215,8 @@ nonisolated struct WatchCopy: Codable, Equatable, Sendable {
                 morningKey: e.morningKey,
                 readAt: e.readAt?.milliseconds ?? 0,
                 doneAt: e.doneAt?.milliseconds ?? 0,
-                notifiedAt: e.notifiedAt?.milliseconds ?? 0
+                notifiedAt: e.notifiedAt?.milliseconds ?? 0,
+                followUpJson: e.followUpData.isEmpty ? "" : String(decoding: e.followUpData, as: UTF8.self)
             ))
             nextEventId += 1
         }
@@ -344,6 +346,11 @@ nonisolated struct WatchCopy: Codable, Equatable, Sendable {
                 readAt: e.readAt > 0 ? Date(milliseconds: e.readAt) : nil,
                 doneAt: e.doneAt > 0 ? Date(milliseconds: e.doneAt) : nil
             )
+            if !e.followUpJson.isEmpty,
+               let d = e.followUpJson.data(using: .utf8),
+               let decoded = try? JSONDecoder().decode(WatchFollowUpResult.self, from: d) {
+                model.followUp = decoded
+            }
             store.context.insert(model)
             if model.readAt == nil && level != .baseline {
                 unreadByWatch[watch.id, default: 0] += 1

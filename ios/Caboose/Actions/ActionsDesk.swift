@@ -684,19 +684,23 @@ final class ActionsDesk {
                 ))
             }
         }
-        let openEndedStanding = standing.filter { $0.kind != .entity && $0.state == .on }
-        if !openEndedStanding.isEmpty {
-            let standingDeals = store.allWatchEvents.filter { $0.level == .action || $0.level == .fyi }.map {
-                WatchStill.Deal(watchId: $0.watchId.uuidString, at: Day($0.checkedAt, zone).iso)
+        if !standing.isEmpty {
+            let checkInInputs = standing.map { w in
+                WatchCheckInRules.WatchInput(
+                    id: w.id,
+                    title: w.title,
+                    kind: w.kind,
+                    state: w.state,
+                    snoozedUntilDay: w.snoozedUntilDay,
+                    createdAt: Day(w.createdAt, zone),
+                    stillAt: w.stillAt.map { Day($0, zone) }
+                )
             }
-            let checkIn = WatchStill.of(
-                watches: openEndedStanding.map { w in
-                    WatchStill.Watch(id: w.id.uuidString, groupId: "", title: w.title, createdAt: Day(w.createdAt, zone).iso, stillAt: w.stillAt.map { Day($0, zone).iso } ?? "", state: "on")
-                },
-                deals: standingDeals,
-                today: today.iso
-            )
-            if checkIn.row, let w = openEndedStanding.first(where: { $0.id.uuidString == checkIn.watchId }) {
+            let checkInEvents = store.allWatchEvents.map { ev in
+                WatchCheckInRules.EventInput(watchId: ev.watchId, level: ev.level, at: Day(ev.checkedAt, zone))
+            }
+            if let checkIn = WatchCheckInRules.due(watches: checkInInputs, events: checkInEvents, today: today),
+               let w = standing.first(where: { $0.id == checkIn.watchId }) {
                 let healthName = w.folderId.flatMap(store.folder).flatMap { $0.isHealth ? $0.shown : nil } ?? ""
                 out.append(ActionInput(
                     id: "standingwatch:still:\(w.id.uuidString)",
@@ -706,6 +710,7 @@ final class ActionsDesk {
                     fromName: w.title,
                     at: Int64(w.createdAt.timeIntervalSince1970 * 1000),
                     folderId: w.folderId?.uuidString ?? "",
+                    detail: checkIn.message,
                     target: .standingWatch(watchId: w.id, eventId: nil, url: ""),
                     health: healthName
                 ))

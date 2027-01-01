@@ -442,10 +442,22 @@ nonisolated enum WatchTerminalReason: String, Codable, CaseIterable, Sendable {
     var readAt: Date?
     var doneAt: Date?
     var dismissed = false
+    /// Optional Slice 2 bounded read-only follow-up result (JSON `WatchFollowUpResult`).
+    var followUpData = Data()
 
     var level: WatchEventLevel {
         get { WatchEventLevel(rawValue: levelName) ?? .fyi }
         set { levelName = newValue.rawValue }
+    }
+
+    var followUp: WatchFollowUpResult? {
+        get {
+            guard !followUpData.isEmpty else { return nil }
+            return try? JSONDecoder().decode(WatchFollowUpResult.self, from: followUpData)
+        }
+        set {
+            followUpData = newValue.flatMap { try? JSONEncoder().encode($0.clamped()) } ?? Data()
+        }
     }
 
     init(

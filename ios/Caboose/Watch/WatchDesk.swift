@@ -144,10 +144,15 @@ nonisolated struct WatchNoticeEvent: Equatable, Sendable {
     @ObservationIgnored var checker: WatchCheck
     @ObservationIgnored var searchHook: (@MainActor (String) async -> WatchSearchOutcome)?
     @ObservationIgnored var evaluateHook: (@MainActor (WatchEvalRequest) async -> WatchEvalAnswer?)?
+    @ObservationIgnored var followUpHook: (@MainActor (WatchFollowUpRequest) async -> WatchFollowUpResult?)?
     @ObservationIgnored var onNoticeEvents: (@MainActor ([WatchNoticeEvent]) async -> Void)?
     @ObservationIgnored var onFlushNotices: (@MainActor (Date, TimeZone) async -> Void)?
+    @ObservationIgnored var onCheckInNotices: (@MainActor (Date, TimeZone) async -> Void)?
+    @ObservationIgnored var localOnly = false
+    @ObservationIgnored var offline = false
     @ObservationIgnored private var activeTask: Task<Void, Never>?
     @ObservationIgnored private(set) var modelCallCount = 0
+    @ObservationIgnored private(set) var followUpRunCount = 0
     @ObservationIgnored private(set) var lastPartialSourceFailure: [UUID: Bool] = [:]
     var begun: UUID?
     private(set) var revision = 0
@@ -512,6 +517,7 @@ nonisolated struct WatchNoticeEvent: Equatable, Sendable {
         if app.store.allWatchEvents.contains(where: { $0.notifiedAt == nil && !$0.dismissed && $0.level != .baseline }) {
             await onFlushNotices?(now, zone)
         }
+        await onCheckInNotices?(now, zone)
         let today = Day(now, zone)
         let inputs = app.store.allStandingWatches.map { w -> StandingWatchRules.DueInput in
             let srcs = app.store.watchSources(for: w.id)
@@ -669,8 +675,11 @@ nonisolated struct WatchNoticeEvent: Equatable, Sendable {
                     dedupSeenUrls: [],
                     dedupByUrl: false,
                     isPostRestore: report.isPostRestoreRebaseline,
+                    linkedUrls: report.linkedUrls,
+                    onOpen: onOpen,
                     today: today,
-                    now: now
+                    now: now,
+                    zone: zone
                 ))
             }
         }
@@ -852,6 +861,7 @@ nonisolated struct WatchNoticeEvent: Equatable, Sendable {
             if Task.isCancelled { break }
             let cleanItemUrl = item.url.isEmpty ? "" : StandingWatchRules.cleanUrl(item.url)
             var fetchedText = [item.title, item.publishedAt, item.summary].filter { !$0.isEmpty }.joined(separator: "\n")
+            var itemLinkedUrls: [URL] = []
             if !cleanItemUrl.isEmpty {
                 let fetched = await checker.fetchDirect(urlString: cleanItemUrl, obeyRobots: !onOpen, now: now, zone: zone)
                 if fetched.status == .ok, let u = URL(string: fetched.finalUrl.isEmpty ? cleanItemUrl : fetched.finalUrl) {
@@ -859,6 +869,7 @@ nonisolated struct WatchNoticeEvent: Equatable, Sendable {
                     if !ext.text.isEmpty {
                         fetchedText = ext.text
                     }
+                    itemLinkedUrls = WatchFollowUp.extractLinkedUrls(in: fetched.decodedText, baseUrl: u, max: WatchFollowUp.maxPages)
                 }
             }
             let verifiedUrls = cleanItemUrl.isEmpty ? [] : [StandingWatchRules.canonicalUrl(cleanItemUrl)]
@@ -874,8 +885,11 @@ nonisolated struct WatchNoticeEvent: Equatable, Sendable {
                 dedupSeenUrls: seenBefore,
                 dedupByUrl: true,
                 isPostRestore: false,
+                linkedUrls: itemLinkedUrls,
+                onOpen: onOpen,
                 today: today,
-                now: now
+                now: now,
+                zone: zone
             ))
         }
         return notices
@@ -893,8 +907,11 @@ nonisolated struct WatchNoticeEvent: Equatable, Sendable {
         dedupSeenUrls: Set<String>,
         dedupByUrl: Bool,
         isPostRestore: Bool,
+        linkedUrls: [URL] = [],
+        onOpen: Bool = false,
         today: Day,
-        now: Date
+        now: Date,
+        zone: TimeZone = .current
     ) async -> [WatchNoticeEvent] {
         guard evaluateHook != nil || app.link != .down else { return [] }
         modelCallCount += 1
@@ -997,6 +1014,18 @@ nonisolated struct WatchNoticeEvent: Equatable, Sendable {
             }
             watch.toldSummaries = StandingWatchRules.appendToldSummary(watch.toldSummaries, answer.summary.isEmpty ? title : answer.summary)
 
+            // Opt-in Slice 2 Report & look deeper: one bounded read-only pass, zero sends/loops.
+            await runFollowUpIfNeeded(
+                watch: watch,
+                event: event,
+                source: source,
+                linkedUrls: linkedUrls,
+                onOpen: onOpen,
+                today: today,
+                now: now,
+                zone: zone
+            )
+
             notices.append(WatchNoticeEvent(
                 watchId: watch.id,
                 eventId: event.id,
@@ -1004,7 +1033,7 @@ nonisolated struct WatchNoticeEvent: Equatable, Sendable {
                 title: title,
                 morningKey: morningKey,
                 policy: watch.notifyMode,
-                dueDay: dueDay,
+                dueDay: event.dueDay,
                 lockedTitle: StandingWatchRules.lockedNoticeTitle,
                 lockedBody: StandingWatchRules.lockedNoticeBody
             ))
@@ -1314,5 +1343,187 @@ nonisolated struct WatchNoticeEvent: Equatable, Sendable {
 
     func bump() {
         revision += 1
+    }
+
+    // MARK: Slice 2 Report & look deeper + WatchStill check-in
+
+    /// Runs at most one bounded read-only follow-up pass (`<=3` linked pages OR `1` search) for a
+    /// verified update when the user opted into `Report & look deeper`. Never sends, submits, cancels,
+    /// or books anything (ADR 0003). Disabled in local-only, temporary-chat, and offline modes.
+    func runFollowUpIfNeeded(
+        watch: StandingWatch,
+        event: WatchEvent,
+        source: WatchSource,
+        linkedUrls: [URL] = [],
+        onOpen: Bool = false,
+        today: Day,
+        now: Date,
+        zone: TimeZone = .current
+    ) async {
+        let isOffline = offline || app.link == .down
+        let gate = WatchFollowUp.canRun(
+            mode: watch.followUpMode,
+            level: event.level,
+            alreadyRan: event.followUp != nil,
+            localOnly: localOnly,
+            temporaryChat: app.store.temporary,
+            offline: isOffline,
+            capsAllowsWeb: followUpHook != nil || app.caps.tools,
+            modelsLoaded: followUpHook != nil || app.list != nil
+        )
+        switch gate {
+        case .skip(let reason):
+            if watch.followUpMode == .lookDeeper && event.followUp == nil && (event.level == .action || event.level == .fyi) {
+                event.followUp = WatchFollowUpResult(
+                    eventId: event.id.uuidString,
+                    status: .skipped,
+                    skipReason: reason,
+                    ranAt: now.ms
+                )
+            }
+            return
+        case .run:
+            break
+        }
+
+        let inheritsHealth = watch.folderId.flatMap(app.store.folder)?.isHealth == true
+        let primaryUrl = !event.url.isEmpty ? event.url : source.url
+        let allowSearch = StandingWatchRules.maySearchPublicly(inheritsHealthLock: inheritsHealth, url: primaryUrl)
+        let req = WatchFollowUpRequest(
+            watchId: watch.id,
+            eventId: event.id,
+            watchTitle: watch.title,
+            watchGoal: watch.goal,
+            eventTitle: event.title,
+            eventLevel: event.level,
+            verifiedQuote: event.quote,
+            actionQuote: event.actionQuote,
+            sourceUrl: primaryUrl,
+            candidateUrls: linkedUrls.prefix(WatchFollowUp.maxPages).map(\.absoluteString),
+            existingDueDay: event.dueDay,
+            allowSearch: allowSearch,
+            today: today
+        )
+
+        followUpRunCount += 1
+        let result: WatchFollowUpResult?
+        if let followUpHook {
+            result = await followUpHook(req)?.clamped()
+        } else {
+            result = await defaultLookDeeper(req, onOpen: onOpen, now: now, zone: zone)
+        }
+        guard let result else { return }
+        event.followUp = result
+        if event.dueDay.isEmpty && !result.suggestedDueDay.isEmpty {
+            event.dueDay = result.suggestedDueDay
+        }
+    }
+
+    private func defaultLookDeeper(
+        _ req: WatchFollowUpRequest,
+        onOpen: Bool,
+        now: Date,
+        zone: TimeZone
+    ) async -> WatchFollowUpResult {
+        var pagesRead = 0
+        var searchesRun = 0
+        var readUrls: [String] = []
+        var officialText = ""
+        let officialHost = WatchLinks.hostLabel(req.sourceUrl)
+
+        if !req.candidateUrls.isEmpty {
+            // Strictly <=3 linked pages OR 1 search.
+            for raw in req.candidateUrls.prefix(WatchFollowUp.maxPages) {
+                if Task.isCancelled { break }
+                let fetched = await checker.fetchDirect(urlString: raw, obeyRobots: !onOpen, now: now, zone: zone)
+                if fetched.status == .ok,
+                   let u = URL(string: fetched.finalUrl.isEmpty ? raw : fetched.finalUrl),
+                   StandingWatchRules.isAllowedSearchHit(u.absoluteString) {
+                    pagesRead += 1
+                    let clean = StandingWatchRules.cleanUrl(u.absoluteString)
+                    readUrls.append(clean)
+                    let host = WatchLinks.hostLabel(clean)
+                    if !officialHost.isEmpty && (host == officialHost || host.hasSuffix("." + officialHost)) {
+                        let ext = StandingWatchRules.extractMainText(html: fetched.decodedText, url: u)
+                        if !ext.text.isEmpty {
+                            officialText += "\n" + String(ext.text.prefix(4_000))
+                        }
+                    }
+                }
+            }
+        } else if req.allowSearch {
+            let query = WatchFollowUp.buildSearchQuery(watchTitle: req.watchTitle, eventTitle: req.eventTitle)
+            if !query.isEmpty {
+                let searchOut = await performSearch(query)
+                if !searchOut.refused && !searchOut.resting {
+                    searchesRun = 1
+                    readUrls = searchOut.hits
+                        .map { StandingWatchRules.cleanUrl($0.url) }
+                        .filter { StandingWatchRules.isAllowedSearchHit($0) }
+                        .prefix(WatchFollowUp.maxPages)
+                        .map { $0 }
+                }
+            }
+        }
+
+        return WatchFollowUp.buildResult(
+            request: req,
+            pagesRead: pagesRead,
+            searchesRun: searchesRun,
+            readUrls: readUrls,
+            officialFollowUpText: officialText,
+            now: now
+        )
+    }
+
+    /// Marks a standing watch check-in as kept (persists `stillAt` and returns Undo).
+    @discardableResult
+    func keepWatching(_ id: UUID, now: Date = .now) -> () -> Void {
+        guard let watch = app.store.standingWatch(id) else { return {} }
+        let previous = watch.stillAt
+        watch.stillAt = now
+        watch.changedAt = now
+        save()
+        return { [weak self] in
+            guard let self, let w = self.app.store.standingWatch(id) else { return }
+            w.stillAt = previous
+            w.changedAt = .now
+            self.save()
+        }
+    }
+
+    func dueCheckIn(today: Day = Day(.now, .current), zone: TimeZone = .current) -> WatchCheckInRules.CheckIn? {
+        let standing = app.store.allStandingWatches.map { w in
+            WatchCheckInRules.WatchInput(
+                id: w.id,
+                title: w.title,
+                kind: w.kind,
+                state: w.state,
+                snoozedUntilDay: w.snoozedUntilDay,
+                createdAt: Day(w.createdAt, zone),
+                stillAt: w.stillAt.map { Day($0, zone) }
+            )
+        }
+        let events = app.store.allWatchEvents.map { ev in
+            WatchCheckInRules.EventInput(watchId: ev.watchId, level: ev.level, at: Day(ev.checkedAt, zone))
+        }
+        return WatchCheckInRules.due(watches: standing, events: events, today: today)
+    }
+
+    func checkIn(for watchId: UUID, today: Day = Day(.now, .current), zone: TimeZone = .current) -> WatchCheckInRules.CheckIn? {
+        guard let w = app.store.standingWatch(watchId) else { return nil }
+        let input = WatchCheckInRules.WatchInput(
+            id: w.id,
+            title: w.title,
+            kind: w.kind,
+            state: w.state,
+            snoozedUntilDay: w.snoozedUntilDay,
+            createdAt: Day(w.createdAt, zone),
+            stillAt: w.stillAt.map { Day($0, zone) }
+        )
+        let events = app.store.watchEvents(for: watchId).map { ev in
+            WatchCheckInRules.EventInput(watchId: ev.watchId, level: ev.level, at: Day(ev.checkedAt, zone))
+        }
+        return WatchCheckInRules.due(for: input, events: events, today: today)
     }
 }

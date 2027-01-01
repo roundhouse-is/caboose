@@ -75,10 +75,98 @@ nonisolated struct WatchUpdateNote: Codable, Equatable, Sendable {
     var checkedAt: Int64 = 0
     /// `open`, `done`, `paused`, or `ended`.
     var state: String = "open"
+    /// Optional Slice 2 bounded read-only follow-up fields (default empty for backward compatibility).
+    var followUpNote: String = ""
+    var followUpActionUrl: String = ""
+    var followUpActionLabel: String = ""
+    var followUpDueDay: String = ""
+    var draftTo: String = ""
+    var draftSubject: String = ""
+    var draftBody: String = ""
 
     var watchUUID: UUID? { UUID(uuidString: watchId) }
     var eventUUID: UUID? { UUID(uuidString: eventId) }
     var eventLevel: WatchEventLevel { WatchEventLevel(rawValue: level) ?? .fyi }
+
+    init(
+        watchId: String,
+        eventId: String,
+        watchTitle: String,
+        goal: String = "",
+        level: String = WatchEventLevel.fyi.rawValue,
+        title: String,
+        summary: String = "",
+        quote: String = "",
+        actionQuote: String = "",
+        sourceKind: String = WatchEventSourceKind.official.rawValue,
+        url: String = "",
+        host: String = "",
+        externalNote: String = "",
+        pageDate: String = "",
+        dueDay: String = "",
+        checkedAt: Int64 = 0,
+        state: String = "open",
+        followUpNote: String = "",
+        followUpActionUrl: String = "",
+        followUpActionLabel: String = "",
+        followUpDueDay: String = "",
+        draftTo: String = "",
+        draftSubject: String = "",
+        draftBody: String = ""
+    ) {
+        self.watchId = watchId
+        self.eventId = eventId
+        self.watchTitle = watchTitle
+        self.goal = goal
+        self.level = level
+        self.title = title
+        self.summary = summary
+        self.quote = quote
+        self.actionQuote = actionQuote
+        self.sourceKind = sourceKind
+        self.url = url
+        self.host = host
+        self.externalNote = externalNote
+        self.pageDate = pageDate
+        self.dueDay = dueDay
+        self.checkedAt = checkedAt
+        self.state = state
+        self.followUpNote = followUpNote
+        self.followUpActionUrl = followUpActionUrl
+        self.followUpActionLabel = followUpActionLabel
+        self.followUpDueDay = followUpDueDay
+        self.draftTo = draftTo
+        self.draftSubject = draftSubject
+        self.draftBody = draftBody
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        watchId = try c.decode(String.self, forKey: .watchId)
+        eventId = try c.decode(String.self, forKey: .eventId)
+        watchTitle = try c.decode(String.self, forKey: .watchTitle)
+        goal = try c.decodeIfPresent(String.self, forKey: .goal) ?? ""
+        level = try c.decodeIfPresent(String.self, forKey: .level) ?? WatchEventLevel.fyi.rawValue
+        title = try c.decode(String.self, forKey: .title)
+        summary = try c.decodeIfPresent(String.self, forKey: .summary) ?? ""
+        quote = try c.decodeIfPresent(String.self, forKey: .quote) ?? ""
+        actionQuote = try c.decodeIfPresent(String.self, forKey: .actionQuote) ?? ""
+        sourceKind = try c.decodeIfPresent(String.self, forKey: .sourceKind) ?? WatchEventSourceKind.official.rawValue
+        url = try c.decodeIfPresent(String.self, forKey: .url) ?? ""
+        host = try c.decodeIfPresent(String.self, forKey: .host) ?? ""
+        externalNote = try c.decodeIfPresent(String.self, forKey: .externalNote) ?? ""
+        pageDate = try c.decodeIfPresent(String.self, forKey: .pageDate) ?? ""
+        dueDay = try c.decodeIfPresent(String.self, forKey: .dueDay) ?? ""
+        checkedAt = try c.decodeIfPresent(Int64.self, forKey: .checkedAt) ?? 0
+        state = try c.decodeIfPresent(String.self, forKey: .state) ?? "open"
+        followUpNote = try c.decodeIfPresent(String.self, forKey: .followUpNote) ?? ""
+        followUpActionUrl = try c.decodeIfPresent(String.self, forKey: .followUpActionUrl) ?? ""
+        followUpActionLabel = try c.decodeIfPresent(String.self, forKey: .followUpActionLabel) ?? ""
+        followUpDueDay = try c.decodeIfPresent(String.self, forKey: .followUpDueDay) ?? ""
+        draftTo = try c.decodeIfPresent(String.self, forKey: .draftTo) ?? ""
+        draftSubject = try c.decodeIfPresent(String.self, forKey: .draftSubject) ?? ""
+        draftBody = try c.decodeIfPresent(String.self, forKey: .draftBody) ?? ""
+    }
 
     /// Ungrounded updates (missing quote AND missing URL) must not render as a card.
     var isGrounded: Bool {
@@ -127,7 +215,7 @@ nonisolated struct WatchUpdateNote: Codable, Equatable, Sendable {
 
     /// Assistant-visible summary injected into the user turn tail so follow-up questions see grounded context.
     func assistantSummary(zone: TimeZone = .current) -> String {
-        StandingWatchRules.assistantSummary(
+        var base = StandingWatchRules.assistantSummary(
             watchTitle: watchTitle,
             goal: goal,
             level: eventLevel,
@@ -135,10 +223,14 @@ nonisolated struct WatchUpdateNote: Codable, Equatable, Sendable {
             quote: quote,
             actionQuote: actionQuote,
             url: url,
-            dueDay: dueDay,
+            dueDay: dueDay.isEmpty ? followUpDueDay : dueDay,
             checkedAt: checkedAt > 0 ? Date(ms: checkedAt) : .now,
             zone: zone
         )
+        if !followUpNote.isEmpty { base += "\nFollow-up: \(followUpNote)" }
+        if !followUpActionUrl.isEmpty { base += "\nPortal link: \(followUpActionUrl)" }
+        if !draftSubject.isEmpty { base += "\nUnsent draft prepared: \(draftSubject)" }
+        return base
     }
 }
 
@@ -238,6 +330,71 @@ nonisolated enum WatchUiRules {
         var healthLocked: Bool = false
         var partialFailure: Bool = false
         var createdAt: Date = .distantPast
+        /// True when projected from an existing `PriceWatch` (no duplicate store or engine).
+        var isPrice: Bool = false
+        var priceBought: Bool = false
+
+        var typeLabel: String { isPrice ? "Price" : kind.label }
+    }
+
+    /// Input for projecting an existing `PriceWatch` into unified `Watching` rows.
+    struct PriceWatchProjection: Equatable, Sendable {
+        var id: UUID
+        var name: String
+        var state: String
+        var shoppingPaused: Bool
+        var hasOpenDeal: Bool
+        var hasAskedAlert: Bool
+        var hasFault: Bool
+        var allRobotsOrClosed: Bool = false
+        var summaryLine: String = ""
+        var lastCheckedAt: Date?
+        var createdAt: Date = .distantPast
+    }
+
+    static func projectPriceWatch(_ input: PriceWatchProjection, now: Date = .now, zone: TimeZone = .current) -> RowSummary {
+        let state: StandingWatchState
+        let line: String
+        let bought = input.state == "bought"
+        if bought {
+            state = .ended
+            line = "Bought. Watch ended."
+        } else if input.state == "stopped" {
+            state = .ended
+            line = "Stopped."
+        } else if input.shoppingPaused {
+            state = .paused
+            line = "Paused. Zero background checks."
+        } else if input.hasOpenDeal {
+            state = .needsYou
+            line = input.summaryLine.isEmpty ? "Cheaper today · in Your turn" : "Cheaper today · \(input.summaryLine)"
+        } else if input.hasAskedAlert {
+            state = .needsYou
+            line = "A price alert mail to look at"
+        } else if input.allRobotsOrClosed {
+            state = .onOpen
+            line = input.summaryLine.isEmpty ? "Checks when you open Your shopping." : input.summaryLine
+        } else if input.hasFault {
+            state = .needsYou
+            line = input.summaryLine.isEmpty ? "Check this price watch" : input.summaryLine
+        } else {
+            state = .on
+            line = input.summaryLine.isEmpty ? checkedLine(at: input.lastCheckedAt, now: now, zone: zone) : input.summaryLine
+        }
+        return RowSummary(
+            id: input.id,
+            title: input.name,
+            goal: "",
+            kind: .page,
+            state: state,
+            unreadCount: 0,
+            lastCheckedAt: input.lastCheckedAt,
+            terminalReason: input.state == "stopped" || bought ? .stopped : nil,
+            primaryLine: line,
+            createdAt: input.createdAt,
+            isPrice: true,
+            priceBought: bought
+        )
     }
 
     /// Filter chips show ONLY when >5 watches or >1 watch type exist.
@@ -255,15 +412,14 @@ nonisolated enum WatchUiRules {
         }
     }
 
-    static func matches(filter: WatchFilter, kind: StandingWatchType, state: StandingWatchState) -> Bool {
+    static func matches(filter: WatchFilter, kind: StandingWatchType, state: StandingWatchState, isPrice: Bool = false) -> Bool {
         switch filter {
         case .all:
             true
         case .pagesAndTopics:
-            !isEnded(state)
+            !isPrice && !isEnded(state)
         case .prices:
-            // PriceWatch unification lands in Slice 2; Slice 1 has no non-price watch in Prices.
-            false
+            isPrice
         case .ended:
             isEnded(state)
         }
@@ -274,7 +430,7 @@ nonisolated enum WatchUiRules {
     }
 
     static func groupRows(_ rows: [RowSummary], filter: WatchFilter) -> [(group: HubGroup, rows: [RowSummary])] {
-        let filtered = rows.filter { matches(filter: filter, kind: $0.kind, state: $0.state) }
+        let filtered = rows.filter { matches(filter: filter, kind: $0.kind, state: $0.state, isPrice: $0.isPrice) }
         return HubGroup.allCases.compactMap { g in
             let list = filtered.filter { hubGroup(for: $0.state) == g }.sorted { a, b in
                 let at = a.lastCheckedAt ?? a.createdAt

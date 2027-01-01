@@ -7,9 +7,11 @@ enum WatchBell {
     nonisolated static let front = "watch:"
     nonisolated static let digestFront = "watchdigest:"
     nonisolated static let dueFront = "watchdue:"
+    nonisolated static let stillFront = "watchstill:"
     nonisolated static let kind = "standing_watch"
     nonisolated static let saidKeysDefaultsKey = "watch.saidKeys"
     nonisolated static let dueRemindersDefaultsKey = "watch.dueReminders"
+    nonisolated static let stillNotifiedDefaultsKey = "watch.stillNotified"
 
     private nonisolated struct SaidStore: Codable {
         var day: String
@@ -33,7 +35,7 @@ enum WatchBell {
     }
 
     nonisolated static func watchId(from identifier: String) -> UUID? {
-        for prefix in [front, dueFront] where identifier.hasPrefix(prefix) {
+        for prefix in [front, dueFront, stillFront] where identifier.hasPrefix(prefix) {
             let tail = identifier.dropFirst(prefix.count).split(separator: ":").first
             return tail.flatMap { UUID(uuidString: String($0)) }
         }
@@ -41,7 +43,7 @@ enum WatchBell {
     }
 
     nonisolated static func isWatchNotice(_ identifier: String) -> Bool {
-        identifier.hasPrefix(front) || identifier.hasPrefix(digestFront) || identifier.hasPrefix(dueFront)
+        identifier.hasPrefix(front) || identifier.hasPrefix(digestFront) || identifier.hasPrefix(dueFront) || identifier.hasPrefix(stillFront)
     }
 
     // MARK: MorningNotice / digest deduplication keys
@@ -88,6 +90,61 @@ enum WatchBell {
             defaults.set(encoded, forKey: dueRemindersDefaultsKey)
         }
         PlannedNotices.soon()
+    }
+
+    // MARK: WatchStill check-in dedup (once per window)
+
+    static func wasCheckInNotified(_ windowKey: String, defaults: UserDefaults = .standard) -> Bool {
+        let keys = defaults.stringArray(forKey: stillNotifiedDefaultsKey) ?? []
+        return keys.contains(windowKey)
+    }
+
+    static func markCheckInNotified(_ windowKey: String, defaults: UserDefaults = .standard) {
+        var keys = defaults.stringArray(forKey: stillNotifiedDefaultsKey) ?? []
+        guard !keys.contains(windowKey) else { return }
+        keys.append(windowKey)
+        if keys.count > 200 { keys = Array(keys.suffix(200)) }
+        defaults.set(keys, forKey: stillNotifiedDefaultsKey)
+    }
+
+    /// Delivers a calm `CHECK IN` notice for an open-ended watch (3m quiet / 6m old) once per window.
+    /// Respects global pause, `notifyMode == .quiet`, quiet hours (22:00-07:00), and locked/health redaction.
+    @MainActor
+    @discardableResult
+    static func deliverCheckIn(
+        desk: WatchDesk,
+        defaults: UserDefaults = .standard,
+        now: Date = .now,
+        zone: TimeZone = .current
+    ) async -> Bool {
+        guard !desk.allPaused else { return false }
+        let today = Day(now, zone)
+        let hour = Moment(now, zone).minute / 60
+        guard !StandingWatchRules.isQuietHours(hour: hour) else { return false }
+        guard let checkIn = desk.dueCheckIn(today: today, zone: zone),
+              let watch = desk.watch(checkIn.watchId),
+              watch.notifyMode != .quiet else {
+            return false
+        }
+        guard !wasCheckInNotified(checkIn.windowKey, defaults: defaults),
+              !saidKeys(today: today, defaults: defaults).contains(checkIn.morningKey) else {
+            return false
+        }
+        guard let settings = await Notices.center.settings(), settings.may else {
+            return false
+        }
+        let hideDetails = settings.previews == .never || desk.healthLocked(watch)
+        let c = redactedContent(
+            title: hideDetails ? StandingWatchRules.lockedNoticeTitle : checkIn.title,
+            body: hideDetails ? StandingWatchRules.lockedNoticeBody : checkIn.message,
+            userInfo: ["watchId": watch.id.uuidString, "checkIn": checkIn.windowKey]
+        )
+        let req = UNNotificationRequest(identifier: "\(stillFront)\(watch.id.uuidString):\(checkIn.why)", content: c, trigger: nil)
+        guard await Notices.center.add(req) else { return false }
+        markCheckInNotified(checkIn.windowKey, defaults: defaults)
+        markSaid([checkIn.morningKey], today: today, defaults: defaults)
+        PlannedNotices.soon()
+        return true
     }
 
     // MARK: Generic redacted notice content (locked screen names nothing)

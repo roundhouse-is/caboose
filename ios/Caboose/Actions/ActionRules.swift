@@ -430,7 +430,7 @@ nonisolated enum ActionRules {
         case .pickup: ["Picked up", "Not my parcel", "Open mail"]
         case .watchAction: ["Done", "Open watch"]
         case .watchBlocked, .watchFailed: ["Open watch", "Stop watching"]
-        case .watchCheckIn: ["Open watch", "Stop watching"]
+        case .watchCheckIn: ["Pause", "Open watch", "Stop watching"]
         }
     }
 

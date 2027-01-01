@@ -31,6 +31,7 @@ struct ShopFolderPart: View {
     var onOpenOrder: (UUID) -> Void = { _ in }
     var onAllOrders: () -> Void = {}
     var onOpenWatch: (UUID) -> Void = { _ in }
+    var onAllWatches: (() -> Void)? = nil
     /// **Add** asked for a gift idea.
     @Binding var addingIdea: Bool
     var onUndo: (String, @escaping () -> Void) -> Void = { _, _ in }
@@ -171,6 +172,7 @@ struct ShopFolderPart: View {
                 }
                 if open {
                     Button("Add a watch", action: onAddWatch).buttonStyle(OutlineButton())
+                    if let onAllWatches { Button("All watches", action: onAllWatches).buttonStyle(OutlineButton()) }
                     if !all.isEmpty { Button(page.paused ? "Watch again" : "Pause all watches") { app.shop.togglePauseWatches() }.buttonStyle(OutlineButton()) }
                 }
             }

@@ -482,7 +482,14 @@ extension WatchDesk {
             pageDate: event.pageDate,
             dueDay: event.dueDay,
             checkedAt: event.checkedAt.ms,
-            state: event.doneAt != nil ? "done" : "open"
+            state: event.doneAt != nil ? "done" : "open",
+            followUpNote: event.followUp?.costLine ?? "",
+            followUpActionUrl: event.followUp?.actionUrl ?? "",
+            followUpActionLabel: event.followUp?.actionLabel ?? "",
+            followUpDueDay: event.followUp?.suggestedDueDay ?? "",
+            draftTo: event.followUp?.draft?.to ?? "",
+            draftSubject: event.followUp?.draft?.subject ?? "",
+            draftBody: event.followUp?.draft?.body ?? ""
         )
         let entry = Entry(order: (chat.ordered.last?.order ?? -1) + 1, role: .system, kind: .watchUpdate, text: note.encode())
         app.store.context.insert(entry)
@@ -538,6 +545,96 @@ extension WatchDesk {
         bump()
     }
 
+    /// Projects existing `PriceWatch` rows into unified `Watching` rows without duplicating engine or store.
+    /// Excludes gift-idea own watches (which stay in `Your shopping`'s gift lists) and reports whether any exist.
+    func priceRowSummaries(now: Date = .now, zone: TimeZone = .current) -> (rows: [WatchUiRules.RowSummary], hasGiftWatches: Bool) {
+        let today = Day(now, zone)
+        let shopping = app.store.shoppingFolder()
+        let shoppingPaused = shopping?.1.paused == true
+        let gifts = shopping.map { app.store.shopGifts(for: $0.0.id) } ?? []
+        let ofGifts = Set(gifts.filter { $0.state == ShopGift.idea && GiftLook.of($0.look).own }.compactMap(\.watchId))
+        let openDealWatchIds = Set(
+            ShopDesk.told(app.store, app.store.openDeals.filter { $0.laterUntil.isEmpty || $0.laterUntil <= today.iso })
+                .map(\.watch.id)
+        )
+        let askedAlertPageIds = Set(app.store.allShopAlerts.filter { $0.state == "asked" }.compactMap(\.watchId))
+        let searchOn = app.shop.canSearch
+
+        var out: [WatchUiRules.RowSummary] = []
+        for w in app.store.priceWatches where !ofGifts.contains(w.id) {
+            let s = WatchState(app.store, w, today: today)
+            let live = app.shop.watchLive[w.id] != nil
+            let shows = s.shows(live: live, searchOn: searchOn)
+            let allRobotsOrClosed = !s.on.isEmpty && s.on.allSatisfy { $0.fault == "robots" || Closed.isClosed($0.host) }
+            let hasAskedAlert = s.on.contains { askedAlertPageIds.contains($0.id) }
+            let lastChecked = s.on.compactMap(\.checkedAt).max()
+            var hasFault = false
+            var line = ""
+
+            switch shows {
+            case .looking:
+                line = "Checking shops..."
+            case .items:
+                if s.on.count == 1, !allRobotsOrClosed {
+                    let pageFault = WatchFaults.page(s.on[0], zone: zone)
+                    if !pageFault.isEmpty {
+                        hasFault = true
+                        line = pageFault
+                    }
+                }
+                if line.isEmpty {
+                    let bestOffer = s.best.flatMap { s.latest($0) }.flatMap { $0.sold ? nil : $0 }
+                    let lowCents = s.on
+                        .flatMap { s.record[$0.id] ?? [] }
+                        .filter { !$0.sold && $0.currency == s.currency }
+                        .map(\.cents)
+                        .min()
+                    if let bestOffer {
+                        let nowText = WatchState.money(bestOffer)
+                        if let lowCents, lowCents < bestOffer.cents {
+                            line = "\(nowText) · Low: \(WatchRules.money(lowCents, s.currency))"
+                        } else {
+                            line = s.row.isEmpty ? nowText : s.row
+                        }
+                    } else {
+                        line = s.row
+                    }
+                }
+            case .doubt, .silent, .off, .broad, .link:
+                hasFault = true
+                line = WatchFaults.row(s, searchOn: searchOn)
+            case .none:
+                line = WatchFaults.row(s, searchOn: searchOn)
+            }
+
+            out.append(WatchUiRules.projectPriceWatch(
+                WatchUiRules.PriceWatchProjection(
+                    id: w.id,
+                    name: w.name,
+                    state: w.state,
+                    shoppingPaused: shoppingPaused,
+                    hasOpenDeal: openDealWatchIds.contains(w.id),
+                    hasAskedAlert: hasAskedAlert,
+                    hasFault: hasFault,
+                    allRobotsOrClosed: allRobotsOrClosed,
+                    summaryLine: line,
+                    lastCheckedAt: lastChecked,
+                    createdAt: w.createdAt
+                ),
+                now: now,
+                zone: zone
+            ))
+        }
+        return (out, !ofGifts.isEmpty)
+    }
+
+    /// Unified rows combining standing watches (non-draft) and projected `PriceWatch` rows.
+    func unifiedRowSummaries(now: Date = .now, zone: TimeZone = .current) -> (rows: [WatchUiRules.RowSummary], hasPriceWatches: Bool, hasGiftWatches: Bool) {
+        let standing = rowSummaries(now: now, zone: zone).filter { $0.state != .draft }
+        let prices = priceRowSummaries(now: now, zone: zone)
+        return (standing + prices.rows, !prices.rows.isEmpty, prices.hasGiftWatches)
+    }
+
     /// Makes `WatchDesk` deliverable notices route through `WatchBell`.
     func installNoticeHandler() {
         onNoticeEvents = { [weak self] events in
@@ -547,6 +644,10 @@ extension WatchDesk {
         onFlushNotices = { [weak self] now, zone in
             guard let self else { return }
             _ = await WatchBell.deliver([], desk: self, defaults: self.app.defaults, now: now, zone: zone)
+        }
+        onCheckInNotices = { [weak self] now, zone in
+            guard let self else { return }
+            _ = await WatchBell.deliverCheckIn(desk: self, defaults: self.app.defaults, now: now, zone: zone)
         }
     }
 }

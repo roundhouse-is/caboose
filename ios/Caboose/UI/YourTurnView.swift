@@ -224,6 +224,7 @@ struct YourTurnSection: View {
                 onStopGift: { stopGift(row) },
                 onPicked: { sayParcel(row, Parcel.picked) },
                 onNotMine: { sayParcel(row, Parcel.notMine) },
+                onPause: { pauseStandingWatch(row) },
                 onMail: { if case .pickup(let id, _, _) = row.input.target { app.parcels.open = .init(id: id, mail: true) } }
             )
         }
@@ -331,11 +332,16 @@ struct YourTurnSection: View {
     }
 
     private func keepStandingStill(_ row: ActionRow) {
-        guard case .standingWatch(let id, _, _) = row.input.target, let w = app.store.standingWatch(id) else { return }
-        let before = w.stillAt
-        func set(_ at: Date?) { app.store.standingWatch(id)?.stillAt = at; try? app.store.context.save() }
-        set(.now)
-        onUndo("Keeping the watch") { set(before) }
+        guard case .standingWatch(let id, _, _) = row.input.target, app.store.standingWatch(id) != nil else { return }
+        let undo = app.watching.keepWatching(id)
+        onUndo("Keeping the watch", undo)
+        router.actions.sync(board: router.actionsBoard())
+    }
+
+    private func pauseStandingWatch(_ row: ActionRow) {
+        guard case .standingWatch(let id, _, _) = row.input.target else { return }
+        app.watching.pause(id)
+        onUndo("Paused watching") { _ = app.watching.resume(id) }
         router.actions.sync(board: router.actionsBoard())
     }
 
@@ -507,6 +513,7 @@ private struct YourTurnRowCard: View {
     let onStopGift: () -> Void
     let onPicked: () -> Void
     let onNotMine: () -> Void
+    let onPause: () -> Void
     let onMail: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -590,6 +597,9 @@ private struct YourTurnRowCard: View {
             }
             if row.menu.contains("Later") {
                 Button("Later", systemImage: "clock.arrow.circlepath", action: onLater)
+            }
+            if row.menu.contains("Pause") {
+                Button("Pause", systemImage: "pause", action: onPause)
             }
             if row.menu.contains("Stop watching") {
                 Button("Stop watching", systemImage: "stop.circle", action: onHaveIt)

@@ -65,6 +65,8 @@ final class WatchCheck {
         var discoveredIndexUrl: String = ""
         var feedItems: [FeedItem] = []
         var newFeedItems: [FeedItem] = []
+        /// Transient in-memory linked URLs for opt-in `Report & look deeper`. Never persisted.
+        var linkedUrls: [URL] = []
     }
 
     private struct RobotsCache: Codable {
@@ -283,6 +285,10 @@ final class WatchCheck {
             newRaw: extracted.text
         )
 
+        let linked = (diff.changed && !extracted.isThin)
+            ? WatchFollowUp.extractLinkedUrls(in: html, baseUrl: urlObj, max: WatchFollowUp.maxPages)
+            : []
+
         return SourceCheckReport(
             fetchStatus: .ok,
             httpCode: fetched.httpCode,
@@ -301,7 +307,8 @@ final class WatchCheck {
             etag: fetched.etag,
             modified: fetched.modified,
             discoveredFeedUrl: discovered.feedUrl,
-            discoveredIndexUrl: discovered.indexUrl
+            discoveredIndexUrl: discovered.indexUrl,
+            linkedUrls: linked
         )
     }
 

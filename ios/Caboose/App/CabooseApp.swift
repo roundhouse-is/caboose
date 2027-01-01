@@ -366,6 +366,15 @@ extension ChatModel: Hashable {
             // An order that is late or did not come costs nothing more tomorrow.
             case .shopOrderMail: return thing(nil, [], calm: true, place: i.fromName) { _ in row.title }
             case .standingWatch(let watchId, let eventId, _):
+                if row.kind == .watchCheckIn {
+                    guard let w = a.store.standingWatch(watchId),
+                          w.notifyMode != .quiet,
+                          !a.watching.allPaused,
+                          let checkIn = a.watching.checkIn(for: watchId, today: today, zone: .current),
+                          !WatchBell.wasCheckInNotified(checkIn.windowKey, defaults: a.defaults),
+                          !WatchBell.saidKeys(today: today, defaults: a.defaults).contains(checkIn.morningKey) else { return nil }
+                    return thing(nil, [today], once: true, from: today, place: i.fromName) { _ in row.title }
+                }
                 guard row.kind == .watchAction,
                       let eventId,
                       let w = a.store.standingWatch(watchId),

@@ -404,7 +404,8 @@ struct WatchUpdateCardRow: View {
     }
 
     private func openSourcePage() {
-        guard let url = WatchLinks.safeWebURL(current.url) else {
+        let preferred = !current.followUpActionUrl.isEmpty ? current.followUpActionUrl : current.url
+        guard let url = WatchLinks.safeWebURL(preferred) else {
             openDetail()
             return
         }
@@ -465,6 +466,16 @@ struct WatchUpdateCardRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
+                if !current.followUpNote.isEmpty || !current.draftSubject.isEmpty {
+                    let parts = [
+                        current.followUpNote.isEmpty ? nil : current.followUpNote,
+                        current.draftSubject.isEmpty ? nil : "Unsent draft ready",
+                    ].compactMap(\.self)
+                    Text(parts.joined(separator: " · "))
+                        .voice(.small, Ink.soft)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
                 if let undoAction {
                     HStack(spacing: 12) {
                         Text(current.state == "paused" ? "Paused." : "Marked done.")
@@ -489,29 +500,31 @@ struct WatchUpdateCardRow: View {
     }
 
     @ViewBuilder private var cardButtons: some View {
-        let hasUrl = WatchLinks.safeWebURL(current.url) != nil
+        let hasPortal = WatchLinks.safeWebURL(current.followUpActionUrl) != nil
+        let hasUrl = hasPortal || WatchLinks.safeWebURL(current.url) != nil
+        let openLabel = hasPortal ? (current.followUpActionLabel.isEmpty ? "Open portal" : current.followUpActionLabel) : (hasUrl ? "Open page" : "Open watch")
         switch current.eventLevel {
         case .action:
             if !isDone {
                 ActionPair {
                     Button("Done", action: markDone).buttonStyle(OutlineButton())
                 } main: {
-                    Button(hasUrl ? "Open page" : "Open watch", action: openSourcePage).buttonStyle(MainButton())
+                    Button(openLabel, action: openSourcePage).buttonStyle(MainButton())
                 }
             } else if hasUrl {
-                Button("Open page", action: openSourcePage).buttonStyle(OutlineButton())
+                Button(openLabel, action: openSourcePage).buttonStyle(OutlineButton())
             }
         case .fyi:
             ActionPair {
                 Button("Pause", action: pauseWatch).buttonStyle(OutlineButton())
             } main: {
-                Button(hasUrl ? "Open page" : "Open watch", action: openSourcePage).buttonStyle(OutlineButton())
+                Button(openLabel, action: openSourcePage).buttonStyle(OutlineButton())
             }
         case .blocked, .failed:
             ActionPair {
                 Button("Pause", action: pauseWatch).buttonStyle(OutlineButton())
             } main: {
-                Button(hasUrl ? "Open page" : "Open watch", action: openSourcePage).buttonStyle(MainButton())
+                Button(openLabel, action: openSourcePage).buttonStyle(MainButton())
             }
         case .ended, .baseline:
             Button("Open watch", action: openDetail).buttonStyle(OutlineButton())

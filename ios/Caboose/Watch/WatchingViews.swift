@@ -12,9 +12,10 @@ struct TimetableWatchingSection: View {
 
     var body: some View {
         let _ = app.watching.revision
+        let _ = app.shop.revision
         let _ = app.lock.revision
-        let summaries = app.watching.rowSummaries()
-        let strip = WatchUiRules.stripSummary(summaries)
+        let unified = app.watching.unifiedRowSummaries()
+        let strip = WatchUiRules.stripSummary(unified.rows)
 
         if strip.totalCount > 0 {
             VStack(alignment: .leading, spacing: 10) {
@@ -25,7 +26,7 @@ struct TimetableWatchingSection: View {
 
                 ForEach(strip.newRows.prefix(2)) { row in
                     Button {
-                        router.path.append(.standingWatch(row.id))
+                        router.path.append(row.isPrice ? .watch(row.id) : .standingWatch(row.id))
                     } label: {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             WatchLamp(tone: .green).firstLine(of: .body)
@@ -33,7 +34,7 @@ struct TimetableWatchingSection: View {
                                 Text(row.title)
                                     .voice(.strong)
                                     .fixedSize(horizontal: false, vertical: true)
-                                Text("NEW · \(row.kind.label) · \(row.primaryLine)")
+                                Text("NEW · \(row.typeLabel) · \(row.primaryLine)")
                                     .voice(.small, Ink.soft)
                                     .lineLimit(type.isAccessibilitySize ? 3 : 2)
                                     .fixedSize(horizontal: false, vertical: true)
@@ -91,15 +92,18 @@ struct AllWatchesView: View {
 
     var body: some View {
         let _ = app.watching.revision
+        let _ = app.shop.revision
         let _ = app.lock.revision
-        let allRows = app.watching.rowSummaries().filter { $0.state != .draft }
-        let types = Set(allRows.map(\.kind))
-        let hasPrices = !app.store.priceWatches.filter(\.isOn).isEmpty
+        let unified = app.watching.unifiedRowSummaries()
+        let allRows = unified.rows
+        let types = Set(allRows.filter { !$0.isPrice }.map(\.kind))
+        let hasPrices = unified.hasPriceWatches
         let showChips = WatchUiRules.showsFilterChips(totalWatches: allRows.count, types: types, hasPriceWatches: hasPrices)
         let grouped = WatchUiRules.groupRows(allRows, filter: showChips ? filter : .all)
+        let shoppingId = app.store.shoppingFolder()?.0.id
 
         List {
-            if allRows.isEmpty {
+            if allRows.isEmpty && !unified.hasGiftWatches {
                 emptyState
             } else {
                 if app.watching.allPaused {
@@ -108,7 +112,7 @@ struct AllWatchesView: View {
                         Text("All watches are paused.")
                             .voice(.small, Ink.soft)
                         Spacer(minLength: 8)
-                        Button("Resume all") { app.watching.allPaused = false }
+                        Button("Resume all") { setAllPaused(false) }
                             .buttonStyle(WordButton(color: Ink.redText))
                     }
                     .plainRow()
@@ -126,33 +130,31 @@ struct AllWatchesView: View {
                     .listRowSeparator(.hidden)
                 }
 
-                if filter == .prices {
+                if grouped.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Price watches live in Your shopping.")
+                        Text(filter == .prices && unified.hasGiftWatches
+                             ? "Gift idea watches stay in Your shopping."
+                             : (filter == .prices ? "No price watches yet." : "No watches in this view."))
                             .voice(.body, Ink.soft)
                             .fixedSize(horizontal: false, vertical: true)
-                        if let shopId = app.store.shoppingFolder()?.0.id {
-                            Button("Open Your shopping") { router.path.append(.folder(shopId)) }
+                        if filter == .prices, let shoppingId {
+                            Button("Open Your shopping") { router.path.append(.folder(shoppingId)) }
                                 .buttonStyle(OutlineButton())
                         }
                     }
                     .plainRow()
                     .listRowSeparator(.hidden)
-                } else if grouped.isEmpty {
-                    Text("No watches in this view.")
-                        .voice(.body, Ink.soft)
-                        .plainRow()
-                        .listRowSeparator(.hidden)
                 } else {
                     ForEach(grouped, id: \.group.id) { section in
                         if section.group == .pausedAndPast {
+                            let expanded = pastExpanded || filter == .ended || filter == .prices
                             Button {
                                 pastExpanded.toggle()
                             } label: {
                                 HStack(spacing: 8) {
                                     Stencil("\(section.group.title) · \(section.rows.count)", Ink.soft)
                                     Spacer(minLength: 8)
-                                    Image(systemName: pastExpanded ? "chevron.up" : "chevron.down")
+                                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
                                         .font(.caption.bold())
                                         .foregroundStyle(Ink.soft)
                                         .accessibilityHidden(true)
@@ -162,11 +164,11 @@ struct AllWatchesView: View {
                             }
                             .buttonStyle(.plain)
                             .padding(.top, 12)
-                            .accessibilityValue(pastExpanded ? "Expanded" : "Collapsed")
+                            .accessibilityValue(expanded ? "Expanded" : "Collapsed")
                             .plainRow()
                             .listRowSeparator(.hidden)
 
-                            if pastExpanded {
+                            if expanded {
                                 ForEach(section.rows) { row in
                                     watchRow(row)
                                 }
@@ -182,6 +184,21 @@ struct AllWatchesView: View {
                             }
                         }
                     }
+                }
+
+                if filter == .prices || unified.hasGiftWatches, let shoppingId, !grouped.isEmpty || (!showChips && unified.hasGiftWatches) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if unified.hasGiftWatches {
+                            Text("Gift idea watches stay in Your shopping.")
+                                .voice(.small, Ink.soft)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Button("Open Your shopping") { router.path.append(.folder(shoppingId)) }
+                            .buttonStyle(OutlineButton())
+                    }
+                    .padding(.top, 8)
+                    .plainRow()
+                    .listRowSeparator(.hidden)
                 }
 
                 Button("Add a watch") { adding = true }
@@ -204,12 +221,16 @@ struct AllWatchesView: View {
             }
         }
         .choices($menuOpen, "Watches") {
-            [
+            var items = [
                 Choice(label: "Add a watch", icon: "plus") { adding = true },
                 Choice(label: app.watching.allPaused ? "Resume all watches" : "Pause all watches", icon: app.watching.allPaused ? "play" : "pause") {
-                    app.watching.allPaused.toggle()
+                    setAllPaused(!app.watching.allPaused)
                 },
             ]
+            if let shopId = app.store.shoppingFolder()?.0.id {
+                items.append(Choice(label: "Your shopping", icon: "bag") { router.path.append(.folder(shopId)) })
+            }
+            return items
         }
         .sheet(isPresented: $adding) {
             AddWatchSheet { id, title, undo in
@@ -246,8 +267,15 @@ struct AllWatchesView: View {
         .listRowSeparator(.hidden)
     }
 
+    private func setAllPaused(_ paused: Bool) {
+        app.watching.allPaused = paused
+        if let shopPage = app.store.shoppingFolder()?.1, shopPage.paused != paused {
+            app.shop.togglePauseWatches()
+        }
+    }
+
     private func watchRow(_ row: WatchUiRules.RowSummary) -> some View {
-        NavigationLink(value: Router.Page.standingWatch(row.id)) {
+        NavigationLink(value: row.isPrice ? Router.Page.watch(row.id) : Router.Page.standingWatch(row.id)) {
             VStack(alignment: .leading, spacing: 4) {
                 if type.isAccessibilitySize {
                     VStack(alignment: .leading, spacing: 2) {
@@ -258,7 +286,7 @@ struct AllWatchesView: View {
                         Text(row.title)
                             .voice(.strong)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text(row.kind.label)
+                        Text(row.typeLabel)
                             .voice(.small, Ink.soft)
                     }
                 } else {
@@ -266,7 +294,7 @@ struct AllWatchesView: View {
                         WatchLamp(tone: WatchUiRules.lampTone(for: row.state)).firstLine(of: .label)
                         Stencil(row.state.lampWord, Ink.soft)
                         Spacer(minLength: 8)
-                        Text(row.kind.label)
+                        Text(row.typeLabel)
                             .voice(.small, Ink.soft)
                     }
                     Text(row.title)
@@ -432,6 +460,9 @@ struct WatchDetailView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 statusHeader(watch, partial: partial, healthInherited: healthInherited)
+                if let checkIn = app.watching.checkIn(for: watch.id) {
+                    checkInCard(watch, checkIn: checkIn)
+                }
                 if !watch.goal.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
                         Stencil("Goal", Ink.soft)
@@ -446,6 +477,39 @@ struct WatchDetailView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .grounded()
+    }
+
+    private func checkInCard(_ watch: StandingWatch, checkIn: WatchCheckInRules.CheckIn) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                WatchLamp(tone: .hollow).firstLine(of: .label)
+                Stencil("CHECK IN", Ink.soft)
+            }
+            Text(checkIn.message)
+                .voice(.body)
+                .fixedSize(horizontal: false, vertical: true)
+            ActionPair {
+                Button("Pause") {
+                    app.watching.pause(watch.id)
+                    sayUndo("Paused watching") { _ = app.watching.resume(watch.id) }
+                }
+                .buttonStyle(OutlineButton())
+            } main: {
+                Button("Keep watching") {
+                    let undo = app.watching.keepWatching(watch.id)
+                    sayUndo("Keeping the watch", undo)
+                }
+                .buttonStyle(MainButton())
+            }
+            Button("Stop watching") {
+                let restore = app.watching.stop(watch.id, reason: .stopped)
+                sayUndo("Stopped watching \(watch.title)", restore)
+            }
+            .buttonStyle(OutlineButton())
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(Ink.edge)
     }
 
     private func statusHeader(_ watch: StandingWatch, partial: Bool, healthInherited: Bool) -> some View {
@@ -678,8 +742,12 @@ struct WatchDetailView: View {
                 }
 
                 if ev.level != .baseline {
+                    if let fu = ev.followUp, fu.hasActionableStep || fu.status == .skipped {
+                        followUpBlock(fu, watch: watch, event: ev)
+                    }
+                    let portalMatchesEvent = ev.followUp.map { !$0.actionUrl.isEmpty && StandingWatchRules.canonicalUrl($0.actionUrl) == StandingWatchRules.canonicalUrl(ev.url) } ?? false
                     Wrap(gap: 12) {
-                        if let url = WatchLinks.safeWebURL(ev.url) {
+                        if !portalMatchesEvent, let url = WatchLinks.safeWebURL(ev.url) {
                             Button("Open page") { openURL(url) }
                                 .buttonStyle(WordButton(color: Ink.redText))
                         }
@@ -693,6 +761,70 @@ struct WatchDetailView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, 4)
+    }
+
+    @ViewBuilder
+    private func followUpBlock(_ fu: WatchFollowUpResult, watch: StandingWatch, event: WatchEvent) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !fu.costLine.isEmpty {
+                Text(fu.costLine)
+                    .voice(.smallStrong, Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !fu.summary.isEmpty {
+                Text(fu.summary)
+                    .voice(.small, Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let portalUrl = WatchLinks.safeWebURL(fu.actionUrl) {
+                Button(fu.actionLabel.isEmpty ? "Open portal" : fu.actionLabel) { openURL(portalUrl) }
+                    .buttonStyle(OutlineButton(inline: true))
+                    .frame(minHeight: 44)
+            }
+            if let draft = fu.draft {
+                VStack(alignment: .leading, spacing: 6) {
+                    Stencil("UNSENT DRAFT", Ink.soft)
+                    Text("Nothing was sent.")
+                        .voice(.small, Ink.soft)
+                    if !draft.to.isEmpty {
+                        Text("To: \(draft.to)")
+                            .voice(.small, Ink.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Text("Subject: \(draft.subject)")
+                        .voice(.smallStrong, Ink.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(draft.body)
+                        .voice(.small, Ink.soft)
+                        .lineLimit(type.isAccessibilitySize ? 6 : 4)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let mailUrl = draft.mailtoURL {
+                        ActionPair {
+                            Button("Copy draft") {
+                                let full = (draft.to.isEmpty ? "" : "To: \(draft.to)\n") + "Subject: \(draft.subject)\n\n\(draft.body)"
+                                UIPasteboard.general.string = full
+                                sayUndo("Draft copied") {}
+                            }
+                            .buttonStyle(OutlineButton())
+                        } main: {
+                            Button("Open in Mail") { openURL(mailUrl) }
+                                .buttonStyle(OutlineButton())
+                        }
+                    } else {
+                        Button("Copy draft") {
+                            let full = (draft.to.isEmpty ? "" : "To: \(draft.to)\n") + "Subject: \(draft.subject)\n\n\(draft.body)"
+                            UIPasteboard.general.string = full
+                            sayUndo("Draft copied") {}
+                        }
+                        .buttonStyle(OutlineButton())
+                    }
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .card(Ink.edge)
+            }
+        }
+        .padding(.top, 2)
     }
 
     private func sayUndo(_ message: String, _ undo: @escaping () -> Void) {
@@ -880,6 +1012,11 @@ struct WatchCustomizeSheet: View {
                         Text(WatchUiRules.followUpDescription(followUpMode))
                             .voice(.small, Ink.soft)
                             .fixedSize(horizontal: false, vertical: true)
+                        if app.watching.localOnly && followUpMode == .lookDeeper {
+                            Text("Look deeper is skipped while local-only mode is on.")
+                                .voice(.small, Ink.amberText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
 
                     Text(WatchUiRules.searchDisclosure(
