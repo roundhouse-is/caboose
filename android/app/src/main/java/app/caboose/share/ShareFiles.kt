@@ -77,11 +77,27 @@ internal object ShareFiles {
         return Kept(FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f), f.name, mime)
     }
 
-    /** Copies [from] with image or PDF metadata removed, leaving [from] untouched. */
+    /** Copies [from] with image or PDF metadata removed, leaving [from] untouched. Updates `.heic`/`.heif` name and MIME when re-encoded. */
     fun copyStripped(ctx: Context, dir: File, name: String, mime: String, from: File): Kept {
-        val f = File(dir, name)
-        try { app.caboose.vision.ImageMeta.stripFileTo(from, f) } catch (e: Throwable) { f.delete(); throw e }
-        return Kept(FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f), f.name, mime)
+        val target = File(dir, name)
+        var extra: File? = null
+        try {
+            app.caboose.vision.ImageMeta.stripFileTo(from, target)
+            val detected = app.caboose.vision.ImageMeta.mimeOf(target)
+            val renamed = if (detected != null) app.caboose.vision.ImageMeta.outputName(name, detected) else name
+            val out = if (renamed != name) {
+                val next = File(dir, renamed)
+                extra = next
+                if (next.exists()) next.delete()
+                if (target.renameTo(next)) next else { target.copyTo(next, overwrite = true); target.delete(); next }
+            } else target
+            val outMime = if (detected != null && (renamed != name || mime.equals("image/heic", true) || mime.equals("image/heif", true))) detected else mime
+            return Kept(FileProvider.getUriForFile(ctx, ctx.packageName + ".files", out), out.name, outMime)
+        } catch (e: Throwable) {
+            target.delete()
+            extra?.delete()
+            throw e
+        }
     }
 
     fun words(text: String, subject: String): Intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text).putExtra(Intent.EXTRA_SUBJECT, subject)

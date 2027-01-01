@@ -793,12 +793,25 @@ internal fun shareImage(ctx: Context, path: String, tempDir: File? = null) {
 internal fun saveImage(ctx: Context, path: String) {
     val src = File(path)
     if (!src.isFile) return
+    val bytes = runCatching { app.caboose.vision.ImageMeta.strip(src.readBytes()) }.getOrElse {
+        android.widget.Toast.makeText(ctx, "Could not save image.", android.widget.Toast.LENGTH_SHORT).show()
+        return
+    }
+    val mime = app.caboose.vision.ImageMeta.mimeOf(bytes) ?: if (path.endsWith("png", ignoreCase = true)) "image/png" else "image/jpeg"
+    val name = app.caboose.vision.ImageMeta.outputName(src.name, mime)
     val cv = ContentValues().apply {
-        put(MediaStore.Images.Media.DISPLAY_NAME, src.name); put(MediaStore.Images.Media.MIME_TYPE, if (path.endsWith("png")) "image/png" else "image/jpeg")
+        put(MediaStore.Images.Media.DISPLAY_NAME, name); put(MediaStore.Images.Media.MIME_TYPE, mime)
         put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Caboose")
     }
     val uri = ctx.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv) ?: return
-    ctx.contentResolver.openOutputStream(uri)?.use { o -> o.write(app.caboose.vision.ImageMeta.strip(src.readBytes())) }
+    val wrote = runCatching {
+        (ctx.contentResolver.openOutputStream(uri) ?: error("no stream")).use { o -> o.write(bytes) }
+    }.isSuccess
+    if (!wrote) {
+        runCatching { ctx.contentResolver.delete(uri, null, null) }
+        android.widget.Toast.makeText(ctx, "Could not save image.", android.widget.Toast.LENGTH_SHORT).show()
+        return
+    }
     android.widget.Toast.makeText(ctx, "Saved to Pictures/Caboose", android.widget.Toast.LENGTH_SHORT).show()
 }
 

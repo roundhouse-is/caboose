@@ -88,8 +88,8 @@ object TempResidue {
             "Locked form fields are masked before sending when phone OCR finds their label. " +
                 "Handwriting or missed OCR labels may still appear in extracted text or page images."
         const val HEIF_METADATA =
-            "HEIC and HEIF files keep their EXIF and GPS metadata when saved as originals or shared as files. " +
-                "Chat sends re-encode photos as JPEG and strip metadata."
+            "HEIC and HEIF files are re-encoded upright without metadata when saved or shared, " +
+                "and refused if the phone cannot decode them."
     }
 
     enum class ExportKind { COPY, SHARE, SAVE }
@@ -179,6 +179,7 @@ object TempResidue {
         if (dir == null || samePath(dir, activeTempDir)) activeTempDir = null
         dir?.deleteRecursively()
         val removed = wipeTempCache(cacheDir, activeDir = activeTempDir, keepOutFiles = false)
+        PageReading.forgetPictures()
         val now = clock()
         _state.update {
             val active = activeTempDir != null
@@ -241,6 +242,7 @@ object TempResidue {
     fun onTerminate(cacheDir: File): Int {
         activeTempDir = null
         val removed = wipeAllTempCache(cacheDir)
+        PageReading.forgetPictures()
         val now = clock()
         _state.update {
             State(

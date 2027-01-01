@@ -2,38 +2,43 @@ package app.caboose.vision
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import androidx.exifinterface.media.ExifInterface
 import app.caboose.docs.DocReader
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * Strips EXIF, GPS, XMP, IPTC, comment, and text metadata from outgoing JPEG, PNG, and WebP images.
+ * Strips EXIF, GPS, XMP, IPTC, comment, and text metadata from outgoing JPEG, PNG, WebP, and HEIF images.
  * Uses lossless segment/chunk stripping when orientation is absent or normal, and re-encodes upright
- * from pixels when EXIF orientation requests rotation or mirroring.
+ * from pixels when EXIF orientation requests rotation or mirroring or for HEIF. Fails closed with
+ * [IOException] when a recognized image format cannot be stripped or re-encoded.
  */
 object ImageMeta {
     private val PNG_SIG = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
     private val ICC_PREFIX = "ICC_PROFILE\u0000".toByteArray(Charsets.ISO_8859_1)
     private val EXIF_PREFIX = "Exif\u0000\u0000".toByteArray(Charsets.ISO_8859_1)
     private val PNG_DROP = setOf("eXIf", "tEXt", "iTXt", "zTXt", "tIME", "pCAL", "sCAL")
+    private val HEIF_BRANDS = setOf("heic", "heix", "hevc", "hevx", "heim", "heis", "hevm", "hevs", "mif1", "msf1")
     private const val HEADER_PROBE = 12
     private const val VP8X_EXIF_FLAG = 0x04
     private const val VP8X_XMP_FLAG = 0x08
 
-    /** Strips metadata while preserving appearance and orientation. Non-image bytes are returned untouched. */
+    /** Strips metadata while preserving appearance and orientation. Throws [IOException] if a recognized image cannot be stripped or re-encoded. Non-image bytes are returned untouched. */
     fun strip(bytes: ByteArray): ByteArray {
         val format = detect(bytes) ?: return bytes
         val lossless = when (format) {
             Format.JPEG -> stripJpegLossless(bytes)
             Format.PNG -> stripPngLossless(bytes)
             Format.WEBP -> stripWebpLossless(bytes)
+            Format.HEIF -> null
         }
-        return lossless ?: reencodeUpright(bytes, format) ?: bytes
+        return lossless ?: reencodeUpright(bytes, format) ?: throw IOException("Could not strip ${format.name.lowercase()} metadata.")
     }
 
     /**
@@ -60,13 +65,42 @@ object ImageMeta {
 
     /**
      * Returns true when [bytes] appears to contain JPEG EXIF/XMP/IPTC/comment metadata,
-     * PNG metadata chunks, or WebP EXIF/XMP chunks.
+     * PNG metadata chunks, WebP EXIF/XMP chunks, or a HEIC/HEIF container.
      */
     internal fun hasMetadata(bytes: ByteArray): Boolean = when (detect(bytes)) {
         Format.JPEG -> jpegHasMetadata(bytes)
         Format.PNG -> pngHasMetadata(bytes)
         Format.WEBP -> webpHasMetadata(bytes)
+        Format.HEIF -> true
         null -> false
+    }
+
+    /** Returns the MIME type for a recognized image header in [bytes], or null for other bytes. */
+    internal fun mimeOf(bytes: ByteArray): String? = when (detect(bytes)) {
+        Format.JPEG -> "image/jpeg"
+        Format.PNG -> "image/png"
+        Format.WEBP -> "image/webp"
+        Format.HEIF -> "image/heif"
+        null -> null
+    }
+
+    /** Returns the MIME type for a recognized image header in [file], or null for other files. */
+    internal fun mimeOf(file: File): String? {
+        val head = ByteArray(HEADER_PROBE)
+        val n = runCatching { file.inputStream().use { it.read(head) } }.getOrDefault(0)
+        return if (n > 0) mimeOf(head.copyOf(n)) else null
+    }
+
+    /** Replaces a `.heic` or `.heif` extension with the extension matching [outMime]; leaves other names unchanged. */
+    internal fun outputName(name: String, outMime: String): String {
+        val ext = name.substringAfterLast('.', "").lowercase()
+        if (ext != "heic" && ext != "heif") return name
+        val next = when (outMime) {
+            "image/png" -> "png"
+            "image/webp" -> "webp"
+            else -> "jpg"
+        }
+        return "${name.substringBeforeLast('.')}.$next"
     }
 
     /** Reads EXIF orientation tag (1..8) from a TIFF block, with or without an `Exif\0\0` prefix. */
@@ -144,7 +178,7 @@ object ImageMeta {
         }
     }
 
-    private enum class Format { JPEG, PNG, WEBP }
+    private enum class Format { JPEG, PNG, WEBP, HEIF }
 
     private fun detect(b: ByteArray): Format? = when {
         b.size >= 3 && u8(b, 0) == 0xFF && u8(b, 1) == 0xD8 && u8(b, 2) == 0xFF -> Format.JPEG
@@ -152,6 +186,9 @@ object ImageMeta {
         b.size >= 12 &&
             b[0] == 'R'.code.toByte() && b[1] == 'I'.code.toByte() && b[2] == 'F'.code.toByte() && b[3] == 'F'.code.toByte() &&
             b[8] == 'W'.code.toByte() && b[9] == 'E'.code.toByte() && b[10] == 'B'.code.toByte() && b[11] == 'P'.code.toByte() -> Format.WEBP
+        b.size >= 12 &&
+            b[4] == 'f'.code.toByte() && b[5] == 't'.code.toByte() && b[6] == 'y'.code.toByte() && b[7] == 'p'.code.toByte() &&
+            String(b, 8, 4, Charsets.ISO_8859_1) in HEIF_BRANDS -> Format.HEIF
         else -> null
     }
 
@@ -355,19 +392,38 @@ object ImageMeta {
     }
 
     private fun reencodeUpright(bytes: ByteArray, format: Format): ByteArray? = runCatching {
-        val raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
-        val upright = applyExifOrientation(bytes, raw)
-        val compressFormat = when (format) {
-            Format.PNG -> Bitmap.CompressFormat.PNG
-            Format.WEBP -> webpCompressFormat()
-            Format.JPEG -> Bitmap.CompressFormat.JPEG
+        val upright = if (format == Format.HEIF) {
+            decodeHeifUpright(bytes) ?: return@runCatching null
+        } else {
+            val raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatching null
+            applyExifOrientation(bytes, raw)
         }
-        val quality = if (compressFormat == Bitmap.CompressFormat.PNG) 100 else 92
-        val out = ByteArrayOutputStream()
-        upright.compress(compressFormat, quality, out)
-        upright.recycle()
-        out.toByteArray()
+        try {
+            val compressFormat = when (format) {
+                Format.PNG -> Bitmap.CompressFormat.PNG
+                Format.WEBP -> webpCompressFormat()
+                Format.JPEG -> Bitmap.CompressFormat.JPEG
+                Format.HEIF -> if (upright.hasAlpha()) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+            }
+            val quality = if (compressFormat == Bitmap.CompressFormat.PNG) 100 else 92
+            val out = ByteArrayOutputStream()
+            if (!upright.compress(compressFormat, quality, out) || out.size() == 0) return@runCatching null
+            out.toByteArray()
+        } finally {
+            upright.recycle()
+        }
     }.getOrNull()
+
+    private fun decodeHeifUpright(bytes: ByteArray): Bitmap? =
+        runCatching {
+            // ImageDecoder applies HEIF irot/imir and EXIF orientation on API 28+.
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { d, _, _ ->
+                d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            }
+        }.getOrNull() ?: runCatching {
+            val raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatching null
+            applyExifOrientation(bytes, raw)
+        }.getOrNull()
 
     @Suppress("DEPRECATION")
     private fun webpCompressFormat(): Bitmap.CompressFormat =

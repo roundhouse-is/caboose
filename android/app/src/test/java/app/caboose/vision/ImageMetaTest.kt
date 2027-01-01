@@ -1,33 +1,50 @@
 package app.caboose.vision
 
 import android.app.Application
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.database.Cursor
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.net.Uri
+import android.provider.MediaStore
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caboose.agent.PageReading
+import app.caboose.data.MediaItem
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderFile
 import app.caboose.folders.FolderFiles
 import app.caboose.scan.Originals
 import app.caboose.scan.PaperRead
+import app.caboose.share.ShareFiles
+import app.caboose.share.forgetProviderPaths
 import app.caboose.shop.FoodRides
 import app.caboose.shop.ShopSpend
 import app.caboose.shop.ShopSpendShare
+import app.caboose.ui.openStored
+import app.caboose.ui.saveImage
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowContentResolver
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.zip.CRC32
@@ -295,5 +312,89 @@ class ImageMetaTest {
         assertFalse("Nora Lind" in sharedText)
         assertFalse("PhoneCam" in sharedText)
         assertFalse("GPSLatitude" in sharedText)
+    }
+
+    private fun heifBytes(brand: String): ByteArray =
+        byteArrayOf(0, 0, 0, 24) + "ftyp$brand".toByteArray(Charsets.ISO_8859_1) + byteArrayOf(0, 0, 0, 0) + "SecretGps".toByteArray(Charsets.ISO_8859_1)
+
+    @Test
+    fun stripFailsClosedOnUndecodableImagesAndDetectsHeif() {
+        val badJpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE1.toByte(), 0x00, 0x20) + "SecretGps".toByteArray(Charsets.ISO_8859_1)
+        val badPng = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A) + "eXIfSecretGps".toByteArray(Charsets.ISO_8859_1)
+        val badWebp = "RIFF".toByteArray(Charsets.ISO_8859_1) + le(40) + "WEBPVP8X".toByteArray(Charsets.ISO_8859_1) + le(99) + "SecretGps".toByteArray(Charsets.ISO_8859_1)
+
+        assertThrows(IOException::class.java) { ImageMeta.strip(badJpeg) }
+        assertThrows(IOException::class.java) { ImageMeta.strip(badPng) }
+        assertThrows(IOException::class.java) { ImageMeta.strip(badWebp) }
+        for (brand in listOf("heic", "heix", "hevc", "mif1", "msf1")) {
+            val bytes = heifBytes(brand)
+            assertTrue("expected HEIF $brand metadata flag", ImageMeta.hasMetadata(bytes))
+            assertEquals("image/heif", ImageMeta.mimeOf(bytes))
+            assertThrows(brand, IOException::class.java) { ImageMeta.strip(bytes) }
+        }
+
+        val badSrc = tempFile("corrupt.jpg", badJpeg)
+        val badOut = File(ctx.cacheDir, "img_meta_fail_${System.nanoTime()}.jpg").also { files += it }
+        assertThrows(IOException::class.java) { ImageMeta.stripFileTo(badSrc, badOut) }
+        assertFalse(badOut.exists())
+
+        assertEquals("image/jpeg", ImageMeta.mimeOf(badJpeg))
+        assertEquals("image/png", ImageMeta.mimeOf(badPng))
+        assertEquals("image/webp", ImageMeta.mimeOf(badWebp))
+        assertNull(ImageMeta.mimeOf("plain".toByteArray()))
+        assertEquals("photo.jpg", ImageMeta.outputName("photo.heic", "image/jpeg"))
+        assertEquals("photo.png", ImageMeta.outputName("photo.HEIF", "image/png"))
+        assertEquals("photo.jpg", ImageMeta.outputName("photo.jpg", "image/jpeg"))
+        assertEquals("photo.png", ImageMeta.outputName("photo.png", "image/png"))
+        assertEquals("photo", ImageMeta.outputName("photo", "image/jpeg"))
+    }
+
+    @Test
+    fun saveImageStripsBeforeMediaStoreInsertAndFailsClosed() {
+        var inserts = 0
+        ShadowContentResolver.registerProviderInternal(MediaStore.AUTHORITY, object : ContentProvider() {
+            override fun onCreate() = true
+            override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor? = null
+            override fun getType(uri: Uri): String? = null
+            override fun insert(uri: Uri, values: ContentValues?): Uri? {
+                inserts++
+                return null
+            }
+            override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?) = 0
+            override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?) = 0
+        })
+        val badJpeg = tempFile("bad.jpg", byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE1.toByte(), 0x00, 0x20) + "SecretGps".toByteArray(Charsets.ISO_8859_1))
+        val badHeic = tempFile("bad.heic", heifBytes("heic"))
+        saveImage(ctx, badJpeg.path)
+        saveImage(ctx, badHeic.path)
+        assertEquals(0, inserts)
+    }
+
+    @Test
+    fun openStoredStripsPdfMetadataWithoutMutatingSource() {
+        forgetProviderPaths()
+        val pdfBytes = inventedPdf()
+        val srcPdf = tempFile("stored.pdf", pdfBytes)
+        val started = mutableListOf<Intent>()
+        val phone = object : ContextWrapper(ctx) {
+            override fun startActivity(intent: Intent) {
+                started += intent
+            }
+        }
+        val said = mutableListOf<String>()
+        try {
+            openStored(phone, MediaItem("f1", srcPdf.path, "stored.pdf", ShareFiles.PDF, srcPdf.length(), 0L)) { said += it }
+            assertEquals(emptyList<String>(), said)
+            assertEquals(1, started.size)
+            @Suppress("DEPRECATION")
+            val view = started.single().getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+            val outText = String(ctx.contentResolver.openInputStream(view.data!!)!!.use { it.readBytes() }, Charsets.ISO_8859_1)
+            assertArrayEquals(pdfBytes, srcPdf.readBytes())
+            assertFalse("Nora Lind" in outText)
+            assertFalse("PhoneCam" in outText)
+            assertFalse("GPSLatitude" in outText)
+        } finally {
+            File(ctx.cacheDir, ShareFiles.FOLDER).deleteRecursively()
+        }
     }
 }

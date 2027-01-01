@@ -32,12 +32,14 @@ class TempResidueTest {
     @Before
     fun setUp() {
         TempResidue.resetForTest()
+        PageReading.forgetPictures()
         cacheDir = File(ctx.cacheDir, "residue_test_${System.nanoTime()}").apply { mkdirs() }
     }
 
     @After
     fun tearDown() {
         TempResidue.resetForTest()
+        PageReading.forgetPictures()
         cacheDir.deleteRecursively()
     }
 
@@ -231,5 +233,25 @@ class TempResidueTest {
             flagCall.containsMatchIn(comments.replace(f.readText(), ""))
         }.map { it.path }.toList()
         assertEquals("FLAG_SECURE must never be set (owner choice 5)", emptyList<String>(), hits)
+    }
+
+    @Test
+    fun temporaryEndedAndTerminateClearPageReadingPictures() {
+        val url = "https://example.test/chart.png"
+        val pic = KeptPicture(url, "example.test", "chart", "A chart", "Monthly totals", byteArrayOf(1, 2, 3), System.currentTimeMillis())
+        val dir = File(cacheDir, "temp/c_pic").apply { mkdirs() }
+
+        TempResidue.onTemporaryStarted(dir)
+        PageReading.keepPicture(pic)
+        assertNotNull(PageReading.picture(url))
+
+        TempResidue.onTemporaryEnded(cacheDir, dir)
+        assertNull("onTemporaryEnded must clear PageReading.kept", PageReading.picture(url))
+
+        PageReading.keepPicture(pic)
+        assertNotNull(PageReading.picture(url))
+
+        TempResidue.onTerminate(cacheDir)
+        assertNull("onTerminate must clear PageReading.kept", PageReading.picture(url))
     }
 }

@@ -29,8 +29,20 @@ import java.io.File
 
 /** Shows an attached file in another app. When none did, [say] gets why. */
 internal fun openStored(ctx: android.content.Context, m: MediaItem, say: (String) -> Unit) {
-    val uri = uriOf(ctx, m.path) ?: return say(ShareFiles.GONE)
-    ShareFiles.startOrSay(ctx, Intent(Intent.ACTION_VIEW).setDataAndType(uri, m.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), true, say)
+    val file = File(m.path)
+    if (!file.isFile) return say(ShareFiles.GONE)
+    val (uri, mime) = if (m.mime == ShareFiles.PDF || m.mime.startsWith("image/")) {
+        val diskName = app.caboose.share.ChatText.fileName(m.name.substringBeforeLast('.'), or = file.nameWithoutExtension) + file.extension.let { if (it.isEmpty()) "" else ".$it" }
+        val kept = try {
+            ShareFiles.copyStripped(ctx, ShareFiles.folder(ctx, null), diskName, m.mime, file)
+        } catch (_: Exception) {
+            return say(ShareFiles.GONE)
+        }
+        kept.uri to kept.mime
+    } else {
+        (uriOf(ctx, m.path) ?: return say(ShareFiles.GONE)) to m.mime
+    }
+    ShareFiles.startOrSay(ctx, Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), true, say)
 }
 
 /** Every document, picture and attached file of the saved chats, pushed over Chats. */
