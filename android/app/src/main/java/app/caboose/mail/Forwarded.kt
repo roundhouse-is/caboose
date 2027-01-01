@@ -160,7 +160,7 @@ object Forwarded {
             return m.groupValues[2].lowercase() to stripName(m.groupValues[1])
         }
         bareAddr.find(s)?.let { m ->
-            val addr = m.groupValues[1].trimEnd('.', ',', ';', ':', '*', '_', '`', '"', '\'').lowercase()
+            val addr = m.groupValues[1].trimEnd('.', ',', ';', ':', '*', '_', '`', '"', '\'').lowercase().removePrefix("mailto:")
             if (addr.startsWith('@') || addr.endsWith('@')) return null
             return addr to ""
         }
@@ -237,12 +237,16 @@ object Forwarded {
     }
 
     private fun findNext(lines: List<String>, from: Int, allowMarkerless: Boolean): Triple<Int, Int, Block?>? {
+        var emptyMarker: Triple<Int, Int, Block?>? = null
         for (i in from until lines.size) {
             val (depth, raw) = unquote(lines[i])
             val trimmed = normSpaces(raw)
             if (trimmed.isEmpty()) continue
             if (marker.matches(unmarkOuter(trimmed))) {
-                return Triple(i, depth, readBlock(lines, i + 1, requireSibling = false))
+                val blk = readBlock(lines, i + 1, requireSibling = false)
+                if (blk != null) return Triple(i, depth, blk)
+                if (emptyMarker == null) emptyMarker = Triple(i, depth, null)
+                continue
             }
             if (divider.matches(trimmed)) {
                 val blk = readBlock(lines, i + 1, requireSibling = true)
@@ -251,14 +255,15 @@ object Forwarded {
         }
         if (allowMarkerless) {
             for (i in from until lines.size) {
-                val trimmed = normSpaces(unquote(lines[i]).second)
+                val (depth, raw) = unquote(lines[i])
+                val trimmed = normSpaces(raw)
                 if (parseHeader(trimmed) != null) {
                     val blk = readBlock(lines, i, requireSibling = true)
                     if (blk != null) return Triple(i, depth, blk)
                 }
             }
         }
-        return null
+        return emptyMarker
     }
 
     private fun locate(subject: String, text: String): Found {

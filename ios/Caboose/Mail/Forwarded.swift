@@ -161,6 +161,7 @@ nonisolated enum Forwarded {
             let trimSet = CharacterSet(charactersIn: ".,;:*_`\"'")
             var addr = capture(m, s, 1).lowercased()
             while let last = addr.unicodeScalars.last, trimSet.contains(last) { addr.removeLast() }
+            if addr.hasPrefix("mailto:") { addr.removeFirst("mailto:".count) }
             guard !addr.hasPrefix("@"), !addr.hasSuffix("@") else { return nil }
             return (addr, "")
         }
@@ -227,12 +228,17 @@ nonisolated enum Forwarded {
         return Block(read: Read(forwarded: true, sender: addr.sender, name: addr.name, subject: subjectVal, at: time(dateVal)), bodyStart: end, quoteDepth: quoteDepth)
     }
     private static func findNext(_ lines: [String], from: Int, allowMarkerless: Bool) -> (idx: Int, depth: Int, block: Block?)? {
+        var emptyMarker: (idx: Int, depth: Int, block: Block?)? = nil
         for i in from..<lines.count {
             let (depth, raw) = unquote(lines[i])
             let trimmed = normSpaces(raw)
             if trimmed.isEmpty { continue }
             if matchEntire(marker, unmarkOuter(trimmed)) != nil {
-                return (i, depth, readBlock(lines, from: i + 1, requireSibling: false))
+                if let blk = readBlock(lines, from: i + 1, requireSibling: false) {
+                    return (i, depth, blk)
+                }
+                if emptyMarker == nil { emptyMarker = (i, depth, nil) }
+                continue
             }
             if matchEntire(divider, trimmed) != nil, let blk = readBlock(lines, from: i + 1, requireSibling: true) {
                 return (i, depth, blk)
@@ -240,13 +246,14 @@ nonisolated enum Forwarded {
         }
         if allowMarkerless {
             for i in from..<lines.count {
-                let trimmed = normSpaces(unquote(lines[i]).text)
+                let (depth, raw) = unquote(lines[i])
+                let trimmed = normSpaces(raw)
                 if parseHeader(trimmed) != nil, let blk = readBlock(lines, from: i, requireSibling: true) {
                     return (i, depth, blk)
                 }
             }
         }
-        return nil
+        return emptyMarker
     }
     private static func locate(subject: String, text: String) -> Found {
         let hasPrefix = hit(prefix, subject)
