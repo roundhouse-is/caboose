@@ -1241,7 +1241,13 @@
     {"id": "early-after-credit", "why": "The later total is what is left after a credit.", "pages": [["Muster Handel GmbH", "Gesamtbetrag 100,00 EUR", "abzgl. Gutschrift 10,00 EUR", "Gesamtbetrag bei Zahlung bis 10.01.2027: 90,00 EUR", "IBAN: DE43 9990 0001 0000 1234 56"]], "expect": {"kind": "pay", "amount": "90.00"}},
     {"id": "early-after-discount", "why": "The same after a discount.", "pages": [["Muster Handel GmbH", "Summe 100,00 EUR", "Rabatt 10,00 EUR", "Summe bei Überweisung bis 10.01.2027: 90,00 EUR", "IBAN: DE43 9990 0001 0000 1234 56"]], "expect": {"kind": "pay", "amount": "90.00"}},
     {"id": "early-is-larger", "why": "The later total is the larger one, with postage.", "pages": [["Muster Handel GmbH", "Summe 79,10 EUR", "Porto 4,90 EUR", "Summe bei Überweisung bis 10.01.2027: 84,00 EUR", "IBAN: DE43 9990 0001 0000 1234 56"]], "expect": {"kind": "pay", "amount": "84.00"}},
-    {"id": "early-first", "why": "The smaller sum for early payers stands first.", "pages": [["City Parking", "Total if paid within 14 days 35.00 GBP", "Total 70.00 GBP", "Pay by 10 January 2027"]], "expect": {"kind": "pay", "amount": "70.00", "due": "2027-01-10"}}
+    {"id": "early-first", "why": "The smaller sum for early payers stands first.", "pages": [["City Parking", "Total if paid within 14 days 35.00 GBP", "Total 70.00 GBP", "Pay by 10 January 2027"]], "expect": {"kind": "pay", "amount": "70.00", "due": "2027-01-10"}},
+    {"id": "reminder-fee-total", "why": "A reminder fee added to Rechnungsbetrag makes the later Total the sum to pay.", "pages": [["Mahnung", "Laden Muster", "Rechnungsbetrag 55,00 EUR", "Mahngebühr 20,00 EUR", "Total 75,00 EUR", "Zahlbar bis 10.01.2027", "IBAN: DE43 9990 0001 0000 1234 56"]], "expect": {"kind": "pay", "amount": "75.00", "currency": "EUR", "mark": "adds"}},
+    {"id": "reminder-fee-swiss-endash", "why": "A Swiss reminder with en-dash cents adds the fee into Total.", "pages": [["Mahnung", "Malerei Muster AG", "Rechnungsbetrag Fr. 55.\u2013", "Mahngebühr Fr. 20.\u2013", "Total Fr. 75.\u2013", "Zahlbar bis 10.01.2027", "IBAN CH44 3199 9123 0008 8901 2"]], "expect": {"kind": "pay", "amount": "75.00", "currency": "CHF", "mark": "adds"}},
+    {"id": "reminder-fee-split-lines", "why": "A reminder with sums on the lines below their words promotes the later Total.", "pages": [["Mahnung", "Malerei Muster AG", "Rechnungsbetrag", "Fr. 55.-", "Mahngebühr", "Fr. 20.-", "Total", "Fr. 75.-", "Zahlbar bis 10.01.2027", "IBAN CH44 3199 9123 0008 8901 2"]], "expect": {"kind": "pay", "amount": "75.00", "currency": "CHF", "mark": "adds"}},
+    {"id": "early-payment-cross-rank", "why": "An early-payment Zahlbetrag loses to a larger Rechnungsbetrag of another rank.", "pages": [["Example Works", "Zahlbetrag bei Zahlung bis 28.12.2026: 82,32 EUR", "Rechnungsbetrag 84,00 EUR", "Zahlbar bis 10.01.2027", "IBAN: DE43 9990 0001 0000 1234 56"]], "expect": {"kind": "pay", "amount": "84.00", "currency": "EUR", "due": "2027-01-10", "mark": "compare"}},
+    {"id": "early-payment-cross-rank-after", "why": "The same when the early-payment Zahlbetrag stands below Rechnungsbetrag.", "pages": [["Example Works", "Rechnungsbetrag 84,00 EUR", "Zahlbetrag bei Zahlung bis 28.12.2026: 82,32 EUR", "Zahlbar bis 10.01.2027", "IBAN: DE43 9990 0001 0000 1234 56"]], "expect": {"kind": "pay", "amount": "84.00", "currency": "EUR", "due": "2027-01-10", "mark": "compare"}},
+    {"id": "swiss-fr-endash", "why": "Swiss francs without cents, written with a dot and an en-dash.", "pages": [["Example Works", "Total Fr. 50.\u2013", "IBAN: DE43 9990 0001 0000 1234 56"]], "expect": {"kind": "pay", "amount": "50.00", "currency": "CHF", "mark": "compare", "sums": []}}
   ],
   "sums": [
     {"line": "1.250,00 und 1,250.00 und 1'250.00 und 1’250.00", "cents": [125000, 125000, 125000, 125000]},
@@ -1274,7 +1280,18 @@
     {"line": "Helm 50.-", "cents": [5000]},
     {"line": "CHF 50.- inkl. MwSt", "cents": [5000]},
     {"line": "Tage 12.--14.", "cents": []},
-    {"line": "Zahlbetrag für 12.- 14.01.2027", "cents": []}
+    {"line": "Zahlbetrag für 12.- 14.01.2027", "cents": []},
+    {"line": "Fr. 50.\u2013", "cents": [5000]},
+    {"line": "Fr. 1'250.\u2013", "cents": [125000]},
+    {"line": "Total 1'250.\u2013 CHF", "cents": [125000]},
+    {"line": "Helm 50.\u2013", "cents": [5000]},
+    {"line": "CHF 50.\u2013 inkl. MwSt", "cents": [5000]},
+    {"line": "bis 12.\u201314.01.", "cents": []},
+    {"line": "Kurs 12.\u2013 14. Januar", "cents": []},
+    {"line": "Fr. 12.\u2013 14.01.2027", "cents": []},
+    {"line": "im 3.\u2013obersten Stock", "cents": []},
+    {"line": "Dossier 4711.\u2013 bitte angeben", "cents": []},
+    {"line": "Tage 12.\u2013\u201314.", "cents": []}
   ],
   "codes": [
     {

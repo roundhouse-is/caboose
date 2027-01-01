@@ -18,7 +18,7 @@ nonisolated enum Amounts {
     private static let grouped = #"\d{1,3}(?:(?:G\d{3})+|(?:G?['\x{2019}\x{2018}´`]G?\d{3})+|(?:G?\.G?\d{3})+|(?:G?,G?\d{3})+)"#
     private static let split = #"(?:G[.,]G?|[.,]G)\d{2}"#, marked = #"G?(?:€|EUR\b|Euro\b|CHF\b)"#
     /// A dot and a dash for no cents, as in Fr. 50.-, and not in "12.-14.", "12.- 14. Januar" or "3.-class".
-    private static let dash = #"\.-{1,2}(?![\d-]|\s\d{1,2}\.(?:\s|$|\d{1,2}\.)|(?!(?:S))\p{L})"#
+    private static let dash = #"\.[-\x{2013}]{1,2}(?![\d\x{2013}-]|\s\d{1,2}\.(?:\s|$|\d{1,2}\.)|(?!(?:S))\p{L})"#
     private static let amount = Finder((#"(?i)(?<![\d.,'\x{2019}])((?:[€₹$£]|(?<!\p{L})(?:S))\s?)?("# + "\(grouped)(?:[.,]\\d{2}|\(split)(?=G?(?:S)|\\s*$))|\\d{1,9}[.,]\\d{2}|\\d{1,9}\(split)(?=G?(?:S))|\(grouped)(?=,-{1,2}|\(dash)|\(marked))|\\d{1,9}(?=,-{1,2}|\(dash)|\(marked))"
         + #")(?![\d'])(?![.,]\d)(?:,-{1,2}|"# + "\(dash))?" + #"(\s?(?:S))?"#).replacingOccurrences(of: "G", with: gap).replacingOccurrences(of: "(?:S)", with: "(?:\(sign))"))
     private static let day = Finder(#"^\d{1,2}\.\d{2}$"#), ends = Finder(#"^\.(\s|$)"#)
@@ -33,7 +33,8 @@ nonisolated enum Amounts {
             let after = (line as NSString).substring(from: at.upperBound), raw = m[2] ?? ""
             if after.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("%") { return nil }
             // Without a currency "50.-" is money only where the line ends.
-            if (line as NSString).substring(with: at).contains(".-"), gaps.replacing(raw) { _ in "" }.suffix(3).allSatisfy(\.isNumber), m[1] == nil, m[3] == nil, !after.allSatisfy(\.isWhitespace) { return nil }
+            let matched = (line as NSString).substring(with: at)
+            if (matched.contains(".-") || matched.contains(".\u{2013}")), gaps.replacing(raw) { _ in "" }.suffix(3).allSatisfy(\.isNumber), m[1] == nil, m[3] == nil, !after.allSatisfy(\.isWhitespace) { return nil }
             // "10.12." in a sentence is a day.
             if day.hit(raw), ends.hit(after), (1...12).contains(Int(raw.suffix(2)) ?? 0), m[1] == nil, m[3] == nil { return nil }
             // With the sign right before it nothing else can stand between the two.

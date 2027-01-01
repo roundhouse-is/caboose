@@ -19,7 +19,8 @@ nonisolated struct BillSums {
     /// True when the paper asks for the next rate of a plan and not for its whole sum. What it names as due goes first, an offer to pay in rates
     /// asks for nothing, and a total that is made of the rate, such as one with a fee, is what is to pay.
     private(set) var plan = false
-    private var rates: Set<String> = [], sooner: Set<String> = []
+    private var rates: Set<String> = [], sooner: Set<String> = [], demoted: Set<String> = []
+    private var promoted: [String: Int] = [:]
 
     init(_ lines: [String], behind: Bool = false) {
         let each = lines.map { Self.sums($0, behind: behind) }
@@ -42,18 +43,42 @@ nonisolated struct BillSums {
         }
         func texts(_ l: [Int]) -> Set<String> { Set(l.flatMap { words[$0] == lines[$0] ? [lines[$0]] : [words[$0], lines[$0 - 1]] }) }
         if plan || others.isEmpty { rates = texts(monthly) }
-        let said = lines.indices.map { each[$0].isEmpty ? nil : rank(words[$0]) }
+        // A later total made of a higher-ranked one and further lines (such as a reminder fee) replaces it.
+        var eff: [Int?] = lines.indices.map { i in
+            guard !each[i].isEmpty else { return nil }
+            if rates.contains(lines[i]) || rates.contains(words[i]) { return plan ? 0 : 2 }
+            return common(words[i])
+        }
+        var up: [Int: Int] = [:], down: Set<Int> = []
+        for o in lines.indices {
+            guard let r = eff[o], (1...2).contains(r), last(o).value > 0 else { continue }
+            guard let run = runs(of(o)).first(where: { run in
+                run.allSatisfy { $0.at < o && !Self.later.hit(words[$0.at]) && !Self.rest.hit(words[$0.at]) } &&
+                    run.contains { eff[$0.at].map { $0 < r } ?? false }
+            }) else { continue }
+            guard let top = run.compactMap({ eff[$0.at] }).filter({ $0 < r }).min() else { continue }
+            eff[o] = top; up[o] = top
+            for s in run where eff[s.at] != nil { eff[s.at] = nil; up.removeValue(forKey: s.at); down.insert(s.at) }
+        }
+        for (i, r) in up { for t in texts([i]) { promoted[t] = r } }
+        demoted = texts(Array(down))
+        let said = lines.indices.map { each[$0].isEmpty ? nil : rawRank(words[$0]) }
         gross = Set(lines.indices.filter { said[$0] != nil }.map(of))
         let part = all.filter { t in !off.contains(t.at) && t.value > 0 && Self.taxed.hit(words[t.at]) && gross.contains { t.value * 100 <= $0 * Self.mostTax } }.map(\.value)
         taxes = Set(part + [part.reduce(0, +)])
-        ranks = lines.indices.map { said[$0] != nil && (net(of($0)) || tax($0)) ? nil : said[$0] }
-        let total = lines.indices.filter { said[$0] != nil && last($0).value > 0 }, top = total.compactMap { said[$0] }.min()
+        let afterTax = lines.indices.map { said[$0] != nil && (net(of($0)) || tax($0)) ? nil : said[$0] }
+        let allTotals = Set(lines.indices.filter { afterTax[$0].map { $0 < 3 } == true && last($0).value > 0 }.flatMap { each[$0].map(abs) })
+        let earlySome = lines.indices.filter { afterTax[$0] != nil && last($0).value > 0 }
+        let earlyBest = earlySome.compactMap { afterTax[$0] }.min()
+        named = earlySome.filter { afterTax[$0] == earlyBest }
+        sooner = texts(lines.indices.filter { afterTax[$0] != nil && last($0).value > 0 && Self.earlyIf.hit(words[$0]) && smallerIn(last($0).value, allTotals) })
+        ranks = lines.indices.map { sooner.contains(words[$0]) ? nil : afterTax[$0] }
+        let total = lines.indices.filter { said[$0] != nil && !sooner.contains(words[$0]) && last($0).value > 0 }, top = total.compactMap { said[$0] }.min()
         printed = Set(total.filter { said[$0] == top }.flatMap { each[$0].map(abs) })
         let some = lines.indices.filter { ranks[$0] != nil && last($0).value > 0 }
         best = some.compactMap { ranks[$0] }.min(); named = some.filter { ranks[$0] == best }
         totals = Set(named.map(of))
         settled = best != 0 && lines.indices.contains { ranks[$0] == 0 && last($0).value == 0 }
-        sooner = texts(lines.indices.filter { said[$0] != nil && Self.earlyIf.hit(words[$0]) && smaller(value($0)) })
     }
     private func value(_ i: Int) -> Int { abs(each[i].last!) }
     private func of(_ i: Int) -> Int { Self.taxed.hit(lines[i]) ? each[i].map(abs).max()! : value(i) }
@@ -88,18 +113,24 @@ nonisolated struct BillSums {
     func tax(_ at: Int) -> Bool {
         !each[at].isEmpty && Self.taxed.hit(words[at]) && taxes.contains(of(at)) && all.contains { n in of(at) * 100 <= n.value * Self.mostRate && gross.contains { abs(n.value + of(at) - $0) <= 2 } }
     }
+    private func smallerIn(_ sum: Int, _ pool: Set<Int>) -> Bool {
+        pool.count > 1 && pool.contains { $0 > sum } && !left(sum) &&
+            !all.contains { $0.value > 0 && ($0.signed < 0 || Self.cheaper.hit(words[$0.at]) && !Self.early.hit(words[$0.at])) && pool.contains(sum + $0.value) }
+    }
     /// True when the paper has a larger total than `sum` at such words, and `sum` is not what is left after something was taken off. The smaller one
     /// can be a sum before tax, whatever the words are.
-    func smaller(_ sum: Int) -> Bool {
-        printed.count > 1 && printed.contains { $0 > sum } && !left(sum) &&
-            !all.contains { $0.value > 0 && ($0.signed < 0 || Self.cheaper.hit(words[$0.at]) && !Self.early.hit(words[$0.at])) && printed.contains(sum + $0.value) }
-    }
+    func smaller(_ sum: Int) -> Bool { smallerIn(sum, printed) }
 
     /// True when `line` names a smaller total that holds only when paid early.
     func early(_ line: String) -> Bool { sooner.contains(line) }
 
+    private func rawRank(_ line: String) -> Int? {
+        if let p = promoted[line] { return p }
+        if demoted.contains(line) { return nil }
+        return rates.contains(line) ? (plan ? 0 : 2) : common(line)
+    }
     /// 0 for words that name what is to pay, 1 and 2 for a total, 3 for a rest of which nothing was taken off, or nil for a line that names no total.
-    func rank(_ line: String) -> Int? { rates.contains(line) ? plan ? 0 : 2 : common(line) }
+    func rank(_ line: String) -> Int? { sooner.contains(line) ? nil : rawRank(line) }
     private func common(_ line: String) -> Int? {
         if Self.notTotal.hit(line) || Self.earlier.hit(line) || Self.later.hit(line) || Self.isOff(line) { return nil }
         if Self.rest.hit(line) { return Self.after.hit(line) ? nil : off.isEmpty ? 3 : 0 }
@@ -192,7 +223,10 @@ nonisolated struct BillSums {
     }
 
     /// Where the words of a line with this rank stand.
-    static func place(_ rank: Int, _ line: String) -> NSRange? { (rest.hit(line) ? rest : names[min(rank, 2)]).places(line).first ?? rate.places(line).first }
+    static func place(_ rank: Int, _ line: String) -> NSRange? {
+        if rest.hit(line) { return rest.places(line).first }
+        return names[min(rank, 2)...].lazy.compactMap { $0.places(line).first }.first ?? rate.places(line).first
+    }
 
     // MARK: Words
 

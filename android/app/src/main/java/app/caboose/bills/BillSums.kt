@@ -35,7 +35,7 @@ internal class BillSums(private val lines: List<String>, private val each: List<
     }
 
     /** 0 for words that name what is to pay, 1 and 2 for a total, 3 for a rest of which nothing was taken off, or null for a line that names no total. */
-    fun rank(line: String): Int? = if (line in rates) (if (plan) 0 else 2) else common(line)
+    fun rank(line: String): Int? = if (line in sooner) null else rawRank(line)
     private fun common(line: String): Int? = when {
         NOT_TOTAL.containsMatchIn(line) || BEFORE.containsMatchIn(line) || LATER.containsMatchIn(line) || isOff(line) -> null
         REST.containsMatchIn(line) -> if (AFTER.containsMatchIn(line)) null else if (off.isNotEmpty()) 0 else 3
@@ -50,24 +50,52 @@ internal class BillSums(private val lines: List<String>, private val each: List<
      */
     val plan: Boolean = monthly.isNotEmpty() && others.isNotEmpty() && others.none { common(words[it]) == 0 } && lines.none { REMINDS.containsMatchIn(it) } &&
         others.maxOf { last(it).value } >= 2 * monthly.maxOf { last(it).value } && others.none { o -> runs(last(o).value).any { r -> r.any { it.at in monthly } } }
-    private val rates: Set<String> = if (plan || others.isEmpty()) monthly.flatMap { i -> if (words[i] == lines[i]) listOf(lines[i]) else listOf(words[i], lines[i - 1]) }.toSet() else emptySet()
-    private val said = lines.indices.map { if (each[it].isEmpty()) null else rank(words[it]) }
+    private fun texts(l: Iterable<Int>): Set<String> = l.flatMap { i -> if (words[i] == lines[i]) listOf(lines[i]) else listOf(words[i], lines[i - 1]) }.toSet()
+    private val rates: Set<String> = if (plan || others.isEmpty()) texts(monthly) else emptySet()
+    /** A later total made of a higher-ranked one and further lines (such as a reminder fee) replaces it. */
+    private val promoted: Map<String, Int>
+    private val demoted: Set<String>
+    init {
+        val eff = lines.indices.map { i -> if (each[i].isEmpty()) null else if (lines[i] in rates || words[i] in rates) (if (plan) 0 else 2) else common(words[i]) }.toMutableList()
+        val up = mutableMapOf<Int, Int>(); val down = mutableSetOf<Int>()
+        for (o in lines.indices) {
+            val r = eff[o]?.takeIf { it in 1..2 } ?: continue
+            if (last(o).value <= 0) continue
+            val run = runs(of(o)).firstOrNull { run ->
+                run.all { it.at < o && !LATER.containsMatchIn(words[it.at]) && !REST.containsMatchIn(words[it.at]) } &&
+                    run.any { eff[it.at]?.let { er -> er < r } == true }
+            } ?: continue
+            val top = run.mapNotNull { eff[it.at] }.filter { it < r }.minOrNull() ?: continue
+            eff[o] = top; up[o] = top
+            for (s in run) if (eff[s.at] != null) { eff[s.at] = null; up.remove(s.at); down += s.at }
+        }
+        promoted = buildMap { for ((i, r) in up) for (t in texts(listOf(i))) put(t, r) }
+        demoted = texts(down)
+    }
+    private fun rawRank(line: String): Int? = promoted[line] ?: if (line in demoted) null else if (line in rates) (if (plan) 0 else 2) else common(line)
+    private val said = lines.indices.map { if (each[it].isEmpty()) null else rawRank(words[it]) }
     private val gross = lines.indices.filter { said[it] != null }.map(::of).toSet()
     private val taxes = all.filter { t -> t.at !in off && t.value > 0 && TAXED.containsMatchIn(words[t.at]) && gross.any { t.value * 100 <= it * MOST_TAX } }.map { it.value }.let { l -> (l + l.sum()).distinct() }
     /** True for the net sum of a total on the paper: one with the tax that stands there gives the total. */
     fun net(sum: Long): Boolean = sum > 0 && taxes.any { t -> t > 0 && t * 100 <= sum * MOST_RATE && gross.any { Math.abs(sum + t - it) <= 2 } }
     /** True for a line with the tax of a total, also when it has a word of a total itself, such as "VAT amount". */
     fun tax(at: Int): Boolean = each[at].isNotEmpty() && TAXED.containsMatchIn(words[at]) && of(at) in taxes && all.any { n -> of(at) * 100 <= n.value * MOST_RATE && gross.any { Math.abs(n.value + of(at) - it) <= 2 } }
-    private val ranks = lines.indices.map { i -> said[i].takeUnless { it != null && (net(of(i)) || tax(i)) } }
+    private val afterTax = lines.indices.map { i -> said[i].takeUnless { it != null && (net(of(i)) || tax(i)) } }
+    private val allTotals = lines.indices.filter { afterTax[it] != null && afterTax[it]!! < 3 && last(it).value > 0 }.flatMap { i -> each[i].map(Math::abs) }.toSet()
+    private val earlyNamed = lines.indices.filter { afterTax[it] != null && last(it).value > 0 }.let { l -> val b = l.minOfOrNull { afterTax[it]!! }; l.filter { afterTax[it] == b } }
+    private val sooner = texts(lines.indices.filter { afterTax[it] != null && last(it).value > 0 && EARLY_IF.containsMatchIn(words[it]) && smallerIn(last(it).value, allTotals, earlyNamed) })
+    private val ranks = lines.indices.map { i -> afterTax[i].takeUnless { words[i] in sooner } }
     /** Each sum at the words of a total, of the first rank on the paper. */
-    private val printed = lines.indices.filter { said[it] != null && last(it).value > 0 }.let { l -> l.filter { i -> said[i] == l.minOf { said[it]!! } } }.flatMap { i -> each[i].map(Math::abs) }.toSet()
+    private val printed = lines.indices.filter { said[it] != null && words[it] !in sooner && last(it).value > 0 }.let { l -> l.filter { i -> said[i] == l.minOf { said[it]!! } } }.flatMap { i -> each[i].map(Math::abs) }.toSet()
+
+    private fun smallerIn(sum: Long, pool: Set<Long>, from: List<Int> = named): Boolean = pool.any { it > sum } && pool.size > 1 && !left(sum, from) &&
+        all.none { l -> l.value > 0 && (l.signed < 0 || CHEAPER.containsMatchIn(words[l.at]) && !EARLY.containsMatchIn(words[l.at])) && sum + l.value in pool }
 
     /**
      * True when the paper has a larger total than [sum] at such words, and [sum] is not what is left after something was taken off. The smaller
      * one can be a sum before tax, whatever the words are.
      */
-    fun smaller(sum: Long): Boolean = printed.any { it > sum } && printed.size > 1 && !left(sum) &&
-        all.none { l -> l.value > 0 && (l.signed < 0 || CHEAPER.containsMatchIn(words[l.at]) && !EARLY.containsMatchIn(words[l.at])) && sum + l.value in printed }
+    fun smaller(sum: Long): Boolean = smallerIn(sum, printed)
     private val best = lines.indices.filter { ranks[it] != null && last(it).value > 0 }.minOfOrNull { ranks[it]!! }
     private val named = lines.indices.filter { ranks[it] != null && ranks[it] == best && last(it).value > 0 }
     private fun of(i: Int) = if (TAXED.containsMatchIn(lines[i])) each[i].maxOf(Math::abs) else last(i).value
@@ -77,15 +105,15 @@ internal class BillSums(private val lines: List<String>, private val each: List<
     private val settled = best != 0 && lines.indices.any { ranks[it] == 0 && last(it).value == 0L }
 
     /** What was taken off, without a payment of the bill before, and without a payment in part that is itself what [sum] asks for. */
-    private fun taken(sum: Long): List<Sum> {
-        val old = all.filter { it.at !in off && BEFORE.containsMatchIn(words[it.at]) }.map { it.value }; val first = named.firstOrNull { of(it) == sum } ?: Int.MAX_VALUE
+    private fun taken(sum: Long, from: List<Int> = named): List<Sum> {
+        val old = all.filter { it.at !in off && BEFORE.containsMatchIn(words[it.at]) }.map { it.value }; val first = from.firstOrNull { of(it) == sum } ?: Int.MAX_VALUE
         return off.map(::last).filter { it.value > 0 && it.value !in old && !(it.value == sum && it.at < first && !PAID.containsMatchIn(words[it.at])) }
     }
     /** The sum that [o] was taken off of, when that leaves [sum]. */
     private fun whole(sum: Long, o: List<Sum>) = (o.map { sum + it.value } + (sum + o.sumOf { it.value })).filter { p -> p > sum && all.any { it.at !in off && it.value == p } }
 
     /** True when something was taken off and [sum] is what is left. */
-    private fun left(sum: Long): Boolean = taken(sum).let { o -> o.isNotEmpty() && (whole(sum, o).isNotEmpty() || runs(sum).any { r -> r.any { it.at in off } }) }
+    private fun left(sum: Long, from: List<Int> = named): Boolean = taken(sum, from).let { o -> o.isNotEmpty() && (whole(sum, o).isNotEmpty() || runs(sum).any { r -> r.any { it.at in off } }) }
 
     /** True when something was paid or taken off already and [sum] is what stood there before that. */
     fun before(sum: Long): Boolean {
@@ -110,7 +138,6 @@ internal class BillSums(private val lines: List<String>, private val each: List<
     }
     /** The paper names a sum as the one that is to pay, and not only as a total. */
     val asks: Boolean get() = best == 0 && !plan
-    private val sooner = lines.indices.filter { said[it] != null && EARLY_IF.containsMatchIn(words[it]) && smaller(last(it).value) }.flatMap { i -> if (words[i] == lines[i]) listOf(lines[i]) else listOf(words[i], lines[i - 1]) }.toSet()
     /** True when [line] names a smaller total that holds only when paid early. */
     fun early(line: String): Boolean = line in sooner
 
