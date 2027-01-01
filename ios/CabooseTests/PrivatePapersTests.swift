@@ -725,4 +725,169 @@ import UIKit
         try say(a, "A.pdf", true); try say(a, "B.pdf", false); FolderFiles.tidy(a.store); #expect(try said(a, "A.pdf") == true && said(a, "B.pdf") == false)
         try lose(a, "A.pdf"); #expect(try said(a, "A.pdf") == true && said(a, "B.pdf") == false, "the words alone are those of a private paper")
     }
+
+    // MARK: Cleanup of orphaned rows without a word (#501)
+
+    @Test func unneededFollowsDeletionAndRetentionRules() {
+        func row(_ h: String, of: String? = nil, word: Bool? = nil, at: Int = 10) -> PrivateRow { PrivateRow(hash: h, size: 1, first: of ?? h, word: word, at: at) }
+        let rows = [
+            row("m1", word: true), row("m2", of: "m1"),
+            row("n1", word: false), row("n2", of: "n1"),
+            row("u1", at: 10), row("u2", of: "u1", at: 20),
+            row("v1", at: 100), row("v2", of: "v1", at: 100),
+            row("dangling", of: "missing", at: 5),
+        ]
+        #expect(PaperLock.unneeded([], live: []).isEmpty)
+        #expect(PaperLock.unneeded(rows, live: []) == ["u1", "u2", "v1", "v2", "dangling"])
+        #expect(PaperLock.unneeded(rows, live: ["u2"]) == ["v1", "v2", "dangling"])
+        #expect(PaperLock.unneeded(rows, live: [], candidates: ["u2"]) == ["u1", "u2"])
+        #expect(PaperLock.unneeded(rows, live: [], before: 50) == ["u1", "u2", "dangling"])
+        #expect(PaperLock.unneeded(rows, live: [], before: 15) == ["dangling"])
+    }
+
+    @Test func deletingAChatRemovesUnmarkedCopiesAndPaperIndexWhileKeepingLiveOrMarkedOnes() throws {
+        let a = try phone(), store = a.store, c = store.context, p = store.privates
+        let aSrc = photo(.red, CGSize(width: 48, height: 36)), aCopy = photo(.red, CGSize(width: 24, height: 18))
+        let aSrcKey = PrivatePapers.key(aSrc), aCopyKey = PrivatePapers.key(aCopy)
+        let aCopyName = try store.keep(aCopy, as: "jpg")
+        p.copied(aSrcKey, aCopyKey)
+
+        let aDocPdf = Data("%PDF alpha".utf8), aDoc = Attached(order: 0, name: "Alpha.pdf", text: FileText(lines: "Lease summary alpha"))
+        let aPdfKey = PrivatePapers.key(aDocPdf), aWordsKey = PrivatePapers.key(aDoc.words)
+        p.copied(aPdfKey, aWordsKey)
+        c.insert(PaperIndex(aDoc.id, PaperParts([], turn: PaperParts.chat, in: store.media)))
+
+        let sharedFrom = photo(.green, CGSize(width: 48, height: 36)), sharedTo = photo(.green, CGSize(width: 24, height: 18))
+        let sharedFromKey = PrivatePapers.key(sharedFrom), sharedToKey = PrivatePapers.key(sharedTo)
+        let sharedFromName = try store.keep(sharedFrom, as: "jpg"), sharedToName = try store.keep(sharedTo, as: "jpg")
+        p.copied(sharedFromKey, sharedToKey)
+
+        let privFrom = photo(.blue, CGSize(width: 48, height: 36)), privTo = photo(.blue, CGSize(width: 24, height: 18))
+        let privFromKey = PrivatePapers.key(privFrom), privToKey = PrivatePapers.key(privTo)
+        let privFromName = try store.keep(privFrom, as: "jpg")
+        p.copied(privFromKey, privToKey); p.say([privFromKey], true)
+
+        let openData = photo(.yellow, CGSize(width: 48, height: 36)), openKey = PrivatePapers.key(openData)
+        let openName = try store.keep(openData, as: "jpg")
+        p.say([openKey], false)
+
+        let chatA = Chat(title: "Chat A", system: ""), chatB = Chat(title: "Chat B", system: "")
+        let e1 = Entry(order: 0, role: .user, text: "", file: aCopyName)
+        let e2 = Entry(order: 1, role: .user, text: "Alpha")
+        let e3 = Entry(order: 2, role: .user, text: "", file: sharedFromName)
+        let e4 = Entry(order: 3, role: .user, text: "", file: privFromName)
+        let e5 = Entry(order: 4, role: .user, text: "", file: openName)
+        let b1 = Entry(order: 0, role: .user, text: "", file: sharedToName)
+        c.insert(chatA); c.insert(chatB)
+        for e in [e1, e2, e3, e4, e5] { c.insert(e); e.chat = chatA }
+        c.insert(aDoc); aDoc.entry = e2
+        c.insert(b1); b1.chat = chatB
+        try c.save()
+
+        store.delete(chatA)
+        var left = Set(p.all.map(\.hash))
+        #expect(!left.contains(aSrcKey.hash) && !left.contains(aCopyKey.hash))
+        #expect(!left.contains(aPdfKey.hash) && !left.contains(aWordsKey.hash))
+        #expect(left.contains(sharedFromKey.hash) && left.contains(sharedToKey.hash), "shared tie stays while Chat B lives")
+        #expect(left.contains(privFromKey.hash) && left.contains(privToKey.hash), "marked private group stays")
+        #expect(left.contains(openKey.hash), "marked not-private row stays")
+        #expect(try c.fetchCount(FetchDescriptor<PaperIndex>()) == 0)
+
+        store.delete(chatB)
+        left = Set(p.all.map(\.hash))
+        #expect(!left.contains(sharedFromKey.hash) && !left.contains(sharedToKey.hash), "shared tie goes once Chat B is gone")
+        #expect(left.contains(privFromKey.hash) && left.contains(privToKey.hash) && left.contains(openKey.hash))
+    }
+
+    @Test func deletingAnAttachedOrPictureRemovesUnmarkedRowsAndPaperIndex() throws {
+        let a = try phone(), store = a.store, c = store.context, p = store.privates
+        let chat = Chat(title: "Files", system: ""), ePic = Entry(order: 0, role: .user, text: ""), eDoc = Entry(order: 1, role: .user, text: "")
+        let src = photo(.red, CGSize(width: 48, height: 36)), copy = photo(.red, CGSize(width: 24, height: 18))
+        let srcKey = PrivatePapers.key(src), copyKey = PrivatePapers.key(copy)
+        ePic.file = try store.keep(copy, as: "jpg")
+        p.copied(srcKey, copyKey)
+
+        let pdf = Data("%PDF doc".utf8), att = Attached(order: 0, name: "Doc.pdf", text: FileText(lines: "Unmarked text"))
+        let pdfKey = PrivatePapers.key(pdf), wordsKey = PrivatePapers.key(att.words)
+        p.copied(pdfKey, wordsKey)
+        c.insert(chat); c.insert(ePic); ePic.chat = chat; c.insert(eDoc); eDoc.chat = chat; c.insert(att); att.entry = eDoc
+        c.insert(PaperIndex(att.id, PaperParts([], turn: PaperParts.chat, in: store.media)))
+        try c.save()
+
+        store.delete(att)
+        var left = Set(p.all.map(\.hash))
+        #expect(!left.contains(pdfKey.hash) && !left.contains(wordsKey.hash))
+        #expect(try c.fetchCount(FetchDescriptor<PaperIndex>()) == 0)
+        #expect(left.contains(srcKey.hash) && left.contains(copyKey.hash))
+
+        store.deletePicture(ePic)
+        left = Set(p.all.map(\.hash))
+        #expect(!left.contains(srcKey.hash) && !left.contains(copyKey.hash))
+    }
+
+    @Test func deletingAFolderAndRemovingAPaperPreserveUndoThenPrune() async throws {
+        let a = try phone(), store = a.store, c = store.context, p = store.privates, f = folder(a, "Temp folder")
+        let pData = photo(.red, CGSize(width: 64, height: 48)), qData = photo(.cyan, CGSize(width: 64, height: 48))
+        let pSrcKey = PrivatePapers.key(pData), qSrcKey = PrivatePapers.key(qData)
+        try await a.folders.work.addPaper(f.id, .shared, [pData], name: "Contract P")
+        try await a.folders.work.addPaper(f.id, .shared, [qData], name: "Receipt Q")
+        let pMail = try #require(f.mails.first { $0.subject == "Contract P" })
+        let qMail = try #require(f.mails.first { $0.subject == "Receipt Q" })
+        let pKeptKey = try #require(p.key(FolderFiles.url(store, try #require(pMail.file))))
+        let qKeptKey = try #require(p.key(FolderFiles.url(store, try #require(qMail.file))))
+        c.insert(PaperIndex(f.id, PaperParts(f.mails, turn: f.turns, in: FolderFiles.folder(store))))
+        try c.save()
+
+        // Undo window on a removed paper keeps rows until leftPapers runs.
+        a.folders.work.decide(f, qMail.id, belongs: false)
+        FolderFiles.tidy(store)
+        var left = Set(p.all.map(\.hash))
+        #expect(left.contains(qSrcKey.hash) && left.contains(qKeptKey.hash))
+        a.folders.work.leftPapers(f)
+        left = Set(p.all.map(\.hash))
+        #expect(!left.contains(qSrcKey.hash) && !left.contains(qKeptKey.hash))
+        #expect(left.contains(pSrcKey.hash) && left.contains(pKeptKey.hash))
+
+        // Undo window on a removed folder keeps rows and PaperIndex until left runs.
+        a.folders.remove(f)
+        FolderFiles.tidy(store)
+        left = Set(p.all.map(\.hash))
+        #expect(left.contains(pSrcKey.hash) && left.contains(pKeptKey.hash))
+        #expect(try c.fetchCount(FetchDescriptor<PaperIndex>()) == 1)
+
+        a.folders.left(f.id)
+        left = Set(p.all.map(\.hash))
+        #expect(!left.contains(pSrcKey.hash) && !left.contains(pKeptKey.hash))
+        #expect(try c.fetchCount(FetchDescriptor<PaperIndex>()) == 0)
+    }
+
+    @Test func clearingHistoryAndSweepingFoldersRespectGracePeriodAndKeepMarks() throws {
+        let a = try phone(), store = a.store, c = store.context, p = store.privates
+        let now = Date.now.milliseconds, dayMs = 86_400_000
+        let freshA = PrivatePapers.key("fresh-a"), freshB = PrivatePapers.key("fresh-b")
+        let oldA = PrivatePapers.key("old-a"), oldB = PrivatePapers.key("old-b")
+        let privKey = PrivatePapers.key("marked-true"), openKey = PrivatePapers.key("marked-false")
+        p.replace([
+            PrivateRow(hash: freshA.hash, size: freshA.size, first: freshA.hash, word: nil, at: now),
+            PrivateRow(hash: freshB.hash, size: freshB.size, first: freshA.hash, word: nil, at: now),
+            PrivateRow(hash: oldA.hash, size: oldA.size, first: oldA.hash, word: nil, at: now - 2 * dayMs),
+            PrivateRow(hash: oldB.hash, size: oldB.size, first: oldA.hash, word: nil, at: now - 2 * dayMs),
+            PrivateRow(hash: privKey.hash, size: privKey.size, first: privKey.hash, word: true, at: now - 2 * dayMs),
+            PrivateRow(hash: openKey.hash, size: openKey.size, first: openKey.hash, word: false, at: now - 2 * dayMs),
+        ])
+        let chat = Chat(title: "History", system: ""), m = Memory(text: "Invented preference", learned: false)
+        let f = folder(a, "History folder"); f.state = .removed
+        c.insert(chat); c.insert(m); try c.save()
+
+        store.delete(chat); c.delete(m); try c.save()
+        store.sweepFolders()
+        var left = Set(p.all.map(\.hash))
+        #expect(!left.contains(oldA.hash) && !left.contains(oldB.hash), "old unmarked rows are swept")
+        #expect(left.contains(freshA.hash) && left.contains(freshB.hash), "fresh unmarked rows wait for grace period")
+        #expect(left.contains(privKey.hash) && left.contains(openKey.hash), "explicit marks stay")
+
+        p.prune()
+        left = Set(p.all.map(\.hash))
+        #expect(left == [privKey.hash, openKey.hash], "only explicit marks remain after full prune")
+    }
 }

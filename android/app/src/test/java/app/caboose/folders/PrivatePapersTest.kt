@@ -15,6 +15,7 @@ import app.caboose.data.AppDb
 import app.caboose.data.AppLock
 import app.caboose.data.Backup
 import app.caboose.data.BackupCodec
+import app.caboose.data.ChatFiles
 import app.caboose.data.Conversation
 import app.caboose.data.Message
 import app.caboose.data.MediaItem
@@ -470,5 +471,173 @@ class PrivatePapersTest {
         val f = folder("New job"); val m = mail(f); val a = paper(f, "A.pdf", "%PDF a", "Form 7", m); val b = paper(f, "B.pdf", "%PDF b", "Form 7", m)
         say(a, true); say(b, false); FolderFiles.tidy(ctx); assertEquals(true, said(a)); assertEquals(false, said(b))
         lose(a); assertEquals("the words alone are those of a private paper", true, said(a)); assertEquals(false, said(b))
+    }
+
+    // ---- cleanup of orphaned rows without a word (#501) ----
+
+    @Test fun unneededFollowsDeletionAndRetentionRules() {
+        fun row(h: String, of: String = h, word: Boolean? = null, at: Long = 10) = PrivatePaper(h, 1, of, word, at)
+        val rows = listOf(
+            row("m1", word = true), row("m2", of = "m1"),
+            row("n1", word = false), row("n2", of = "n1"),
+            row("u1", at = 10), row("u2", of = "u1", at = 20),
+            row("v1", at = 100), row("v2", of = "v1", at = 100),
+            row("dangling", of = "missing", at = 5),
+        )
+        assertEquals(emptySet<String>(), PaperLock.unneeded(emptyList(), emptySet()))
+        assertEquals(setOf("u1", "u2", "v1", "v2", "dangling"), PaperLock.unneeded(rows, emptySet()))
+        assertEquals(setOf("v1", "v2", "dangling"), PaperLock.unneeded(rows, setOf("u2")))
+        assertEquals(setOf("u1", "u2"), PaperLock.unneeded(rows, emptySet(), candidates = setOf("u2")))
+        assertEquals(setOf("u1", "u2", "dangling"), PaperLock.unneeded(rows, emptySet(), before = 50))
+        assertEquals(setOf("dangling"), PaperLock.unneeded(rows, emptySet(), before = 15))
+    }
+
+    @Test fun deletingAChatRemovesUnmarkedCopiesAndKeepsLiveOrMarkedOnes() = runBlocking {
+        val db = AppDb.get(ctx); val chatDao = db.dao()
+        try {
+            chatDao.clearMessages(); chatDao.clearConversations(); chatDao.clearMemories(); chatDao.clearFiles()
+            val aSrc = photo("del_a_src.png", 32, 24, Color.RED); val aCopy = photo("del_a_copy.png", 16, 12, Color.RED)
+            val aSrcKey = PrivatePapers.key(aSrc); val aCopyKey = PrivatePapers.key(aCopy)
+            PrivatePapers.copied(ctx, aSrcKey, aCopyKey)
+            val aDocText = DocText.ofPages(listOf("Lease summary alpha")); val aPdf = file("doc-del0001.pdf", "%PDF alpha")
+            val aTxt = file("doc-del0001.txt", aDocText.encode())
+            val aSent = "Read this" + DocMessage.compose(listOf(Triple("Alpha.pdf", aTxt.name, aDocText)), 131_072)
+            val aBody = DocMessage.bodies(aSent).getValue(aTxt.name)
+            val aPdfKey = PrivatePapers.key(aPdf); val aBodyKey = PrivatePapers.key(aBody)
+            PrivatePapers.copied(ctx, aPdfKey, aBodyKey)
+            aSrc.delete(); aPdf.delete()
+
+            val sharedFrom = photo("del_shared_from.png", 32, 24, Color.GREEN); val sharedTo = photo("del_shared_to.png", 16, 12, Color.GREEN)
+            val sharedFromKey = PrivatePapers.key(sharedFrom); val sharedToKey = PrivatePapers.key(sharedTo)
+            PrivatePapers.copied(ctx, sharedFromKey, sharedToKey)
+
+            val privFrom = photo("del_priv_from.png", 32, 24, Color.BLUE); val privTo = photo("del_priv_to.png", 16, 12, Color.BLUE)
+            val privFromKey = PrivatePapers.key(privFrom); val privToKey = PrivatePapers.key(privTo)
+            PrivatePapers.copied(ctx, privFromKey, privToKey); make(privFrom, true)
+
+            val openFile = photo("del_open.png", 32, 24, Color.YELLOW)
+            val openKey = PrivatePapers.key(openFile); make(openFile, false)
+
+            chatDao.upsert(Conversation("a", "Chat A", 1, 1))
+            chatDao.insert(Message(conversationId = "a", role = "user", kind = "image", content = "", mediaPath = aCopy.path, createdAt = 1))
+            chatDao.insert(Message(conversationId = "a", role = "user", content = aSent, createdAt = 2))
+            chatDao.insert(Message(conversationId = "a", role = "user", kind = "image", content = "", mediaPath = sharedFrom.path, createdAt = 3))
+            chatDao.insert(Message(conversationId = "a", role = "user", kind = "image", content = "", mediaPath = privFrom.path, createdAt = 4))
+            chatDao.insert(Message(conversationId = "a", role = "user", kind = "image", content = "", mediaPath = openFile.path, createdAt = 5))
+
+            chatDao.upsert(Conversation("b", "Chat B", 2, 2))
+            chatDao.insert(Message(conversationId = "b", role = "user", kind = "image", content = "", mediaPath = sharedTo.path, createdAt = 1))
+
+            ChatFiles.deleteChat(ctx, db, "a")
+            var left = PrivatePapers.all(ctx).map { it.hash }.toSet()
+            assertFalse(aSrcKey.hash in left || aCopyKey.hash in left)
+            assertFalse(aPdfKey.hash in left || aBodyKey.hash in left)
+            assertTrue("shared tie stays while Chat B lives", sharedFromKey.hash in left && sharedToKey.hash in left)
+            assertTrue("marked private group stays", privFromKey.hash in left && privToKey.hash in left)
+            assertTrue("marked not-private row stays", openKey.hash in left)
+
+            ChatFiles.deleteChat(ctx, db, "b")
+            left = PrivatePapers.all(ctx).map { it.hash }.toSet()
+            assertFalse("shared tie goes once Chat B is gone", sharedFromKey.hash in left || sharedToKey.hash in left)
+            assertTrue(privFromKey.hash in left && privToKey.hash in left && openKey.hash in left)
+        } finally {
+            chatDao.clearMessages(); chatDao.clearConversations(); chatDao.clearMemories(); chatDao.clearFiles()
+        }
+    }
+
+    @Test fun deletingAMessageRemovesOnlyItsUnmarkedRows() = runBlocking {
+        val db = AppDb.get(ctx); val chatDao = db.dao()
+        try {
+            chatDao.clearMessages(); chatDao.clearConversations()
+            val one = photo("msg_one.png", 32, 24, Color.RED); val oneCopy = photo("msg_one_b.png", 16, 12, Color.RED)
+            val two = photo("msg_two.png", 32, 24, Color.GREEN); val twoCopy = photo("msg_two_b.png", 16, 12, Color.GREEN)
+            val oneKey = PrivatePapers.key(one); val oneCopyKey = PrivatePapers.key(oneCopy)
+            val twoKey = PrivatePapers.key(two); val twoCopyKey = PrivatePapers.key(twoCopy)
+            PrivatePapers.copied(ctx, oneKey, oneCopyKey); PrivatePapers.copied(ctx, twoKey, twoCopyKey)
+            one.delete(); two.delete()
+            chatDao.upsert(Conversation("m", "Messages", 1, 1))
+            val m1 = chatDao.insert(Message(conversationId = "m", role = "user", kind = "image", content = "", mediaPath = oneCopy.path, createdAt = 1))
+            chatDao.insert(Message(conversationId = "m", role = "user", kind = "image", content = "", mediaPath = twoCopy.path, createdAt = 2))
+
+            ChatFiles.deleteMessage(ctx, db, chatDao.message(m1)!!)
+            val left = PrivatePapers.all(ctx).map { it.hash }.toSet()
+            assertFalse(oneKey.hash in left || oneCopyKey.hash in left)
+            assertTrue(twoKey.hash in left && twoCopyKey.hash in left)
+        } finally {
+            chatDao.clearMessages(); chatDao.clearConversations()
+        }
+    }
+
+    @Test fun deletingAFolderAndRemovingAPaperPreserveUndoThenPrune() = runBlocking {
+        val id = folder("Temp folder")
+        val p = photo("fold_p.jpg", 64, 48, Color.RED)
+        val q = photo("fold_q.jpg", 64, 48, Color.CYAN)
+        val pSrcKey = PrivatePapers.key(p); val qSrcKey = PrivatePapers.key(q)
+        FolderFiles.add(ctx, id, FolderMail.SHARED, listOf(Uri.fromFile(p)), "Contract P")
+        FolderFiles.add(ctx, id, FolderMail.SHARED, listOf(Uri.fromFile(q)), "Receipt Q")
+        val pRow = dao.mailsOnce(id).single { it.subject == "Contract P" }
+        val qRow = dao.mailsOnce(id).single { it.subject == "Receipt Q" }
+        val pKeptKey = PrivatePapers.key(FolderFiles.file(ctx, dao.allFiles().single { it.id == pRow.file }))
+        val qKeptKey = PrivatePapers.key(FolderFiles.file(ctx, dao.allFiles().single { it.id == qRow.file }))
+
+        // Undo window on a removed paper keeps rows until left = true.
+        dao.updateMails(listOf(qRow.copy(place = FolderMail.OUT, byPerson = true)))
+        FolderFiles.tidy(ctx, left = false)
+        var left = PrivatePapers.all(ctx).map { it.hash }.toSet()
+        assertTrue("Undo window keeps removed paper", qSrcKey.hash in left && qKeptKey.hash in left)
+        FolderFiles.tidy(ctx, left = true)
+        left = PrivatePapers.all(ctx).map { it.hash }.toSet()
+        assertFalse("left = true drops removed paper", qSrcKey.hash in left || qKeptKey.hash in left)
+        assertTrue(pSrcKey.hash in left && pKeptKey.hash in left)
+
+        // Undo window on a removed folder keeps rows until purge runs.
+        dao.setState(id, Folder.REMOVED)
+        FolderFiles.tidy(ctx, left = true)
+        left = PrivatePapers.all(ctx).map { it.hash }.toSet()
+        assertTrue("Undo window keeps removed folder", pSrcKey.hash in left && pKeptKey.hash in left)
+
+        FolderDesk.purge(ctx, id)
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < deadline && PrivatePapers.all(ctx).any { it.hash == pKeptKey.hash }) {
+            kotlinx.coroutines.delay(25)
+        }
+        left = PrivatePapers.all(ctx).map { it.hash }.toSet()
+        assertFalse("purge drops folder rows", pSrcKey.hash in left || pKeptKey.hash in left)
+    }
+
+    @Test fun clearingHistoryAndSweepingRespectGracePeriodAndKeepMarks() = runBlocking {
+        val db = AppDb.get(ctx); val chatDao = db.dao()
+        try {
+            val now = System.currentTimeMillis()
+            val freshA = PrivatePapers.key("fresh-a"); val freshB = PrivatePapers.key("fresh-b")
+            val oldA = PrivatePapers.key("old-a"); val oldB = PrivatePapers.key("old-b")
+            val privKey = PrivatePapers.key("marked-true"); val openKey = PrivatePapers.key("marked-false")
+            PrivatePapers.replace(ctx, listOf(
+                PrivatePaper(freshA.hash, freshA.size, freshA.hash, null, now),
+                PrivatePaper(freshB.hash, freshB.size, freshA.hash, null, now),
+                PrivatePaper(oldA.hash, oldA.size, oldA.hash, null, now - 2 * ChatFiles.DAY_MS),
+                PrivatePaper(oldB.hash, oldB.size, oldA.hash, null, now - 2 * ChatFiles.DAY_MS),
+                PrivatePaper(privKey.hash, privKey.size, privKey.hash, true, now - 2 * ChatFiles.DAY_MS),
+                PrivatePaper(openKey.hash, openKey.size, openKey.hash, false, now - 2 * ChatFiles.DAY_MS),
+            ))
+            chatDao.upsert(Conversation("h", "History", 1, 1))
+            chatDao.insert(app.caboose.data.Memory(text = "Invented preference", createdAt = now))
+            folder("History folder")
+
+            // Clear chats, folders and memories.
+            chatDao.clearMessages(); chatDao.clearConversations(); chatDao.clearMemories(); dao.clear()
+
+            ChatFiles.sweep(ctx)
+            var left = PrivatePapers.all(ctx).map { it.hash }.toSet()
+            assertFalse("old unmarked rows are swept", oldA.hash in left || oldB.hash in left)
+            assertTrue("fresh unmarked rows wait for grace period", freshA.hash in left && freshB.hash in left)
+            assertTrue("explicit marks stay", privKey.hash in left && openKey.hash in left)
+
+            PrivatePapers.prune(ctx)
+            left = PrivatePapers.all(ctx).map { it.hash }.toSet()
+            assertEquals("only explicit marks remain after full prune", setOf(privKey.hash, openKey.hash), left)
+        } finally {
+            chatDao.clearMessages(); chatDao.clearConversations(); chatDao.clearMemories()
+        }
     }
 }
