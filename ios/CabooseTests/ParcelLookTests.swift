@@ -370,6 +370,7 @@ import UserNotifications
         #expect(!(try await run(mixed, #"{"now":"other","words":"not in mail"}"#)).1)
         #expect((try await run(singleBack, #"{"now":"back","words":"went back to sender"}"#)).1)
         let reopened = try await run(singleBack, #"{"now":"waits","words":"is ready at Corner News"}"#, singleYes)
-        #expect(!reopened.1 && ParcelRead.waits(try #require(reopened.0)))
+        let reopenedData = try #require(reopened.0)
+        #expect(!reopened.1 && ParcelRead.waits(reopenedData))
     }
 }
