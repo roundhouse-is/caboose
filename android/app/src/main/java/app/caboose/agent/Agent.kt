@@ -716,7 +716,13 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 ReminderChange.pin(ctx, def.name, a, if (attended) history else emptyList(), usual, moved) { q, data -> Decide(s.of(ModelJob.Chat), null).word(Router.pick(Action.Background, usual, "").model, q, data, 8_000, "$session.ask", "interactive") }
             }
             val settled = given?.let { g ->
-                try { (if (cut != null) null else CalendarAdd.first(ctx, def.name, g, steps.dropLast(1)))?.let { throw NothingToDo(it) }; Result.success(pinned(g)) }
+                try {
+                    if (cut == null) {
+                        CalendarAdd.first(ctx, def.name, g, steps.dropLast(1))?.let { throw NothingToDo(it) }
+                        ReminderChange.already(ctx, def.name, g)?.let { throw NothingToDo(it) }
+                    }
+                    Result.success(pinned(g))
+                }
                 catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
             }
             val args0 = settled?.getOrNull()?.let { LinkFields.plain(def.name, it) { known() } }
@@ -1435,6 +1441,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         fun no(s: ToolStep) = s to (if (s.status == "denied") Answer.No.told else "Error: ${s.result}")
         val given = runCatching { Json.parseToJsonElement(step.args.ifBlank { "{}" }).jsonObject }.getOrNull()?.let { g -> EventZones.settle(def.name, Unsaid.drop(def.name, g), { EventZones.texts(db, chat) }, zoned(prefs.value)) } ?: return no(step.copy(status = "failed", result = "Bad arguments."))
         ToolArgs.error(def, given)?.let { return no(step.copy(status = "failed", result = it)) }
+        ReminderChange.already(ctx, def.name, given)?.let { return step.copy(status = "done", result = it) to it }
         suspend fun pinned(g: JsonObject) = LinkFields.plain(def.name, CalendarChange.pin(ctx, def.name, CalendarAdd.pin(ctx, def.name, app.caboose.mail.MailHub.pin(ctx, def.name, g), attended = true), attended = true).let { a -> ReminderChange.pin(ctx, def.name, a, db.dao().messagesOnce(chat), prefs.value) { _, _ -> null } }) { FoundLinks.inChat(db, chat, prefs.value.instructions) }
         var args = runCatching { pinned(given) }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; if (it is NothingToDo) return step.copy(status = "done", result = it.message.orEmpty()) to it.message.orEmpty(); return no(step.copy(status = "failed", result = "${it.message}")) }
         var decision = ""; var changed = ""; var asked = step

@@ -29,7 +29,7 @@ nonisolated struct ReminderBook: Sendable {
         var all: [PlainReminder], next = 1
         init(_ all: [PlainReminder]) { self.all = all }
         func find(_ id: String) -> PlainReminder? { all.first { $0.id == id } }
-        func same(_ title: String, _ due: Date?) -> String? { all.first { $0.title == title && $0.due == due && !$0.done }?.id }
+        func same(_ title: String, _ due: Date?) -> String? { all.first { $0.title.caseInsensitiveCompare(title) == .orderedSame && $0.due == due && !$0.done }?.id }
         func change(_ id: String, _ title: String, _ due: Date?) -> Bool {
             guard let i = all.firstIndex(where: { $0.id == id }) else { return false }
             all[i] = PlainReminder(id: id, title: title, due: due); return true
@@ -40,6 +40,21 @@ nonisolated struct ReminderBook: Sendable {
     #endif
 
     static func words(_ d: Date?) -> String { d.map { When.full($0) } ?? "no time" }
+
+    /// Short-circuits an already-set open future reminder before asking or adding a second one.
+    static func already(_ b: ReminderBook, _ a: Arguments, now: Date = .now) async -> String? {
+        let title = a.text("title")
+        guard !title.isEmpty else { return nil }
+        let dueText = a.text("due")
+        if dueText.isEmpty {
+            guard let id = try? await b.same(title, nil), let there = try? await b.find(id), !there.done else { return nil }
+            return "Already set, so no second reminder was added: \"\(there.title)\"."
+        }
+        guard let due = When.date(dueText), due > now, let id = try? await b.same(title, due) else { return nil }
+        let there = try? await b.find(id)
+        if there?.done == true { return nil }
+        return "Already set, so no second reminder was added: \"\(there?.title ?? title)\" for \(words(there?.due ?? due))."
+    }
 
     /// The call of `reminder_add`: a new reminder, or the one it takes the place of with other words and another time.
     func run(_ a: Arguments, _ c: ToolContext) async throws -> String {
@@ -56,8 +71,17 @@ nonisolated struct ReminderBook: Sendable {
             return "Reminder changed from \(Self.words(old.due)) to \(Self.words(now)): \(title). There is one reminder, not two."
         }
         // The turn was cut and goes on, and may have set it just before that.
-        let there = c.resumed ? try? await same(title, due) : nil
-        let got = if let there { (id: there, late: true) } else { try await add(title, due) }
+        if c.resumed, let there = try? await same(title, due) {
+            card.ref = there; card.state = FactCard.set
+            await c.onCard(card)
+            return "Added the reminder \"\(title)\"" + (due.map { " for \(When.full($0))" } ?? "") + ". An earlier try had added it after all, so it was not added twice."
+        }
+        if let due, due > .now, let there = try? await same(title, due) {
+            card.ref = there; card.state = FactCard.set
+            await c.onCard(card)
+            return "Already set, so no second reminder was added: \"\(title)\" for \(When.full(due))."
+        }
+        let got = try await add(title, due)
         card.ref = got.id; card.state = FactCard.set
         await c.onCard(card)
         return "Added the reminder \"\(title)\"" + (due.map { " for \(When.full($0))" } ?? "") + "." + (got.late ? " An earlier try had added it after all, so it was not added twice." : "")

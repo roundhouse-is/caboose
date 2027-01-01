@@ -61,6 +61,15 @@ object ReminderChange {
     /** Asked beside [corrects]: a small decision model says yes to that one for most messages about a reminder, and only the two together tell them apart. */
     fun adds(old: PlainReminder) = "A reminder \"${old.text}\" is set for ${Reminders.time(old.at)}. Does the person want one more reminder now, so that the earlier one stays set as well? They do when the message says also, too, another or again, or is about another thing."
 
+    /** Short-circuits an already-set open future reminder before asking the user or calling the decision model. */
+    suspend fun already(ctx: Context, tool: String, a: JsonObject): String? {
+        if (tool != Reminders.NAME) return null
+        val plain = JsonObject(a - ID - TEXT - AT)
+        val new = runCatching { Reminders.of(plain, System.currentTimeMillis()) }.getOrNull() ?: return null
+        val there = Reminders.same(ctx, new) ?: return null
+        return "Already set, so no second reminder was added: \"${there.text}\" for ${Reminders.time(there.at)}."
+    }
+
     /**
      * The call [a] with the reminder that it takes the place of, if there is one. [chat] are the messages up to the one that asks.
      * [small] is asked when the server has no decision model. [moved] belongs to the turn.

@@ -159,6 +159,17 @@ class ReminderTurnTest {
         assertEquals(listOf(CAKE to at(17)), held())
     }
 
+    @Test fun askingWhetherTheFernReminderIsSetAddsNoSecondReminder() = runBlocking {
+        say("Remind me tomorrow at 9 AM to water the fern", "Water the fern", 9)
+        assertEquals(listOf("Water the fern" to at(9)), held())
+        assertEquals(1, gates.size)
+        val steps = say("Is the reminder really set?", "Water the fern", 9)
+        assertEquals(listOf("Water the fern" to at(9)), held())
+        assertEquals("no second gate for an identical reminder", 1, gates.size)
+        assertEquals("done", steps.single().status)
+        assertTrue(steps.single().result, steps.single().result.startsWith("Already set"))
+    }
+
     /** "Remind me at six" was set as "Reminder", and "to pack the train tickets", a pause later, was a second one. */
     @Test fun aReminderWithoutANameGetsTheOneSaidAfterIt() = runBlocking {
         corrects = 0.05

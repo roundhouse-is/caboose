@@ -54,6 +54,15 @@ struct ReminderCardTests {
         #expect(next.steps[0].card?.ref == id && next.steps[0].card?.state == FactCard.changed && next.steps[0].card?.was == at(18).ms)
         #expect(next.asked.first?.hasPrefix("Change the reminder: \(cake)") == true && next.asked.first?.hasSuffix("Caboose shows a notice then.") == true && next.heard.contains("one reminder, not two"))
     }
+    @Test func askingWhetherTheFernReminderIsSetAddsNoSecondReminder() async throws {
+        let first = try await say("Remind me tomorrow at 9 AM to water the fern", "Water the fern", 9)
+        let id = try #require(first.steps[0].card?.ref)
+        #expect(first.asked.count == 1)
+        let next = try await say("Is the reminder really set?", "Water the fern", 9, after: [first.steps])
+        #expect(try await book.find(id) == PlainReminder(id: id, title: "Water the fern", due: at(9)))
+        #expect(next.asked.isEmpty)
+        #expect(next.steps[0].state == .done && next.steps[0].result.hasPrefix("Already set"))
+    }
     /// Both calls could be taken for the correction of the one that is set. It is moved once, and the other one is new.
     @Test func twoRemindersOfOneTurnNeverTakeTheSamePlace() async throws {
         let first = try await say("Remind me tomorrow at 6 to take the cake out", cake, 18)
