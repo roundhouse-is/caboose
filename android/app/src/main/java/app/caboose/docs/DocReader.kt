@@ -198,7 +198,9 @@ object DocReader {
 
     /** Writes [src] to [dest] with PDF Info and XMP metadata scrubbed, leaving original [src] untouched. */
     internal fun copyStrippedPdf(src: File, dest: File) {
-        dest.writeBytes(stripPdfMetadata(src.readBytes(), keepTitle = false))
+        val bytes = src.readBytes()
+        if (PdfMetaScrub.isPdf(bytes)) PdfMetaScrub.scrubInPlace(bytes, keepTitle = false)
+        dest.writeBytes(bytes)
     }
 
     /**
@@ -437,7 +439,7 @@ object DocReader {
                 e < b.size && (byteAt(b, e) == 0x0A || byteAt(b, e) == 0x0D) -> e + 1
                 else -> return null
             }
-            if (directLength != null && directLength >= 0 && streamStart + directLength <= b.size) {
+            if (directLength != null && directLength >= 0 && directLength <= b.size - streamStart) {
                 var k = streamStart + directLength
                 while (k < b.size && (byteAt(b, k) == 0x20 || byteAt(b, k) == 0x09 || byteAt(b, k) == 0x0D || byteAt(b, k) == 0x0A)) k++
                 if (matchesAt(b, k, "endstream") && (k + 9 >= b.size || isSep(byteAt(b, k + 9)))) {
@@ -446,12 +448,18 @@ object DocReader {
             }
             var i = streamStart
             while (i + 9 <= b.size) {
-                val atStart = i == streamStart || byteAt(b, i - 1) == 0x0A || byteAt(b, i - 1) == 0x0D
-                if (atStart && matchesAt(b, i, "endstream") && (i + 9 >= b.size || isSep(byteAt(b, i + 9)))) {
-                    var streamEnd = i
-                    if (streamEnd > streamStart && byteAt(b, streamEnd - 1) == 0x0A) streamEnd--
-                    if (streamEnd > streamStart && byteAt(b, streamEnd - 1) == 0x0D) streamEnd--
-                    return Triple(streamStart, streamEnd, i + 9)
+                if (matchesAt(b, i, "endstream") && (i + 9 >= b.size || isSep(byteAt(b, i + 9)))) {
+                    val atStart = i == streamStart || byteAt(b, i - 1) == 0x0A || byteAt(b, i - 1) == 0x0D
+                    val followedByEndObj = if (atStart) false else {
+                        val after = skipWsAndComments(b, i + 9)
+                        matchesAt(b, after, "endobj") && (after + 6 >= b.size || isSep(byteAt(b, after + 6)))
+                    }
+                    if (atStart || followedByEndObj) {
+                        var streamEnd = i
+                        if (streamEnd > streamStart && byteAt(b, streamEnd - 1) == 0x0A) streamEnd--
+                        if (streamEnd > streamStart && byteAt(b, streamEnd - 1) == 0x0D) streamEnd--
+                        return Triple(streamStart, streamEnd, i + 9)
+                    }
                 }
                 i++
             }

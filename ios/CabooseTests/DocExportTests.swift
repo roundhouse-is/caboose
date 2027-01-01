@@ -143,6 +143,23 @@ struct DocExportTests {
         let plain = Data("plain text".utf8)
         #expect(DocPaper.stripMetadata(plain) == plain)
     }
+
+    @Test func stripMetadataHandlesIndirectLengthWithoutEol() {
+        let s = "%PDF-1.4\n" +
+            "1 0 obj\n<</Length 9 0 R>>\nstream\nBT (KeepMe) Tj ETendstream\n% gap\nendobj\n" +
+            "2 0 obj\n<</Author (SecretAfterIndirect) /Producer (SecretProd)>>\nendobj\n" +
+            "3 0 obj\n<</Length 4>>\nstream\nabcd\nendstream\nendobj\n" +
+            "9 0 obj\n17\nendobj\n" +
+            "trailer\n<</Size 10 /Info 2 0 R>>\n%%EOF\n"
+        let raw = Data(s.utf8)
+        let stripped = DocPaper.stripMetadata(raw, keepTitle: false)
+        #expect(stripped.count == raw.count)
+        let out = String(decoding: stripped, as: UTF8.self)
+        #expect(out.contains("KeepMe"))
+        #expect(out.contains("abcd"))
+        #expect(!out.contains("SecretAfterIndirect"))
+        #expect(!out.contains("SecretProd"))
+    }
     /// Upright, then on its side, then as lists, on the paper of both worlds.
     @Test(arguments: [CGSize(width: 595, height: 842), CGSize(width: 612, height: 792)]) func aWideTableFindsItsRoom(_ sheet: CGSize) async throws {
         func table(_ n: Int) -> String { (0..<40).map { r in (0..<n).map { r == 0 ? "Column\($0)" : "Words\(r)x\($0)" }.joined(separator: ",") }.joined(separator: "\n") }

@@ -153,4 +153,34 @@ class DocScanTest {
         val notPdf = "plain text".toByteArray()
         assertArrayEquals(notPdf, DocReader.stripPdfMetadata(notPdf))
     }
+
+    @Test fun stripPdfMetadataHandlesIndirectLengthWithoutEolAndHugeDirectLength() {
+        val indirectPdf = buildString {
+            append("%PDF-1.4\n")
+            append("1 0 obj\n<</Length 9 0 R>>\nstream\nBT (KeepMe) Tj ETendstream\n% gap\nendobj\n")
+            append("2 0 obj\n<</Author (SecretAfterIndirect) /Producer (SecretProd)>>\nendobj\n")
+            append("3 0 obj\n<</Length 4>>\nstream\nabcd\nendstream\nendobj\n")
+            append("9 0 obj\n17\nendobj\n")
+            append("trailer\n<</Size 10 /Info 2 0 R>>\n%%EOF\n")
+        }.toByteArray(Charsets.ISO_8859_1)
+        val strippedIndirect = DocReader.stripPdfMetadata(indirectPdf, keepTitle = false)
+        assertEquals(indirectPdf.size, strippedIndirect.size)
+        val out = String(strippedIndirect, Charsets.ISO_8859_1)
+        assertTrue("KeepMe" in out)
+        assertTrue("abcd" in out)
+        assertFalse("SecretAfterIndirect" in out)
+        assertFalse("SecretProd" in out)
+
+        val hugeLengthPdf = (
+            "%PDF-1.4\n" +
+                "1 0 obj\n<</Length 2147483647>>\nstream\nBT (KeepHuge) Tj ET\nendstream\nendobj\n" +
+                "2 0 obj\n<</Author (SecretAfterHuge)>>\nendobj\n" +
+                "trailer\n<</Size 3 /Info 2 0 R>>\n%%EOF\n"
+            ).toByteArray(Charsets.ISO_8859_1)
+        val strippedHuge = DocReader.stripPdfMetadata(hugeLengthPdf, keepTitle = false)
+        assertEquals(hugeLengthPdf.size, strippedHuge.size)
+        val hugeOut = String(strippedHuge, Charsets.ISO_8859_1)
+        assertTrue("KeepHuge" in hugeOut)
+        assertFalse("SecretAfterHuge" in hugeOut)
+    }
 }

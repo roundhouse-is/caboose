@@ -103,6 +103,7 @@ enum DocPaper {
         private static let kwObj: [UInt8] = Array("obj".utf8)
         private static let kwStream: [UInt8] = Array("stream".utf8)
         private static let kwEndstream: [UInt8] = Array("endstream".utf8)
+        private static let kwEndobj: [UInt8] = Array("endobj".utf8)
         private static let kwTrailer: [UInt8] = Array("trailer".utf8)
 
         private static func skipWsAndComments(_ b: [UInt8], _ from: Int) -> Int {
@@ -311,12 +312,21 @@ enum DocPaper {
             }
             var i = streamStart
             while i + kwEndstream.count <= b.count {
-                let atStart = i == streamStart || b[i - 1] == 0x0A || b[i - 1] == 0x0D
-                if atStart && matchesAt(b, i, kwEndstream) && (i + kwEndstream.count >= b.count || isSep(b[i + kwEndstream.count])) {
-                    var streamEnd = i
-                    if streamEnd > streamStart && b[streamEnd - 1] == 0x0A { streamEnd -= 1 }
-                    if streamEnd > streamStart && b[streamEnd - 1] == 0x0D { streamEnd -= 1 }
-                    return (streamStart, streamEnd, i + kwEndstream.count)
+                if matchesAt(b, i, kwEndstream) && (i + kwEndstream.count >= b.count || isSep(b[i + kwEndstream.count])) {
+                    let atStart = i == streamStart || b[i - 1] == 0x0A || b[i - 1] == 0x0D
+                    let followedByEndObj: Bool
+                    if atStart {
+                        followedByEndObj = false
+                    } else {
+                        let after = skipWsAndComments(b, i + kwEndstream.count)
+                        followedByEndObj = matchesAt(b, after, kwEndobj) && (after + kwEndobj.count >= b.count || isSep(b[after + kwEndobj.count]))
+                    }
+                    if atStart || followedByEndObj {
+                        var streamEnd = i
+                        if streamEnd > streamStart && b[streamEnd - 1] == 0x0A { streamEnd -= 1 }
+                        if streamEnd > streamStart && b[streamEnd - 1] == 0x0D { streamEnd -= 1 }
+                        return (streamStart, streamEnd, i + kwEndstream.count)
+                    }
                 }
                 i += 1
             }
