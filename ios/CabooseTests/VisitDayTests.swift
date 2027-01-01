@@ -168,6 +168,21 @@ import UIKit
         await app.folders.settled(f.id)
     }
 
+    /// An unmatched paper name that falls back to an earlier chat picture uses a neutral label.
+    @Test func anEarlierChatPictureDoesNotTakeAnUnknownPaperName() async throws {
+        let f = try kept(), c = Chat(title: "Tom", system: ""), name = "\(UUID().uuidString).jpg"
+        try FileManager.default.createDirectory(at: store.media, withIntermediateDirectories: true)
+        try jpeg().write(to: store.media.appending(path: name))
+        let pic = said(0, "Tom's pass", name), ask = said(1, "Put the contract in")
+        store.context.insert(c); store.context.insert(pic); store.context.insert(ask)
+        pic.chat = c; ask.chat = c
+        try store.context.save()
+        let m = ChatModel(app, store: store, chat: c)
+        #expect(try await m.putPaper("the contract", in: f))
+        #expect(f.mails.map(\.subject) == ["Picture from this chat"])
+        await app.folders.settled(f.id)
+    }
+
     /// The page of the visit and the card that starts one, drawn as a person sees them.
     @Test func thePageAndTheCardAreDrawn() async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first), router = Router(app), day = Day(.now, .current).plus(days: 28)

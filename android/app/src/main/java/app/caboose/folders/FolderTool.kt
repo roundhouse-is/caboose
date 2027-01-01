@@ -557,6 +557,7 @@ object FolderTool {
         val chat = msgs.asReversed(); val now = ChatPictures.newest(chat).isNotEmpty()
         val pictures = ChatPictures.files(ctx, env.tempDir, ChatPictures.meant(paperArg, chat))
         val beforeMailIds = work.dao.mailsOnce(f.id).map { it.id }.toSet()
+        var usedName = paperArg
         // "picture" is what the app itself calls the one that was sent, and no document whose name has that word.
         if (pictures.isNotEmpty() && ChatPictures.title(paperArg).isEmpty() && (now || matchingFile == null)) FolderFiles.add(ctx, f.id, FolderMail.SHARED, pictures.map(Uri::fromFile))
         else if (matchingFile != null) {
@@ -569,7 +570,9 @@ object FolderTool {
             val doc = allDocs.firstOrNull { it.name.nfc().equals(paperArg.trim().nfc(), true) } ?: allDocs.firstOrNull { query.nfc() in it.name.nfc().lowercase() }.takeIf { pictures.isEmpty() || !now }
             if (doc == null) {
                 if (pictures.isEmpty()) return "No file or Library document named \"$paperArg\" was found."
-                FolderFiles.add(ctx, f.id, FolderMail.SHARED, pictures.map(Uri::fromFile), ChatPictures.title(paperArg))
+                val fallback = if (now) ChatPictures.title(paperArg) else "Picture from this chat"
+                usedName = fallback.ifEmpty { paperArg }
+                FolderFiles.add(ctx, f.id, FolderMail.SHARED, pictures.map(Uri::fromFile), fallback)
             } else {
                 val ver = docs.newest(doc.id) ?: return "The document \"${doc.name}\" has no text."
                 val thing = FolderThing.document(doc.name, doc.kind, ver.text)
@@ -589,7 +592,7 @@ object FolderTool {
         val receipt = FolderReceipt(
             folder = f.id, createdAt = f.createdAt, action = ADD,
             entries = entries.map { it.id }, mails = paperIds,
-            mailTitle = shownPaper?.subject ?: paperArg, mailMeta = if (shownPaper != null) dayShort(shownPaper.at, work.zone) else "",
+            mailTitle = shownPaper?.subject ?: usedName, mailMeta = if (shownPaper != null) dayShort(shownPaper.at, work.zone) else "",
             reading = reading, call = env.call,
         )
         receipted(receiptText(receipt), env)

@@ -41,14 +41,14 @@ extension ChatModel {
     /// Puts the attached file, the document or the picture that a call names `name` into `f`. False when there is none.
     func putPaper(_ name: String, in f: Folder) async throws -> Bool {
         let q = name.trimmingCharacters(in: .whitespacesAndNewlines), desk = app.folders, sent = ChatPictures.meant(q, entries), title = ChatPictures.title(q)
-        func put() async throws -> Bool { if let why = await desk.bring(f, pictures: sent, title: title) { throw ToolFault(why) }; return true }
+        func put(_ label: String) async throws -> Bool { if let why = await desk.bring(f, pictures: sent, title: label) { throw ToolFault(why) }; return true }
         // "picture" is what the app itself calls the one that was sent, and no document whose name has that word.
         let file = chat?.files.last { $0.name.localizedStandardContains(q) }, now = !ChatPictures.newest(entries).isEmpty
-        if !sent.isEmpty, title.isEmpty, now || file == nil { return try await put() }
+        if !sent.isEmpty, title.isEmpty, now || file == nil { return try await put(title) }
         if let file { return await desk.bring(f, .file(file)) == nil }
         if let doc = chat?.papers.last(where: { $0.name.localizedStandardContains(q) }) { return await desk.bring(f, .document(doc)) == nil }
         if let id = chat?.id, let doc = app.paper(q, for: id), !now || doc.name.localizedCaseInsensitiveCompare(q) == .orderedSame { return await desk.bring(f, .document(doc)) == nil }
-        return sent.isEmpty ? false : try await put()
+        return sent.isEmpty ? false : try await put(now ? title : "Picture from this chat")
     }
 
     /// What other questions of the folder `id` are still answering.
