@@ -64,30 +64,32 @@ class StepDesk(private val ctx: Context, private val scope: CoroutineScope, priv
     /** What to know of the mail that was opened to write. */
     var note by mutableStateOf<String?>(null)
 
-    override fun primary(row: ActionRow) = when (row.kind) {
-        ActionKind.FOLDER_REPLY -> { (row.input.target as? ActionTarget.FolderReply)?.let { t -> scope.launch { val health = FolderDesk.dao(ctx).one(t.folderId)?.kind == Folder.HEALTH; AppLockUi.unlocked(ctx, health) { replying = Triple(t.folderId, t.entryId, health) } } }; Unit }
-        ActionKind.ORDER_MISSING, ActionKind.ORDER_LATE -> writeOrderMail(row)
-        ActionKind.CARRIER_ASKS -> openAsks(row)
-        ActionKind.PARCEL_TODAY -> haveIt(row)
-        ActionKind.WATCH_STILL -> keepStill(row)
-        ActionKind.WATCH_ACTION, ActionKind.WATCH_BLOCKED -> {
-            val url = when (val t = row.input.target) {
-                is ActionTarget.WatchAction -> t.url
-                is ActionTarget.WatchIssue -> t.url
-                else -> ""
+    override fun primary(row: ActionRow) {
+        when (row.kind) {
+            ActionKind.FOLDER_REPLY -> (row.input.target as? ActionTarget.FolderReply)?.let { t -> scope.launch { val health = FolderDesk.dao(ctx).one(t.folderId)?.kind == Folder.HEALTH; AppLockUi.unlocked(ctx, health) { replying = Triple(t.folderId, t.entryId, health) } } }
+            ActionKind.ORDER_MISSING, ActionKind.ORDER_LATE -> writeOrderMail(row)
+            ActionKind.CARRIER_ASKS -> openAsks(row)
+            ActionKind.PARCEL_TODAY -> haveIt(row)
+            ActionKind.WATCH_STILL -> keepStill(row)
+            ActionKind.WATCH_ACTION, ActionKind.WATCH_BLOCKED -> {
+                val url = when (val t = row.input.target) {
+                    is ActionTarget.WatchAction -> t.url
+                    is ActionTarget.WatchIssue -> t.url
+                    else -> ""
+                }
+                if (url.isNotBlank()) openUrl(url) else open(row)
             }
-            if (url.isNotBlank()) openUrl(url) else open(row)
+            ActionKind.WATCH_FAILED -> {
+                val t = row.input.target as? ActionTarget.WatchIssue ?: return
+                scope.launch { app.caboose.watch.WatchDesk.checkNow(ctx, t.watchId) }
+            }
+            ActionKind.WATCH_CHECK_IN -> keepCheckIn(row)
+            ActionKind.PICKUP -> pickup(row)
+            ActionKind.FOLDER_STEP, ActionKind.LETTER_STEP, ActionKind.REMINDER, ActionKind.RETURN_DAY -> done(row)
+            ActionKind.GIFT -> openGift(row)
+            ActionKind.BILL, ActionKind.FOLDER_DECIDE, ActionKind.MAIL_REMINDER, ActionKind.FOLDER_SILENCE, ActionKind.RUN, ActionKind.DEAL, ActionKind.SUBSCRIPTION_CANCEL, ActionKind.REPLY_DRAFT -> open(row)
+            ActionKind.APPROVAL -> {}
         }
-        ActionKind.WATCH_FAILED -> {
-            val t = row.input.target as? ActionTarget.WatchIssue ?: return
-            scope.launch { app.caboose.watch.WatchDesk.checkNow(ctx, t.watchId) }
-        }
-        ActionKind.WATCH_CHECK_IN -> keepCheckIn(row)
-        ActionKind.PICKUP -> pickup(row)
-        ActionKind.FOLDER_STEP, ActionKind.LETTER_STEP, ActionKind.REMINDER, ActionKind.RETURN_DAY -> done(row)
-        ActionKind.GIFT -> openGift(row)
-        ActionKind.BILL, ActionKind.FOLDER_DECIDE, ActionKind.MAIL_REMINDER, ActionKind.FOLDER_SILENCE, ActionKind.RUN, ActionKind.DEAL, ActionKind.SUBSCRIPTION_CANCEL, ActionKind.REPLY_DRAFT -> open(row)
-        ActionKind.APPROVAL -> {}
     }
 
     override fun menu(row: ActionRow, choice: String) {

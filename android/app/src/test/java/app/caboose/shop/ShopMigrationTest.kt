@@ -21,6 +21,9 @@ import app.caboose.folders.MIGRATION_42_43
 import app.caboose.folders.MIGRATION_43_44
 import app.caboose.folders.MIGRATION_44_45
 import app.caboose.folders.MIGRATION_PRIVATE_PAPERS
+import app.caboose.watch.WATCH_ENTITY_FACTS_MOVE
+import app.caboose.watch.WATCH_FOLLOW_UP_MOVE
+import app.caboose.watch.WATCH_MOVE
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -130,9 +133,9 @@ class ShopMigrationTest {
                 ENTRY_ABOUT_MOVE,
                 PRIVATE_NOTES_MOVE,
                 WORK_STEPS_MOVE,
-                app.caboose.watch.WATCH_MOVE,
-                app.caboose.watch.WATCH_FOLLOW_UP_MOVE,
-                app.caboose.watch.WATCH_ENTITY_FACTS_MOVE,
+                WATCH_MOVE,
+                WATCH_FOLLOW_UP_MOVE,
+                WATCH_ENTITY_FACTS_MOVE,
             )
             .allowMainThreadQueries()
             .build()

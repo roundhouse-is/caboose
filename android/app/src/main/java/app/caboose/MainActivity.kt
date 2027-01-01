@@ -96,6 +96,8 @@ import app.caboose.surfaces.Links
 import app.caboose.surfaces.LiveBus
 import app.caboose.surfaces.LiveCmd
 import app.caboose.surfaces.Place
+import app.caboose.watch.WatchDesk
+import app.caboose.watch.WatchHost
 import app.caboose.widget.WidgetSync
 import app.caboose.work.Notif
 import app.caboose.work.Scheduler
@@ -534,8 +536,8 @@ class MainActivity : ComponentActivity() {
                                 is Place.Parcel -> { Links.wanted.value = null; ParcelDesk.open.value = ParcelDesk.Open(p.id, p.code) }
                                 is Place.Settings -> { Links.wanted.value = null; goSettings(p.at) }
                                 Place.Folders -> { Links.wanted.value = null; nav.navigate("folders") { launchSingleTop = true } }
-                                Place.Watches -> { Links.wanted.value = null; app.caboose.watch.WatchDesk.openHub.value = true }
-                                is Place.Watch -> { Links.wanted.value = null; app.caboose.watch.WatchDesk.openWatch.value = p.id }
+                                Place.Watches -> { Links.wanted.value = null; WatchDesk.openHub.value = true }
+                                is Place.Watch -> { Links.wanted.value = null; WatchDesk.openWatch.value = p.id }
                                 // Beside the list of chats the palette finds them; on a phone the search box on Chats does.
                                 Place.Search -> if (listed) { Links.wanted.value = null; if (route != ChatNav.CHAT) goChat(); palette.value = true } else { Links.wanted.value = null; goChatsList(true) } }
                         }
@@ -791,7 +793,7 @@ class MainActivity : ComponentActivity() {
                     OrderParcelHost()
                     ParcelHost()
                     WatchPageHost()
-                    app.caboose.watch.WatchHost(
+                    WatchHost(
                         onOpenChat = { id -> chat.open(id); goChat() },
                         onOpenShop = { Links.wanted.value = Place.Shop() },
                     )

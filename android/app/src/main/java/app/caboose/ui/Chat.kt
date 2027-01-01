@@ -9,8 +9,12 @@ import app.caboose.forms.FormNote
 import app.caboose.forms.FormSay
 import app.caboose.shop.ShopDesk
 import app.caboose.watch.SharedLinkRow
+import app.caboose.watch.WatchDesk
 import app.caboose.watch.WatchDraftCardRow
 import app.caboose.watch.WatchDraftNote
+import app.caboose.watch.WatchLimits
+import app.caboose.watch.WatchStart
+import app.caboose.watch.WatchUiRules
 import app.caboose.watch.WatchUpdateCardRow
 import app.caboose.watch.WatchUpdateNote
 import app.caboose.shop.ShopLinks
@@ -51,6 +55,8 @@ import app.caboose.browser.ReadPageCard
 import app.caboose.browser.ReadStepActions
 import app.caboose.actions.ActionBoard
 import app.caboose.actions.ActionRules
+import app.caboose.actions.ActionsStore
+import app.caboose.agent.ContextEngine
 import app.caboose.agent.ImageChange
 import app.caboose.agent.Router
 import app.caboose.agent.SearchKind
@@ -1625,30 +1631,30 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             if (solid) Rule(color = C.line)
             OptionSlot(!temporary && shareLink != null) { shareLink?.let { link -> Box(Modifier.holdsTouch()) { SharedLinkRow(link, canCheck = caps.tools, onWatchPage = {
                 sharedLink = ""; if (input.trim() == link) input = ""
-                val parsed = app.caboose.watch.WatchUiRules.parseSingleField(link) ?: return@SharedLinkRow
-                val plan = app.caboose.watch.WatchStart.plan(
-                    app.caboose.watch.WatchStart.Request(
+                val parsed = WatchUiRules.parseSingleField(link) ?: return@SharedLinkRow
+                val plan = WatchStart.plan(
+                    WatchStart.Request(
                         title = parsed.title,
                         goal = parsed.goal,
                         url = parsed.url,
                         query = parsed.query,
                         isEntity = parsed.isEntity,
                         includeExternalNews = false,
-                        origin = app.caboose.watch.WatchStart.Origin.SHARE_CHIP,
+                        origin = WatchStart.Origin.SHARE_CHIP,
                         temporaryChat = false,
                     )
                 )
-                if (plan is app.caboose.watch.WatchStart.Plan.Ready) {
+                if (plan is WatchStart.Plan.Ready) {
                     scope.launch {
-                        val id = app.caboose.watch.WatchDesk.create(ctx, parsed.title, parsed.goal, plan, chatId = null)
+                        val id = WatchDesk.create(ctx, parsed.title, parsed.goal, plan, chatId = null)
                         if (id != null) {
-                            app.caboose.agent.ContextEngine.scope.launch(Dispatchers.IO) { runCatching { app.caboose.watch.WatchDesk.checkNow(ctx, id) } }
+                            ContextEngine.scope.launch(Dispatchers.IO) { runCatching { WatchDesk.checkNow(ctx, id) } }
                             if (snack.offerUndo(ctx, "Watching ${parsed.title}")) {
-                                app.caboose.watch.WatchDesk.stop(ctx, id)
-                                app.caboose.actions.ActionsStore.bump()
+                                WatchDesk.stop(ctx, id)
+                                ActionsStore.bump()
                             }
                         } else {
-                            snack.showSnackbar("You already have ${app.caboose.watch.WatchLimits.MAX_ACTIVE_NON_PRICE} active watches.")
+                            snack.showSnackbar("You already have ${WatchLimits.MAX_ACTIVE_NON_PRICE} active watches.")
                         }
                     }
                 }

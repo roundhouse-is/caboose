@@ -84,6 +84,8 @@ import app.caboose.work.Scheduler
 import app.caboose.surfaces.Plan
 import app.caboose.surfaces.Repeat
 import app.caboose.surfaces.RunTools
+import app.caboose.watch.WatchDesk
+import app.caboose.watch.WatchingTimetableSection
 import android.content.Intent
 import android.net.Uri
 import kotlinx.coroutines.CancellationException
@@ -201,7 +203,7 @@ fun TimetableScreen(
                 DropdownMenu(moreMenu, { moreMenu = false }, containerColor = C.surface) {
                     DropdownMenuItem(
                         { Text("Watches", style = T.body, color = C.text) },
-                        { moreMenu = false; app.caboose.watch.WatchDesk.openHub.value = true },
+                        { moreMenu = false; WatchDesk.openHub.value = true },
                     )
                 }
             }
@@ -218,10 +220,10 @@ fun TimetableScreen(
                 booking = bookings,
                 steps = steps,
             )
-            app.caboose.watch.WatchingTimetableSection(
-                onAdd = { app.caboose.watch.WatchDesk.openAdd.value = true },
-                onAll = { app.caboose.watch.WatchDesk.openHub.value = true },
-                onOpenWatch = { app.caboose.watch.WatchDesk.openWatch.value = it },
+            WatchingTimetableSection(
+                onAdd = { WatchDesk.openAdd.value = true },
+                onAll = { WatchDesk.openHub.value = true },
+                onOpenWatch = { WatchDesk.openWatch.value = it },
             )
             Section("Runs")
             if (list.isEmpty() && futureReminders.isEmpty()) {
