@@ -128,7 +128,10 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
     val receiptMail = remember(state, c.paidProof) {
         c.paidProof?.takeIf { it.how == BillMail.HOW_MAIL && it.mail > 0L }?.let { proof -> state.mails.firstOrNull { it.id == proof.mail } }?.takeIf { m -> c.papers.none { it.mail == m.id } }
     }
-    val locked = billLocked(c, covered)
+    val hidden = BillCases.hidden(c, covered)
+    val locked = lockHides(hidden)
+    fun openWhoPays() = AppLockUi.unlocked(ctx, hidden, PrivateWords.UNLOCK) { whoPays = true }
+    fun openWriteInsurer() = AppLockUi.unlocked(ctx, hidden, PrivateWords.UNLOCK) { writingInsurer = true }
     // The rows of a bill stay open; a private paper of it, or one of a medical bill, opens only after the lock.
     val listed = (listOfNotNull(receiptMail?.id) + c.papers.map { it.mail }).filter { it > 0L }.ifEmpty { listOfNotNull(paper?.id) }
     val look = paperPage(listed, covered)
@@ -176,7 +179,7 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
             if (bigText()) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(statusLabel, style = T.small.copy(fontWeight = FontWeight.Bold), color = C.text2)
-                    WhoPaysPill(label = if (refundCase) "Refund" else "Who pays") { whoPays = true }
+                    WhoPaysPill(label = if (refundCase) "Refund" else "Who pays") { openWhoPays() }
                 }
             } else {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -186,7 +189,7 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
                         color = C.text2,
                         modifier = Modifier.weight(1f).padding(end = 8.dp).padding(top = 14.dp),
                     )
-                    WhoPaysPill(label = if (refundCase) "Refund" else "Who pays") { whoPays = true }
+                    WhoPaysPill(label = if (refundCase) "Refund" else "Who pays") { openWhoPays() }
                 }
             }
         }
@@ -239,7 +242,7 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
                 closed = closed,
                 today = today,
                 onGotRefund = ::gotRefund,
-                onWriteInsurer = { writingInsurer = true },
+                onWriteInsurer = ::openWriteInsurer,
             )
         }
         if (insRem != null) {
@@ -248,7 +251,7 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
                 r = insRem,
                 closed = closed,
                 today = today,
-                onWriteInsurer = { writingInsurer = true },
+                onWriteInsurer = ::openWriteInsurer,
                 onCheckReminder = { insRem.paper.id.let { stepId -> c.papers.firstOrNull { it.step == stepId }?.mail ?: paper?.id }?.let(onPaper) },
             )
         }
@@ -261,7 +264,7 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
                     LampLine("Whole bill and your share use different currencies. Nothing was subtracted.", Lamp.amber)
                     Text("Whole bill: ${glue(BillTotals.shown(c.info.wholeBill, c.info.currency))}", style = T.body, color = C.text)
                     Text("Stated share: ${glue(BillTotals.shown(c.info.ownerShare, c.info.ownerShareCurrency))}", style = T.body, color = C.text)
-                    OutlineButton("Check who pays", Modifier.fillMaxWidth()) { whoPays = true }
+                    OutlineButton("Check who pays", Modifier.fillMaxWidth()) { openWhoPays() }
                     OutlineButton("Pay", Modifier.fillMaxWidth(), enabled = false) {}
                 }
             }
@@ -356,16 +359,18 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
     if (copying) CopySheet(BillsPage.details(c.info), BillsPage.warn(c, seen)) { copying = false }
     if (code) BillsPage.code(c.info)?.let { CodeScreen(it, BillsPage.warn(c, seen)) { code = false } }
     if (whoPays) {
-        WhoPaysSheet(
-            c = c,
-            state = state,
-            locked = locked,
-            today = today,
-            closed = closed,
-            onOpenMail = onPaper,
-            onAnswer = if (!closed && !c.info.isRefundCase) ({ mode, amt -> whoPays = false; answerShare(mode, amt) }) else null,
-            onClose = { whoPays = false },
-        )
+        AppLockUi.UnderLock(hidden, { whoPays = false }) {
+            WhoPaysSheet(
+                c = c,
+                state = state,
+                locked = locked,
+                today = today,
+                closed = closed,
+                onOpenMail = onPaper,
+                onAnswer = if (!closed && !c.info.isRefundCase) ({ mode, amt -> whoPays = false; answerShare(mode, amt) }) else null,
+                onClose = { whoPays = false },
+            )
+        }
     }
     if (writingInsurer) {
         val srcId = if (c.info.isRefundCase) c.info.refundSourceMail else c.info.shareSourceMail
@@ -373,13 +378,15 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
         val srcMail = rawSrc?.takeIf { !it.isPaper && !it.own }
             ?: rawSrc?.part?.takeIf { it != 0L }?.let { pid -> state.mails.firstOrNull { !it.isPaper && !it.own && it.id == pid } }
         val insurerLabel = (if (c.info.isRefundCase) c.info.refundInsurer else c.info.insurerName).ifEmpty { "insurer" }
-        BillPaidMailSheet(
-            folderId = f.id,
-            caseName = insurerLabel,
-            initial = BillMail.insurerDraft(c, srcMail?.sender.orEmpty(), today, locked = locked),
-            accountId = srcMail?.account.orEmpty(),
-            onClose = { writingInsurer = false },
-        ) { msg -> writingInsurer = false; scope.launch { snack.showSnackbar(msg) } }
+        AppLockUi.UnderLock(hidden, { writingInsurer = false }) {
+            BillPaidMailSheet(
+                folderId = f.id,
+                caseName = insurerLabel,
+                initial = BillMail.insurerDraft(c, srcMail?.sender.orEmpty(), today, locked = locked),
+                accountId = srcMail?.account.orEmpty(),
+                onClose = { writingInsurer = false },
+            ) { msg -> writingInsurer = false; scope.launch { snack.showSnackbar(msg) } }
+        }
     }
     if (writing) {
         val mail = state.mails.firstOrNull { !it.isPaper && !it.own && it.id == paper?.id } ?: state.mails.lastOrNull { !it.isPaper && !it.own && c.papers.any { p -> p.mail == it.id } }

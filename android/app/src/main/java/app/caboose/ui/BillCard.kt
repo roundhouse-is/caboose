@@ -145,7 +145,10 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         PaperHead(b.payee?.let { if (live.closed || isInsurerAll || isRefund) it else "Pay $it" } ?: if (live.closed || isInsurerAll || isRefund) "Bill" else "Pay a bill")
         if (b.kind != Bill.PAY) PaperLine(if (b.kind == Bill.CREDIT) BillSay.CREDIT else BillSay.COLLECTED, C.amber)
         if (activeCase != null && hasInsurerInfo(activeCase)) {
-            WhoPaysPill(label = if (isRefund) "Refund" else "Who pays") { whoPays = true }
+            WhoPaysPill(label = if (isRefund) "Refund" else "Who pays") {
+                val covered = activeCase.medical || live.medical == true || (m.mediaPath != null && PrivatePapers.asks(ctx, File(m.mediaPath), live.medical != false))
+                AppLockUi.unlocked(ctx, covered, PrivateWords.UNLOCK) { whoPays = true }
+            }
         }
         when {
             isSplit && activeInfo != null -> {
@@ -343,8 +346,11 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         null -> {}
     }
     if (whoPays && activeCase != null) {
-        val shut = lockHides(activeCase.medical || live.medical == true || (m.mediaPath != null && asks(File(m.mediaPath), live.medical != false)))
-        WhoPaysSheet(activeCase, null, shut, today, closed = true, onOpenMail = null, onAnswer = null) { whoPays = false }
+        val covered = activeCase.medical || live.medical == true || (m.mediaPath != null && asks(File(m.mediaPath), live.medical != false))
+        val shut = lockHides(covered)
+        AppLockUi.UnderLock(covered, { whoPays = false }) {
+            WhoPaysSheet(activeCase, null, shut, today, closed = true, onOpenMail = null, onAnswer = null) { whoPays = false }
+        }
     }
 }
 
