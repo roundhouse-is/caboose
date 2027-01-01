@@ -17,6 +17,7 @@ class ImageEditsTest {
     private var answer: () -> MockResponse = { MockResponse().setResponseCode(404) }
     private var body = ""
     private var type = ""
+    private var lastHeaders: Map<String, String?> = emptyMap()
     private var t = 1_000_000L
     private val listed = RhModel("edit", "image_generation", "edit", false, vision = true)
     private val unlisted = RhModel("flux", "image_generation", "flux", false)
@@ -28,6 +29,13 @@ class ImageEditsTest {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 if ("${request.method} ${request.path}" != "POST /v1/images/edits") return MockResponse().setResponseCode(404)
                 calls.incrementAndGet(); body = request.body.readString(Charsets.ISO_8859_1); type = request.getHeader("Content-Type").orEmpty()
+                lastHeaders = mapOf(
+                    "Cache-Control" to request.getHeader("Cache-Control"),
+                    "Pragma" to request.getHeader("Pragma"),
+                    "DNT" to request.getHeader("DNT"),
+                    "Sec-GPC" to request.getHeader("Sec-GPC"),
+                    PrivacyHeaders.ROUNDHOUSE_EPHEMERAL to request.getHeader(PrivacyHeaders.ROUNDHOUSE_EPHEMERAL),
+                )
                 return answer()
             }
         }
@@ -99,5 +107,29 @@ class ImageEditsTest {
         assertThrows(NoEdits::class.java) { edit(unlisted) }
         assertEquals("Too large", assertThrows(RhException::class.java) { edit(listed) }.message)
         answer = { code(429) }; assertThrows(RhException::class.java) { edit(unlisted) }
+    }
+
+    @Test fun ephemeralEditAndProbeSendPrivacyHeadersAndRejectInvalidProxy() {
+        val expected = mapOf(
+            "Cache-Control" to "no-store",
+            "Pragma" to "no-cache",
+            "DNT" to "1",
+            "Sec-GPC" to "1",
+            PrivacyHeaders.ROUNDHOUSE_EPHEMERAL to "1",
+        )
+        val c = ImageEdits(server(), ephemeral = true) { t }
+        answer = { code(400) }
+        assertTrue(runBlocking { c.can(unlisted) })
+        assertEquals(expected, lastHeaders)
+
+        lastHeaders = emptyMap()
+        answer = { MockResponse().setBody("""{"data":[{"b64_json":"AA=="}]}""") }
+        runBlocking { c.edit(listed, listOf(png), "make the hat red", 7) }
+        assertEquals(expected, lastHeaders)
+
+        val before = calls.get()
+        val bad = ImageEdits(server(), ephemeral = true, proxyUrl = "ftp://bad") { t }
+        assertThrows(RhException::class.java) { runBlocking { bad.edit(listed, listOf(png), "make the hat red", 7) } }
+        assertEquals(before, calls.get())
     }
 }

@@ -22,6 +22,7 @@ import app.caboose.agent.AgentEvent
 import app.caboose.agent.Catalog
 import app.caboose.agent.SavedList
 import app.caboose.agent.TempChat
+import app.caboose.agent.TempChatSwitches
 import app.caboose.agent.ToolEnv
 import app.caboose.data.AppLock
 import app.caboose.data.Conversation
@@ -144,13 +145,13 @@ class LookupTurnTest {
         }
     }
 
-    private suspend fun say(chatId: String, words: String, action: Action, temporary: Boolean = false, context: Context = ctx): Pair<String, List<app.caboose.agent.ToolStep>> {
+    private suspend fun say(chatId: String, words: String, action: Action, temporary: Boolean = false, context: Context = ctx, tempSwitches: (() -> TempChatSwitches)? = null): Pair<String, List<app.caboose.agent.ToolStep>> {
         val dao = db.dao(); val now = System.currentTimeMillis()
         if (dao.conversation(chatId) == null) dao.upsert(Conversation(chatId, "When is my train", now, now))
         dao.insert(Message(conversationId = chatId, role = "user", content = words, createdAt = now))
         val events = Collections.synchronizedList(mutableListOf<AgentEvent>())
         val text = StringBuilder()
-        Agent(context, db, temporary = temporary).run(chatId, dao.messagesOnce(chatId), null, useTools = true, action = action) { e ->
+        Agent(context, db, temporary = temporary, tempSwitches = tempSwitches).run(chatId, dao.messagesOnce(chatId), null, useTools = true, action = action) { e ->
             events += e
             when (e) {
                 is AgentEvent.Text -> text.append(e.delta)
@@ -280,7 +281,7 @@ class LookupTurnTest {
     @Test fun aTemporaryChatSearchesNeitherFoldersNorMail() = runBlocking {
         trainFolder()
         serve(DEEPSEEK); chat = { a, n -> call(a, n) }
-        say("temp-lookup", "when is my train tomorrow", Action.Main, temporary = true)
+        say("temp-lookup", "when is my train tomorrow", Action.Main, temporary = true, tempSwitches = { TempChatSwitches(researchAndTools = true) })
         assertTrue("both are named not searched: $toolResult", toolResult.contains("Your folders were not searched: This chat is temporary.") && toolResult.contains("Mail was not searched: This chat is temporary."))
         assertFalse("no folder entry in a temporary chat", toolResult.contains("Train R 41"))
     }

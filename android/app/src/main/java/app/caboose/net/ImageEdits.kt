@@ -37,10 +37,16 @@ class NeedsPicture(model: String) : java.io.IOException(why(model)), Told {
  * Whether one server can change a picture. Learned without sending one and kept by address and path, the way [Decide] keeps what it learns.
  * [listed] is true where the model list says which models take a picture. Roundhouse does, and its path answers the same for every model.
  */
-class ImageEdits(private val sv: ModelServer, label: String = "", private val listed: Boolean = sv.service == Service.OpenRouter, private val now: () -> Long = System::currentTimeMillis) {
-    constructor(s: Settings) : this(s.of(ModelJob.Images), s.label(ModelJob.Images), s.of(ModelJob.Images).let { it.service == Service.OpenRouter || Catalog.lists.value[it.id]?.roundhouse == true })
+class ImageEdits(private val sv: ModelServer, label: String = "", private val listed: Boolean = sv.service == Service.OpenRouter, private val ephemeral: Boolean = false, private val proxyUrl: String = "", private val now: () -> Long = System::currentTimeMillis) {
+    constructor(s: Settings, ephemeral: Boolean = false, proxyUrl: String = "") : this(
+        s.of(ModelJob.Images),
+        s.label(ModelJob.Images),
+        s.of(ModelJob.Images).let { it.service == Service.OpenRouter || Catalog.lists.value[it.id]?.roundhouse == true },
+        ephemeral = ephemeral,
+        proxyUrl = proxyUrl,
+    )
 
-    private val rh = Rh(sv, label)
+    private val rh = Rh(sv, label, ephemeral = ephemeral, proxyUrl = proxyUrl)
     /** What was learned of a model before the list said that it takes pictures does not count afterwards. */
     private fun key(model: String, takes: Boolean) = "edits:${sv.url.trimEnd('/')}${sv.edits.removePrefix(ModelServer.EDITS_PATH)}:$model${if (takes) ":takes" else ""}"
     private fun learn(model: String, takes: Boolean, there: Boolean) = Decide.memory.write(key(model, takes), LearnedRule.write(there, now()))

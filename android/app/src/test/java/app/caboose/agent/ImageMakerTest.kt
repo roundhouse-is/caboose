@@ -24,6 +24,7 @@ class ImageMakerTest {
     @get:Rule val tmp = TemporaryFolder()
     private val srv = MockWebServer()
     private val seen = Collections.synchronizedList(mutableListOf<Pair<String, String>>())
+    private val seenHeaders = Collections.synchronizedList(mutableListOf<Pair<String, Map<String, String?>>>())
     private var change = 0.9
     private var edits = 404
     /** What the model that is named for changes answers, 0 for the same as the others. */
@@ -40,6 +41,13 @@ class ImageMakerTest {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val what = "${request.method} ${request.path}"
                 seen += what to request.body.readString(Charsets.ISO_8859_1)
+                seenHeaders += what to mapOf(
+                    "Cache-Control" to request.getHeader("Cache-Control"),
+                    "Pragma" to request.getHeader("Pragma"),
+                    "DNT" to request.getHeader("DNT"),
+                    "Sec-GPC" to request.getHeader("Sec-GPC"),
+                    PrivacyHeaders.ROUNDHOUSE_EPHEMERAL to request.getHeader(PrivacyHeaders.ROUNDHOUSE_EPHEMERAL),
+                )
                 return when (what) {
                     "POST /v1/systemone" -> MockResponse().setBody("""{"answers":{"answer":{"type":"noul","noul":$change}}}""")
                     "POST /v1/chat/completions" -> MockResponse().setHeader("Content-Type", "text/event-stream").setBody("data: {\"choices\":[{\"delta\":{\"content\":${JsonPrimitive(reply)}}}]}\n\ndata: [DONE]\n\n")
@@ -217,5 +225,34 @@ class ImageMakerTest {
         var n = 0L; val k = ImageMaker(one(url = "http://x", key = "").choose(ModelJob.Images, "flux"), models, random = { ++n })
         assertEquals(listOf(42L, 1L, 2L), k.seeds(Redraw("p", "flux", 3, Made(42)))); assertEquals(listOf(3L), k.seeds(Redraw("p", "flux", 1)))
         assertEquals(listOf(null, null), ImageMaker(one(url = "http://x"), listOf(flux.copy(seed = false))).seeds(Redraw("p", "flux", 2, Made(42))))
+    }
+
+    @Test fun ephemeralMakerSendsPrivacyHeadersAndRejectsInvalidProxy() {
+        val expected = mapOf(
+            "Cache-Control" to "no-store",
+            "Pragma" to "no-cache",
+            "DNT" to "1",
+            "Sec-GPC" to "1",
+            PrivacyHeaders.ROUNDHOUSE_EPHEMERAL to "1",
+        )
+        val settings = one(url = srv.url("/").toString(), key = "k", chatModel = "fast").choose(ModelJob.Images, "flux")
+        val drawMaker = ImageMaker(settings, models, ephemeral = true, random = { 555 })
+        runBlocking { drawMaker.one(drawMaker.plan(ImageAsk("a cat"), "fast"), "fast") }
+        assertEquals(expected, seenHeaders.single { it.first == "POST /v1/images/generations" }.second)
+
+        seenHeaders.clear()
+        edits = 200
+        val editModels = listOf(flux.copy(vision = true)) + models.drop(1)
+        val editMaker = ImageMaker(settings, editModels, ephemeral = true, random = { 555 })
+        runBlocking { editMaker.one(editMaker.plan(ImageAsk("make the hat red", source = cat(), sure = true), "fast"), "fast") }
+        assertEquals(expected, seenHeaders.single { it.first == "POST /v1/chat/completions" }.second)
+        assertEquals(expected, seenHeaders.single { it.first == "POST /v1/images/edits" }.second)
+
+        seen.clear()
+        val badProxy = ImageMaker(settings, models, ephemeral = true, proxyUrl = "ftp://bad", random = { 555 })
+        assertThrows(RhException::class.java) {
+            runBlocking { badProxy.one(badProxy.plan(ImageAsk("a cat"), "fast"), "fast") }
+        }
+        assertTrue(seen.isEmpty())
     }
 }

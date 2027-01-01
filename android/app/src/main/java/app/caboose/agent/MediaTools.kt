@@ -18,7 +18,7 @@ import kotlinx.serialization.json.jsonPrimitive
 /** The draw tool: one picture, or several takes of one prompt in one message, as Make a picture does it. */
 object ImageTool {
     suspend fun run(prompt: String, count: Int, env: ToolEnv): String {
-        val maker = ImageMaker(env.prefs.value, note = env.progress)
+        val maker = ImageMaker(env.prefs.value, ephemeral = env.temporary, proxyUrl = if (env.temporary) env.prefs.value.tempProxyUrl else "", note = env.progress)
         val meant = maker.meant(env.db.dao().messagesOnce(env.chat), prompt) ?: return ImageChange.ASK
         if (meant.tell.isNotEmpty()) return meant.tell
         val ask = meant.copy(n = count.coerceIn(1, Tiles.MAX))

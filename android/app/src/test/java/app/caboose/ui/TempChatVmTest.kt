@@ -10,7 +10,11 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caboose.MockWebServer
 import app.caboose.TestKeyStore
+import app.caboose.agent.Catalog
+import app.caboose.agent.SavedList
 import app.caboose.agent.TempChat
+import app.caboose.agent.TempChatPrivacyState
+import app.caboose.agent.TempChatSwitches
 import app.caboose.agent.RedactionAction
 import app.caboose.data.AppDb
 import app.caboose.data.JobPick
@@ -18,7 +22,10 @@ import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
 import app.caboose.docs.DocText
+import app.caboose.net.PrivacyHeaders
+import app.caboose.net.RhModel
 import app.caboose.turns.Away
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import org.junit.After
@@ -177,6 +184,59 @@ class TempChatVmTest {
             assertTrue("Note for Nora Lind" in secondBody)
             assertFalse("DE12 0000 0000 0000 1234 56" in secondBody)
             assertTrue("[IBAN_1]" in File(session.files.dir, doc2.id).readText())
+        }
+    }
+
+    @Test fun sendImageRejectedWhenResearchAndToolsOffOrLocalOnlyAndUsesEphemeralHeadersWhenAllowed() {
+        val savedList = Catalog.lists.value[ModelServer.FIRST]
+        MockWebServer().use { server ->
+            server.start()
+            val url = server.url("/").toString().trimEnd('/')
+            server.enqueue(MockResponse().setBody("""{"data":[{"b64_json":"AQI="}]}"""))
+            Catalog.put(
+                ModelServer.FIRST,
+                SavedList(listOf(RhModel("img-a", "image_generation", "img-a", false)), roundhouse = true, url = url),
+                keep = false,
+            )
+            Prefs.get(app).update {
+                it.copy(
+                    servers = listOf(ModelServer(ModelServer.FIRST, url, "RH", key = "k")),
+                    jobs = mapOf(ModelJob.Chat to JobPick("", "chat-a"), ModelJob.Images to JobPick("", "img-a")),
+                    onboarded = true,
+                )
+            }
+            try {
+                val chat = vm()
+                chat.newTemporaryChat()
+                val session = tempSession(chat)
+
+                assertFalse(chat.send("A red fox for Nora Lind", emptyList(), mode = "Image"))
+                assertEquals("Images are off while research and tools are off in this temporary chat.", chat.notice.replayCache.lastOrNull())
+                assertEquals(0, server.requestCount)
+                assertEquals("[NAME_1]", chat.restoreTempDisplayText("[NAME_1]"))
+
+                val switchesField = TempChatPrivacyState::class.java.getDeclaredField("_switches")
+                switchesField.isAccessible = true
+                @Suppress("UNCHECKED_CAST")
+                val switchesFlow = switchesField.get(session.privacy) as MutableStateFlow<TempChatSwitches>
+                switchesFlow.value = switchesFlow.value.copy(researchAndTools = true, localOnly = true, localOnlyAvailable = true)
+
+                assertFalse(chat.send("A red fox", emptyList(), mode = "Image"))
+                assertEquals("Images are off while Local only is on.", chat.notice.replayCache.lastOrNull())
+                assertEquals(0, server.requestCount)
+
+                chat.setTempLocalOnly(false)
+                assertTrue(chat.send("A red fox", emptyList(), mode = "Image"))
+                until { server.requestCount >= 1 && !chat.busy }
+
+                val req = server.takeRequest()
+                assertEquals("/v1/images/generations", req.path)
+                assertEquals("no-store", req.getHeader("Cache-Control"))
+                assertEquals("1", req.getHeader("DNT"))
+                assertEquals("1", req.getHeader(PrivacyHeaders.ROUNDHOUSE_EPHEMERAL))
+            } finally {
+                savedList?.let { Catalog.put(ModelServer.FIRST, it, keep = false) } ?: Catalog.forget(ModelServer.FIRST)
+            }
         }
     }
 }

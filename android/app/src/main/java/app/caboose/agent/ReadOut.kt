@@ -147,6 +147,9 @@ object ReadOut {
 
     /** The words of the page at [url], fetched now. The same judged text as web_fetch: a page that is only a form is not read. A failure leaves its card on the step and says why in plain words. */
     suspend fun page(url: String, env: ToolEnv? = null): Words {
+        if (env?.tempSwitches != null && (!env.tempSwitches.pageReading || env.tempSwitches.localOnly)) {
+            throw RhException("Page reading is off for this temporary chat.")
+        }
         suspend fun failed(status: Int, detail: String): RhException {
             val card = app.caboose.browser.ReadPageCard.failed(url, status, detail, privateTask = env != null && (env.temporary || env.prefs.value.privateBrowser))
             if (env != null && url.isNotBlank()) env.step { it.copy(readPage = card) }

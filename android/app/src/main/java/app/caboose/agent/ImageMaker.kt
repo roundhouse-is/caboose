@@ -19,7 +19,7 @@ class Drawn(val bytes: ByteArray, val prompt: String, val model: String, val mad
  * Turns a request into what is drawn, and draws it. A change is a real edit where the server has one. Where it has none the old
  * prompt is rewritten and drawn with the old seed, which keeps the picture as close as a new drawing can be.
  */
-class ImageMaker(private val s: Settings, /** What the server with the Images job lists. */ private var models: List<RhModel> = Catalog.lists.value[s.of(ModelJob.Images).id]?.models.orEmpty(), private val edits: ImageEdits = ImageEdits(s), private val random: () -> Long = { Random.nextLong(1, Int.MAX_VALUE.toLong()) },
+class ImageMaker(private val s: Settings, /** What the server with the Images job lists. */ private var models: List<RhModel> = Catalog.lists.value[s.of(ModelJob.Images).id]?.models.orEmpty(), private val ephemeral: Boolean = false, private val proxyUrl: String = "", private val edits: ImageEdits = ImageEdits(s, ephemeral = ephemeral, proxyUrl = proxyUrl), private val random: () -> Long = { Random.nextLong(1, Int.MAX_VALUE.toLong()) },
     /** Told as soon as it is clear that a photo cannot be edited, before anything is drawn. */ private val note: suspend (String) -> Unit = {}) {
     private val images get() = models.filter { it.modality == "image_generation" }
     private fun find(id: String) = models.firstOrNull { it.id == id }
@@ -141,7 +141,7 @@ class ImageMaker(private val s: Settings, /** What the server with the Images jo
      */
     private suspend fun fromWords(r: Redraw, seed: Long?): ByteArray {
         if (!draws(r.model)) throw NeedsPicture(r.model)
-        return try { Rh(s, ModelJob.Images).image(r.model, r.prompt, seed = seed) } catch (e: RhException) {
+        return try { Rh(s, ModelJob.Images, ephemeral = ephemeral, proxyUrl = proxyUrl).image(r.model, r.prompt, seed = seed) } catch (e: RhException) {
             if (e.code != 400 || find(r.model)?.needsPicture != null || !Catalog.askPictures(s.of(ModelJob.Images))) throw e
             models = Catalog.lists.value[s.of(ModelJob.Images).id]?.models ?: models
             throw if (draws(r.model)) e else NeedsPicture(r.model)
@@ -185,7 +185,7 @@ class ImageMaker(private val s: Settings, /** What the server with the Images jo
     private fun small() = Router.pick(Action.Background, s, "").model
 
     private suspend fun rewrite(prompt: String, change: String): String {
-        val reply = try { Rh(s).ask(small(), ImageChange.REWRITE, ImageChange.rewriteInput(prompt, change), SESSION, "interactive", 900, Tally(8_000)) } catch (e: RhException) { "" }
+        val reply = try { Rh(s, ephemeral = ephemeral, proxyUrl = proxyUrl).ask(small(), ImageChange.REWRITE, ImageChange.rewriteInput(prompt, change), SESSION, "interactive", 900, Tally(8_000)) } catch (e: RhException) { "" }
         return ImageChange.rewritten(prompt, change, reply)
     }
 
@@ -197,7 +197,7 @@ class ImageMaker(private val s: Settings, /** What the server with the Images jo
             buildJsonObject { put("role", "system"); put("content", ImageChange.REWRITE_SEEN) },
             userImageMessage(ImageChange.rewriteInput(src.prompt, change), Base64.getEncoder().encodeToString(picture)),
         ))
-        return try { ImageChange.clean(Rh(s).converse(looker(chatModel), msgs, null, SESSION, "interactive", 900, Tally(8_000)).first).ifBlank { null } } catch (e: RhException) { null }
+        return try { ImageChange.clean(Rh(s, ephemeral = ephemeral, proxyUrl = proxyUrl).converse(looker(chatModel), msgs, null, SESSION, "interactive", 900, Tally(8_000)).first).ifBlank { null } } catch (e: RhException) { null }
     }
 
     private fun sees(chatModel: String): Boolean = Router.vision(looker(chatModel)) != Tri.No
@@ -209,7 +209,7 @@ class ImageMaker(private val s: Settings, /** What the server with the Images jo
             buildJsonObject { put("role", "system"); put("content", ImageChange.DESCRIBE) },
             userImageMessage(words, Base64.getEncoder().encodeToString(photo)),
         ))
-        val prompt = ImageChange.clean(Rh(s).converse(looker(chatModel), msgs, null, SESSION, "interactive", 900, Tally(8_000)).first)
+        val prompt = ImageChange.clean(Rh(s, ephemeral = ephemeral, proxyUrl = proxyUrl).converse(looker(chatModel), msgs, null, SESSION, "interactive", 900, Tally(8_000)).first)
         if (prompt.isBlank()) throw RhException("The photo could not be put into words. Try again.")
         return Redraw(prompt, current, n, Made(how = Made.DESCRIBED, from = src.message, words = words, photo = true))
     }

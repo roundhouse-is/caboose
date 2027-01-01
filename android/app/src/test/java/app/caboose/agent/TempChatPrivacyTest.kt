@@ -557,4 +557,75 @@ class TempChatPrivacyTest {
         assertTrue(first !== rotated)
         assertEquals(listOf("", "http://127.0.0.1:8080"), created)
     }
+
+    @Test fun readOutPageHonorsTempPageReadingLocalOnlyAndReaderFallbacks() = runBlocking {
+        val prevHost = PageReading.host
+        var freeCalled = false
+        var kagiCalled = false
+        MockWebServer().use { server ->
+            server.start()
+            val url = server.url("/article").toString()
+            server.enqueue(MockResponse().setResponseCode(200).setHeader("Content-Type", "text/html").setBody("<title>Hi</title><body><p>Public article text for the test.</p></body>"))
+            PageReading.host = object : PageReading.Host {
+                override val settings: Settings = Settings()
+                override suspend fun look(model: String, system: String, user: String, jpeg: ByteArray): String = ""
+                override suspend fun image(url: String): ByteArray? = null
+                override fun isPublic(url: String): Boolean = true
+                override fun kagiSignedIn(): Boolean = true
+                override suspend fun kagiRead(url: String): String? { kagiCalled = true; return "kagi text" }
+                override suspend fun freeRead(kind: SearchKind, url: String, ephemeral: Boolean, proxyUrl: String): String? {
+                    freeCalled = true
+                    return "reader text"
+                }
+                override suspend fun phone(url: String, ephemeral: Boolean, proxyUrl: String): Web.Page =
+                    if (url.endsWith("/blocked")) throw PageAnswered(403)
+                    else Web.page(url, ephemeral = ephemeral, proxyUrl = proxyUrl)
+                override suspend fun article(url: String, title: String, text: String): Boolean = true
+            }
+            try {
+                val pageOffEnv = ToolEnv(
+                    ctx, tempDb, prefs, {}, temporary = true,
+                    tempSwitches = TempChatSwitches(pageReading = false, researchAndTools = true),
+                )
+                try {
+                    ReadOut.page(url, pageOffEnv)
+                    fail("Expected ReadOut.page to reject when pageReading is off")
+                } catch (e: RhException) {
+                    assertEquals("Page reading is off for this temporary chat.", e.message)
+                }
+
+                val localOnlyEnv = ToolEnv(
+                    ctx, tempDb, prefs, {}, temporary = true,
+                    tempSwitches = TempChatSwitches(pageReading = true, localOnly = true),
+                )
+                try {
+                    ReadOut.page(url, localOnlyEnv)
+                    fail("Expected ReadOut.page to reject when localOnly is on")
+                } catch (e: RhException) {
+                    assertEquals("Page reading is off for this temporary chat.", e.message)
+                }
+                assertEquals(0, server.requestCount)
+
+                val allowEnv = ToolEnv(
+                    ctx, tempDb, prefs, {}, temporary = true,
+                    tempSwitches = TempChatSwitches(pageReading = true, readerFallbacks = false),
+                )
+                val words = ReadOut.page(url, allowEnv)
+                assertTrue("Public article text" in words.text)
+                val req = server.takeRequest()
+                assertEquals("no-store", req.getHeader("Cache-Control"))
+                assertEquals("1", req.getHeader("DNT"))
+
+                try {
+                    ReadOut.page(server.url("/blocked").toString(), allowEnv)
+                    fail("Expected PageFault when fallbacks are disabled")
+                } catch (_: ReadOut.PageFault) {
+                    assertFalse(freeCalled)
+                    assertFalse(kagiCalled)
+                }
+            } finally {
+                PageReading.host = prevHost
+            }
+        }
+    }
 }

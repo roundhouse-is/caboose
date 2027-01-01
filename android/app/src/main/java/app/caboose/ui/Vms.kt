@@ -816,6 +816,13 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         val docs = docsOf(attach)
         val tSession = temp
         val sw = tSession?.let { it.privacy?.switches?.value ?: TempChatPrivacy.forChat(prefs.value) }
+        if (mode == "Image" && tSession != null && sw != null && (sw.localOnly || !sw.researchAndTools)) {
+            notice.tryEmit(
+                if (sw.localOnly) "Images are off while Local only is on."
+                else "Images are off while research and tools are off in this temporary chat.",
+            )
+            return false
+        }
         val rawQuoted = Quote.join(about, typed)
         val safeTyped: String
         val safeQuoted: String
@@ -1213,7 +1220,12 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     val drawing get() = Turns.drawing
 
     /** [s] is the chat the drawing is for. What is said of it goes there, whichever chat is open. */
-    private fun maker(s: Here) = ImageMaker(prefs.value, note = { n -> s.live.update { it?.copy(working = "Drawing", note = n) } })
+    private fun maker(s: Here) = ImageMaker(
+        prefs.value,
+        ephemeral = s.temp,
+        proxyUrl = if (s.temp) prefs.value.tempProxyUrl else "",
+        note = { n -> s.live.update { it?.copy(working = "Drawing", note = n) } },
+    )
     private fun now(s: Here, working: String, note: String = s.live.value?.note.orEmpty()) { s.live.value = LiveTurn(working = working, note = note) }
 
     /** Works out what [a] refers to, then draws it. */
@@ -1362,7 +1374,11 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     fun turn(at: Int?) { var i = 0; attached.value = attached.value.map { if (it is Attachment.Image) it.copy(turned = i++ == at) else it } }
 
     /** How many pictures the model takes that would change [from], or a photo with null, that one included. 0 when the server cannot change any. Asked without sending one. */
-    suspend fun picturesTaken(from: Source?): Int = withContext(Dispatchers.Default) { try { ImageMaker(prefs.value).most(from?.model) } catch (_: RhException) { 0 } }
+    suspend fun picturesTaken(from: Source?): Int {
+        val isTemp = temp != null
+        val proxyUrl = if (isTemp) prefs.value.tempProxyUrl else ""
+        return withContext(Dispatchers.Default) { try { ImageMaker(prefs.value, ephemeral = isTemp, proxyUrl = proxyUrl).most(from?.model) } catch (_: RhException) { 0 } }
+    }
 
     // ----- another answer -----
 
@@ -1781,9 +1797,10 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
      */
     private fun readOut(m: Message?, answer: Message?) {
         val s = here(); val clips = temp?.files
+        val sw = if (s.temp) temp?.privacy?.switches?.value ?: TempChatPrivacy.forChat(prefs.value) else null
         viewModelScope.launch(Dispatchers.IO) {
             val chat = m?.conversationId ?: answer?.conversationId ?: return@launch
-            val env = ToolEnv(ctx, s.db, prefs, {}, chat = chat, temporary = s.temp, tempDir = clips?.dir)
+            val env = ToolEnv(ctx, s.db, prefs, {}, chat = chat, temporary = s.temp, tempDir = clips?.dir, tempSwitches = sw)
             try {
                 if (WhoSpeaks.now(prefs.value).isEmpty()) { notice.tryEmit("Neither your server nor this phone has a voice."); return@launch }
                 val w = if (answer != null) ReadOut.words(answer).let { x -> CardsAside.aloud(answer, CardsAside.look(ctx)).let { r -> if (r.isEmpty()) x else ReadOut.Words(x.title, x.text + "\n\n" + r, x.source) } } else ReadOut.words(ReadOut.of(m!!)!!, env)
