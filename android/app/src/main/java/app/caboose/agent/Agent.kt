@@ -1213,7 +1213,11 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         /** What only waits for a tap is not done, whatever the model says aloud of it. */
         private suspend fun waits() {
             if (!spoken || steps.none { it.status == "done" && app.caboose.surfaces.PhoneStart.waiting(it.result) != null }) return
-            val right = app.caboose.surfaces.PhoneStart.aloud(text.toString(), steps)
+            val was = text.toString()
+            val right = if (was.trimStart().startsWith("Not done yet. Tap the notification to ") &&
+                steps.any { it.status == "done" && it.risk != "read" && app.caboose.surfaces.PhoneStart.waiting(it.result) == null }
+            ) was else app.caboose.surfaces.PhoneStart.aloud(was, steps)
+            if (right == was) return
             unsay(); say(right); text = StringBuilder(right)
         }
 

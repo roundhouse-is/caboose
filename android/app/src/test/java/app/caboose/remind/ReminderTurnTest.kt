@@ -410,6 +410,30 @@ class ReminderTurnTest {
         assertEquals("Not done yet. Tap the notification to start a timer for 720 seconds.", heard.first)
     }
 
+    /** A spoken two-action turn whose reply already begins with the waiting notice is not prefixed twice. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun aWaitingTimerWithReminderDoesNotDuplicateNotice() = runBlocking {
+        org.robolectric.Shadows.shadowOf(ctx).grantPermissions("android.permission.POST_NOTIFICATIONS")
+        claims = false; plain = true
+        val process = androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle as androidx.lifecycle.LifecycleRegistry
+        val was = process.currentState
+        fun setState(s: androidx.lifecycle.Lifecycle.State) {
+            androidx.arch.core.executor.ArchTaskExecutor.getInstance().setDelegate(object : androidx.arch.core.executor.TaskExecutor() {
+                override fun executeOnDiskIO(r: Runnable) = r.run()
+                override fun postToMainThread(r: Runnable) = r.run()
+                override fun isMainThread() = true
+            })
+            try { process.currentState = s } finally { androidx.arch.core.executor.ArchTaskExecutor.getInstance().setDelegate(null) }
+        }
+        val reply = "Not done yet. Tap the notification to start a timer for 720 seconds. Your reminder is set."
+        setState(androidx.lifecycle.Lifecycle.State.CREATED)
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        val heard = try { spoken("Set a timer for twelve minutes and remind me tomorrow at 9 AM to water the fern", "timer:720", "T09:00", reply) }
+        finally { Dispatchers.resetMain(); setState(maxOf(was, androidx.lifecycle.Lifecycle.State.CREATED)) }
+        assertEquals(1, held().size)
+        assertEquals(reply, heard.first)
+    }
+
     /** A spoken 09:00 reminder whose model reply says 9 PM is corrected to 9 AM. */
     @Test fun aSpokenNineAmReminderDoesNotSayNinePm() = runBlocking {
         claims = false; plain = true
