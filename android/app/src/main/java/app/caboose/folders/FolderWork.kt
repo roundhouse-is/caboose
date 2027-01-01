@@ -2505,7 +2505,11 @@ class FolderWork(
     /** Marks a full-pay-then-refund bill as refunded (or back to waiting). Gives the step as it was, for Undo with [undo]. */
     suspend fun refundReceived(id: Long, entry: Long, received: Boolean = true): FolderEntry? = writing.withLock {
         val at = clock(); val day = Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
-        val old = dao.entriesOnce(id).firstOrNull { it.id == entry && !it.gone } ?: return@withLock null
+        val all = dao.entriesOnce(id).filter { !it.gone }
+        val group = BillJoin.groups(all.mapNotNull { e -> FolderBill.of(e)?.let { e to it } })
+            .firstOrNull { g -> g.all.any { it.id == entry } }
+        val targetId = group?.all?.lastOrNull { it.info.isRefundCase }?.id ?: entry
+        val old = all.firstOrNull { it.id == targetId } ?: return@withLock null
         val info = FolderBill.of(old) ?: return@withLock null
         if (!info.isRefundCase) return@withLock null
         val nextState = when {

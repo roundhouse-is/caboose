@@ -113,10 +113,12 @@ object BillPaid {
      * to pay is a part, and the rest stays open. Gives the way back, or null when Your bills has no such open bill.
      */
     suspend fun tell(ctx: Context, n: BillNote, on: LocalDate? = null, shelf: Shelf? = null): (suspend () -> Unit)? {
-        val a = (shelf ?: shelf(ctx)).of(n); val c = a.bill?.takeIf { a.say == Say.open && a.kept } ?: return null; val w = FolderDesk.work(ctx); val f = a.folder
-        val sum = BillTotals.cents(n.bill.amount.orEmpty()); val owed = BillTotals.cents(c.info.amount)
+        val a = (shelf ?: shelf(ctx)).of(n); val c = a.bill?.takeIf { a.say == Say.open && a.kept } ?: return null
+        if (c.info.unstatedShare || c.info.shareCurrencyMismatch) return null
+        val w = FolderDesk.work(ctx); val f = a.folder
+        val sum = BillTotals.cents(n.bill.amount.orEmpty()); val owed = BillTotals.cents(c.info.payableAmount)
         // Nobody can say how much of a sum in another currency that is.
-        if (!n.bill.currency.isNullOrEmpty() && c.info.currency.isNotEmpty() && !n.bill.currency.equals(c.info.currency, true)) return null
+        if (!n.bill.currency.isNullOrEmpty() && c.info.payableCurrency.isNotEmpty() && !n.bill.currency.equals(c.info.payableCurrency, true)) return null
         if (sum != null && owed != null && sum < owed) return w.partBill(f, c.id, n.bill.amount!!)?.let { old -> { FolderDesk.work(ctx).undo(f, entries = listOf(old)) } }
         val ids = if (on != null) listOfNotNull(w.paidOn(f, a.step, on)) else if (c.unknown) w.oldPaid(f, setOf(c.id)) else listOfNotNull(FolderCare(w).done(f, c.id))
         return if (ids.isEmpty()) null else ({ FolderDesk.work(ctx).untell(f, ids) })

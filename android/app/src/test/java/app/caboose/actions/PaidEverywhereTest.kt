@@ -27,6 +27,8 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -202,5 +204,44 @@ class PaidEverywhereTest {
     }
     @Test fun notABill() = runBlocking {
         bill(); card(); FolderDesk.work(ctx).decide(f, paper, false); assertEquals(0, rows().size); assertEquals(0, morning().size)
+    }
+    @Test fun splitBillCardClosesCaseAndShowsShareNoteAndButton() = runBlocking {
+        val i = FolderBill.Info(
+            payee = "Lantern Law", amount = "1840.00", currency = "EUR", due = "$today",
+            reference = "LL-204", number = "LL-204", section = "one_off", how = "model",
+            totalAmount = "1840.00", ownerShare = "150.00", ownerShareCurrency = "EUR",
+            shareStated = true, insurerInvolved = true, insurerName = "ClearGuard Legal",
+        )
+        val at = System.currentTimeMillis() - 86_400_000
+        f = folders.insert(Folder(name = "Your bills", state = Folder.KEPT, kind = Folder.BILLS, createdAt = at, checkedAt = at, seenAt = at))
+        paper = folders.insertMail(FolderMail(folderId = f, account = "", box = "", uid = 0, sender = "", subject = "Lantern Law", at = at, text = "Bill", place = FolderMail.IN, readAt = at, paper = FolderMail.CAMERA))
+        step = folders.insertEntries(listOf(FolderEntry(folderId = f, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(i), due = i.due, quote = "Bill", sourceId = paper, at = at, plan = FolderBill.write(i)))).single()
+        val row = rows().single()
+        assertEquals("Your part of 1,840.00 EUR. Insurer pays the rest.", row.note)
+        assertEquals("I paid 150.00 EUR", row.button)
+        card(amount = "150.00", number = "LL-204", noted = true)
+        val undo = BillPaid.tell(ctx, note())
+        assertNotNull(undo)
+        assertEquals(false, case().open)
+        assertEquals(0, rows().size)
+        undo!!()
+        assertEquals(true, case().open)
+    }
+    @Test fun unstatedAndMismatchedShareBlockTellAndSuppressFullSumRows() = runBlocking {
+        for (i in listOf(
+            FolderBill.Info("Lantern Law", "1840.00", "EUR", "$today", reference = "LL-409", number = "LL-409", totalAmount = "1840.00", insurerInvolved = true, shareStated = false),
+            FolderBill.Info("Lantern Law", "1840.00", "EUR", "$today", reference = "LL-411", number = "LL-411", totalAmount = "1840.00", ownerShare = "150.00", ownerShareCurrency = "USD", insurerInvolved = true, shareStated = true),
+        )) {
+            val at = System.currentTimeMillis() - 86_400_000
+            f = folders.insert(Folder(name = "Your bills", state = Folder.KEPT, kind = Folder.BILLS, createdAt = at, checkedAt = at, seenAt = at))
+            paper = folders.insertMail(FolderMail(folderId = f, account = "", box = "", uid = 0, sender = "", subject = "Lantern Law", at = at, text = "Bill", place = FolderMail.IN, readAt = at, paper = FolderMail.CAMERA))
+            step = folders.insertEntries(listOf(FolderEntry(folderId = f, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(i), due = i.due, quote = "Bill", sourceId = paper, at = at, plan = FolderBill.write(i)))).single()
+            card(amount = "1840.00", number = i.number, noted = true)
+            assertNull(BillPaid.tell(ctx, note()))
+            assertTrue(case().open)
+            assertEquals(emptyList<ActionRow>(), rows())
+            assertEquals(emptyList<String>(), morning())
+            tidy()
+        }
     }
 }

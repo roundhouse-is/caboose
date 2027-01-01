@@ -46,7 +46,7 @@ object BillTotals {
         // Non-zero insurer rest across the month's split bills and insurer-pays-all bills, never mixing currencies.
         val insurerAllInMonth = cases.filter { c ->
             c.info.isInsurerPaysAll && !c.info.check && c.compare == null &&
-                (c.due?.let { YearMonth.from(it) <= here } == true || c.paid?.let { YearMonth.from(it) == here } == true)
+                (c.due?.let { YearMonth.from(it) == here } == true || c.paid?.let { YearMonth.from(it) == here } == true)
         }
         val insurerRest = (open + paid + insurerAllInMonth).distinctBy { it.id }
             .filter { !it.info.check && it.compare == null && it.info.currency.isNotEmpty() }

@@ -399,11 +399,17 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
     }
     private fun order(e: FolderEntry) = HealthOrders.order(e.value.ifBlank { e.words }, HealthOrders.parseInfo(e), region, closedRanges, s.patient, trips)
 
-    /** The steps of medical bills, which no notice names. Read only when a notice is about a bill. */
-    private val medical: Set<Long> by lazy { BillCases.of(s, zone, today).filter { it.medical }.flatMapTo(HashSet()) { c -> c.papers.map { it.step } + c.id } }
+    /** The cases of the folder, read lazily only when a notice is about a bill. */
+    private val cases: List<BillCase> by lazy { BillCases.of(s, zone, today) }
+    /** The steps of medical bills, which no notice names. */
+    private val medical: Set<Long> by lazy { cases.filter { it.medical }.flatMapTo(HashSet()) { c -> c.papers.map { it.step } + c.id } }
+    private fun effectiveInfo(e: FolderEntry, i: FolderBill.Info): FolderBill.Info =
+        cases.firstOrNull { c -> c.id == e.id || c.papers.any { it.step == e.id } }?.info ?: i
     private fun unnamed(e: FolderEntry, i: FolderBill.Info) = i.section == BillSections.MEDICAL || i.lock || e.id in medical
     /** "Water works, 84.20 EUR, due today", or the question whether it is paid. */
-    private fun bill(e: FolderEntry, i: FolderBill.Info, asks: Boolean): String = (if (asks) MorningWords::paid else MorningWords::bill)(MailText.header(i.from), FolderBill.sum(i).orEmpty(), FolderCheck.date(e.due), today, unnamed(e, i))
+    private fun bill(e: FolderEntry, i: FolderBill.Info, asks: Boolean): String = effectiveInfo(e, i).let { eff ->
+        (if (asks) MorningWords::paid else MorningWords::bill)(MailText.header(eff.from), FolderBill.sum(eff).orEmpty(), FolderCheck.date(e.due), today, unnamed(e, eff))
+    }
 
     fun words(n: Nudge): String {
         if (n.kind == Nudge.Kind.Medicine) {

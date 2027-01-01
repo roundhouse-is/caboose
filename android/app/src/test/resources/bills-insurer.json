@@ -1026,6 +1026,24 @@
       "expectInNeeds": true,
       "expectInNext": false,
       "expectRemind": ""
+    },
+    {
+      "id": "reminder-paid-by-receipt",
+      "ownerShare": "150.00",
+      "wholeBill": "1840.00",
+      "reminderAmount": "1840.00",
+      "currency": "EUR",
+      "insurerName": "ClearGuard Legal",
+      "paidDay": "2026-12-29",
+      "paidByReceipt": true,
+      "receiptCurrency": "EUR",
+      "expectOpen": false,
+      "expectState": "Sender asks for the rest: 1,690.00 EUR.",
+      "expectLamp": "",
+      "expectFeeCents": 0,
+      "expectInNeeds": true,
+      "expectInNext": false,
+      "expectRemind": ""
     }
   ]
 }

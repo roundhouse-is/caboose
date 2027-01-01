@@ -144,6 +144,11 @@ class BillInsurerUiStateTest {
             totalAmount = "980.00", ownerShare = "0.00", ownerShareCurrency = "EUR",
             shareStated = true, insurerInvolved = true, insurerName = "Roadway Cover",
         ), null, scToday)
+        val insurerAllPrevMonth = BillCases.case(6L, FolderBill.Info(
+            payee = "Old Glass Co", amount = "1000.00", currency = "EUR", due = "2026-11-15",
+            totalAmount = "1000.00", ownerShare = "0.00", ownerShareCurrency = "EUR",
+            shareStated = true, insurerInvolved = true, insurerName = "Roadway Cover",
+        ), null, scToday)
         val unstated = BillCases.case(3L, FolderBill.Info(
             payee = "ClearGuard Matter", amount = "1840.00", currency = "EUR", due = "2026-12-30",
             totalAmount = "1840.00", insurerInvolved = true, shareStated = false,
@@ -162,7 +167,7 @@ class BillInsurerUiStateTest {
             refundInsurer = "MediSafe Health", refundState = FolderBill.REFUND_UNSTATED,
         ), LocalDate.parse("2026-11-28"), scToday)
 
-        val m = BillTotals.month(listOf(splitOpen, insurerAll, unstated, refundExpected, refundUnstated), scToday)
+        val m = BillTotals.month(listOf(splitOpen, insurerAll, insurerAllPrevMonth, unstated, refundExpected, refundUnstated), scToday)
         assertEquals(sc.moneyMap("due"), m.due.associate { it.currency to it.cents })
         assertEquals(sc.moneyMap("settled"), m.settled.associate { it.currency to it.cents })
         assertEquals(sc.moneyMap("insurerRest"), m.insurerRest.associate { it.currency to it.cents })
@@ -216,11 +221,22 @@ class BillInsurerUiStateTest {
             val m1 = paper(1L, ms(LocalDate.of(2026, 12, 21)), "Invoice LL-204")
             val m2 = paper(2L, ms(LocalDate.of(2027, 1, 28)), "Reminder 1 LL-204")
             val s1 = FolderEntry(id = 1L, folderId = 1L, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(invInfo), due = invInfo.due, quote = "Inv", source = FolderEntry.MAIL, sourceId = m1.id, at = m1.at, plan = FolderBill.write(invInfo))
-            val done = FolderEntry(id = 2L, folderId = 1L, kind = "event", label = FolderEntry.DONE, words = FolderState.did(s1.words), quote = "Done", source = FolderEntry.SAID, sourceId = -ms(paidDay, 12), at = ms(paidDay, 12), fix = FolderEntry.MINE, fixedAt = ms(paidDay, 12), plan = BillMail.writePaid(BillMail.PaidProof(day = "$paidDay", step = s1.id)))
+            val byReceipt = o.bool("paidByReceipt")
+            val paidEntry = if (byReceipt) {
+                val recInfo = FolderBill.Info(
+                    payee = "Lantern Law", amount = o.str("ownerShare"), currency = o.str("receiptCurrency").ifEmpty { cur },
+                    paper = BillPaper.RECEIPT, paid = "$paidDay", number = "LL-204",
+                    join = BillJoin.NEW, part = s1.id, rule = 1,
+                )
+                FolderEntry(id = 2L, folderId = 1L, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(recInfo), quote = "Receipt", source = FolderEntry.MAIL, sourceId = 3L, at = ms(paidDay, 12), plan = FolderBill.write(recInfo))
+            } else {
+                FolderEntry(id = 2L, folderId = 1L, kind = "event", label = FolderEntry.DONE, words = FolderState.did(s1.words), quote = "Done", source = FolderEntry.SAID, sourceId = -ms(paidDay, 12), at = ms(paidDay, 12), fix = FolderEntry.MINE, fixedAt = ms(paidDay, 12), plan = BillMail.writePaid(BillMail.PaidProof(day = "$paidDay", step = s1.id)))
+            }
             val s2 = FolderEntry(id = 3L, folderId = 1L, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(remInfo), due = remInfo.due, quote = "Rem", source = FolderEntry.MAIL, sourceId = m2.id, at = m2.at, plan = FolderBill.write(remInfo))
+            val mails = if (byReceipt) listOf(m1, paper(3L, ms(paidDay, 12), "Receipt LL-204"), m2) else listOf(m1, m2)
 
             val remDay = LocalDate.of(2027, 1, 29)
-            val state = FolderState(listOf(m1, m2), FolderState.settle(listOf(s1, done, s2), listOf(m1, m2), zone), zone, today = remDay)
+            val state = FolderState(mails, FolderState.settle(listOf(s1, paidEntry, s2), mails, zone), zone, today = remDay)
             val c = BillCases.of(state, zone, remDay).single()
             assertEquals("$id open", o.bool("expectOpen"), c.open)
             assertEquals("$id state", o.str("expectState"), c.state)
@@ -314,5 +330,122 @@ class BillInsurerUiStateTest {
         val encoded = json.parseToJsonElement(FolderBill.write(legacy)).jsonObject
         assertFalse("shareSource" in encoded)
         assertFalse("refundReceivedDay" in encoded)
+    }
+
+    @Test fun `mismatched currency receipt and blank share do not satisfy ownerPaid`() {
+        val paidDay = LocalDate.of(2026, 12, 29)
+        val remDay = LocalDate.of(2027, 1, 29)
+        val invInfo = FolderBill.Info(
+            payee = "Lantern Law", amount = "1840.00", currency = "EUR", due = "2027-01-12",
+            account = "DE89370400440532013000", number = "LL-204", totalAmount = "1840.00",
+            ownerShare = "150.00", ownerShareCurrency = "EUR", shareStated = true, insurerInvolved = true,
+        )
+        val badCurReceipt = FolderBill.Info(
+            payee = "Lantern Law", amount = "150.00", currency = "USD",
+            paper = BillPaper.RECEIPT, paid = "$paidDay", number = "LL-204",
+            join = BillJoin.NEW, part = 1L, rule = 1,
+        )
+        val remInfo = FolderBill.Info(
+            payee = "Lantern Law", amount = "1840.00", currency = "EUR", due = "2027-01-28",
+            account = "DE89370400440532013000", number = "LL-204",
+            kind = BillJoin.REMINDER, word = "Reminder 1", join = BillJoin.SAME, into = 1L, rule = 1,
+        )
+        val mails = listOf(
+            paper(1L, ms(LocalDate.of(2026, 12, 21)), "Inv"),
+            paper(2L, ms(paidDay, 12), "USD receipt"),
+            paper(3L, ms(LocalDate.of(2027, 1, 28)), "Rem"),
+        )
+        val s1 = FolderEntry(id = 1L, folderId = 1L, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(invInfo), due = invInfo.due, quote = "Inv", source = FolderEntry.MAIL, sourceId = 1L, at = mails[0].at, plan = FolderBill.write(invInfo))
+        val rec = FolderEntry(id = 2L, folderId = 1L, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(badCurReceipt), quote = "Rec", source = FolderEntry.MAIL, sourceId = 2L, at = mails[1].at, plan = FolderBill.write(badCurReceipt))
+        val s2 = FolderEntry(id = 3L, folderId = 1L, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(remInfo), due = remInfo.due, quote = "Rem", source = FolderEntry.MAIL, sourceId = 3L, at = mails[2].at, plan = FolderBill.write(remInfo))
+        val state = FolderState(mails, FolderState.settle(listOf(s1, rec, s2), mails, zone), zone, today = remDay)
+        val c = BillCases.of(state, zone, remDay).single()
+        assertNull(c.insurerReminder)
+        assertTrue(c.open)
+    }
+
+    @Test fun `unpaid split reminder preserves ownerShare and non-settled refund stays out of openSteps`() {
+        val invInfo = FolderBill.Info(
+            payee = "Lantern Law", amount = "1840.00", currency = "EUR", due = "2027-01-12",
+            account = "DE89370400440532013000", number = "LL-204", totalAmount = "1840.00",
+            ownerShare = "150.00", ownerShareCurrency = "EUR", shareQuote = "Your part is 150.00 EUR.",
+            shareSourceMail = 1L, insurerInvolved = true, shareStated = true, insurerName = "ClearGuard Legal",
+        )
+        val remInfo = FolderBill.Info(
+            payee = "Lantern Law", amount = "1840.00", currency = "EUR", due = "2027-01-20",
+            account = "DE89370400440532013000", number = "LL-204",
+            kind = BillJoin.REMINDER, word = "Reminder 1", join = BillJoin.SAME, into = 1L, rule = 1,
+        )
+        val m1 = paper(1L, ms(LocalDate.of(2026, 12, 21)), "Inv")
+        val m2 = paper(2L, ms(LocalDate.of(2027, 1, 15)), "Rem")
+        val s1 = FolderEntry(id = 1L, folderId = 1L, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(invInfo), due = invInfo.due, quote = "Inv", source = FolderEntry.MAIL, sourceId = 1L, at = m1.at, plan = FolderBill.write(invInfo))
+        val s2 = FolderEntry(id = 2L, folderId = 1L, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(remInfo), due = remInfo.due, quote = "Rem", source = FolderEntry.MAIL, sourceId = 2L, at = m2.at, plan = FolderBill.write(remInfo))
+        val remDay = LocalDate.of(2027, 1, 20)
+        val state = FolderState(listOf(m1, m2), FolderState.settle(listOf(s1, s2), listOf(m1, m2), zone), zone, today = remDay)
+        val open = state.openSteps.single()
+        assertEquals("Pay Lantern Law, 150.00 EUR", open.words)
+        assertEquals("150.00", FolderBill.of(open)!!.ownerShare)
+        val remind = FolderRemind(state, FolderTold(), 0L, remDay.atTime(9, 0).atZone(zone))
+        val turnLines = remind.lines(remind.all.filter { it.kind == Nudge.Kind.Turn && it.rings && it.due(remDay.atTime(9, 0).atZone(zone)) })
+        assertEquals(listOf("Lantern Law, 150.00 EUR, due today"), turnLines)
+        val changeLines = remind.lines(remind.all.filter { it.kind == Nudge.Kind.Change && it.rings && it.due(remDay.atTime(9, 0).atZone(zone)) })
+        assertTrue(changeLines.isNotEmpty() && changeLines.all { "150.00 EUR" in it && "1,840.00" !in it })
+
+        val refundInvoice = FolderBill.Info(
+            payee = "Cedar Physio", amount = "420.00", currency = "EUR", due = "2026-12-30",
+            paper = BillPaper.PAY, totalAmount = "420.00", insurerInvolved = true,
+            paidFull = true, cashPaid = "420.00", cashPaidCurrency = "EUR",
+            refundExpected = "336.00", refundCurrency = "EUR", refundInsurer = "MediSafe Health",
+            refundState = FolderBill.REFUND_EXPECTED,
+        )
+        val rm = paper(1L, ms(today), "Refund bill")
+        val rs = FolderEntry(id = 10L, folderId = 1L, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(refundInvoice), due = refundInvoice.due, quote = "Paid", source = FolderEntry.MAIL, sourceId = 1L, at = rm.at, plan = FolderBill.write(refundInvoice))
+        val rState = FolderState(listOf(rm), listOf(rs), zone, today = today)
+        assertTrue(rState.openSteps.isEmpty())
+        val rRemind = FolderRemind(rState, FolderTold(), 0L, today.atTime(9, 0).atZone(zone))
+        assertTrue(rRemind.all.none { it.kind == Nudge.Kind.Turn })
+    }
+
+    @Test fun `multi-paper refundReceived updates refund paper and answerShare keeps earlier evidence`() = runBlocking {
+        val dao = FakeFolders()
+        val work = FolderWork(dao, { emptyList() }, { error("no model") }, clock = { ms(today, 12) }, zone = zone)
+        val fid = work.bills()
+        val m1 = dao.insertMail(paper(0L, ms(today.minusDays(2)), "ClearGuard Legal: Your deductible is 150.00 EUR.").copy(folderId = fid))
+        val m2 = dao.insertMail(paper(0L, ms(today.minusDays(1)), "Reminder LL-204").copy(folderId = fid))
+        val ref1 = FolderBill.Info(
+            payee = "Cedar Physio", amount = "420.00", currency = "EUR",
+            paper = BillPaper.PAID, paid = "2026-12-28", number = "CP-1", totalAmount = "420.00",
+            insurerInvolved = true, paidFull = true, cashPaid = "420.00", cashPaidCurrency = "EUR",
+            refundExpected = "336.00", refundCurrency = "EUR", refundInsurer = "MediSafe Health",
+            refundState = FolderBill.REFUND_EXPECTED,
+        )
+        val r1 = dao.insertEntries(listOf(FolderEntry(folderId = fid, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(ref1), quote = "Paid", source = FolderEntry.MAIL, sourceId = m1, at = ms(today.minusDays(2)), plan = FolderBill.write(ref1)))).single()
+        val ref2 = FolderBill.Info(payee = "Cedar Physio", amount = "420.00", currency = "EUR", number = "CP-1", kind = BillJoin.REMINDER, join = BillJoin.SAME, into = r1, rule = 1)
+        val r2 = dao.insertEntries(listOf(FolderEntry(folderId = fid, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(ref2), quote = "Rem", source = FolderEntry.MAIL, sourceId = m2, at = ms(today.minusDays(1)), plan = FolderBill.write(ref2)))).single()
+        val oldRef = work.refundReceived(fid, r2, received = true)!!
+        assertEquals(r1, oldRef.id)
+        val refState = FolderState(dao.mailsOnce(fid), dao.entriesOnce(fid), zone, today = today)
+        assertEquals(FolderBill.REFUND_RECEIVED, BillCases.of(refState, zone, today).single().info.refundState)
+        work.undo(fid, entries = listOf(oldRef))
+        val refReverted = FolderState(dao.mailsOnce(fid), dao.entriesOnce(fid), zone, today = today)
+        assertEquals(FolderBill.REFUND_EXPECTED, BillCases.of(refReverted, zone, today).single().info.refundState)
+
+        val split1 = FolderBill.Info(
+            payee = "Lantern Law", amount = "1840.00", currency = "EUR", due = "2027-01-12", number = "LL-204",
+            totalAmount = "1840.00", ownerShare = "150.00", ownerShareCurrency = "EUR",
+            shareQuote = "Your deductible is 150.00 EUR.", shareSourceMail = m1,
+            insurerInvolved = true, shareStated = true, insurerName = "ClearGuard Legal",
+        )
+        val s1 = dao.insertEntries(listOf(FolderEntry(folderId = fid, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(split1), due = split1.due, quote = "Inv", source = FolderEntry.MAIL, sourceId = m1, at = ms(today.minusDays(2)), plan = FolderBill.write(split1)))).single()
+        val split2 = FolderBill.Info(payee = "Lantern Law", amount = "1840.00", currency = "EUR", due = "2027-01-20", number = "LL-204", kind = BillJoin.REMINDER, join = BillJoin.SAME, into = s1, rule = 1)
+        val s2 = dao.insertEntries(listOf(FolderEntry(folderId = fid, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(split2), due = split2.due, quote = "Rem", source = FolderEntry.MAIL, sourceId = m2, at = ms(today.minusDays(1)), plan = FolderBill.write(split2)))).single()
+        work.answerShare(fid, s2, FolderBill.SHARE_PART, "200.00")!!
+        val sState = FolderState(dao.mailsOnce(fid), dao.entriesOnce(fid), zone, today = today)
+        val sc = BillCases.of(sState, zone, today).first { it.id == s2 }
+        assertEquals("200.00", sc.info.ownerShare)
+        assertEquals(FolderBill.SHARE_PERSON, sc.info.shareSource)
+        assertEquals("Your deductible is 150.00 EUR.", sc.info.shareQuote)
+        assertEquals(m1, sc.info.shareSourceMail)
+        assertEquals("ClearGuard Legal", sc.info.insurerName)
     }
 }

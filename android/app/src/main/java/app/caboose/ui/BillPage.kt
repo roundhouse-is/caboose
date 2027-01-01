@@ -164,22 +164,30 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
         val refundCase = c.info.isRefundCase
         val insRem = c.insurerReminder
         if (insurerInfo) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    when {
-                        refundCase -> if (c.info.refundState == FolderBill.REFUND_RECEIVED) "Refund received" else "Paid full - Refund expected"
-                        insRem != null -> "Insurer's turn"
-                        insurerAll -> "Insurer pays"
-                        unstated -> "Check share"
-                        c.info.shareCurrencyMismatch -> "Check share"
-                        split -> "Stated share"
-                        else -> "Insurer involved"
-                    },
-                    style = T.small.copy(fontWeight = FontWeight.Bold),
-                    color = C.text2,
-                    modifier = Modifier.weight(1f).padding(end = 8.dp).padding(top = 14.dp),
-                )
-                WhoPaysPill(label = if (refundCase) "Refund" else "Who pays") { whoPays = true }
+            val statusLabel = when {
+                refundCase -> if (c.info.refundState == FolderBill.REFUND_RECEIVED) "Refund received" else "Paid full - Refund expected"
+                insRem != null -> "Insurer's turn"
+                insurerAll -> "Insurer pays"
+                unstated -> "Check share"
+                c.info.shareCurrencyMismatch -> "Check share"
+                split -> "Stated share"
+                else -> "Insurer involved"
+            }
+            if (bigText()) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(statusLabel, style = T.small.copy(fontWeight = FontWeight.Bold), color = C.text2)
+                    WhoPaysPill(label = if (refundCase) "Refund" else "Who pays") { whoPays = true }
+                }
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(
+                        statusLabel,
+                        style = T.small.copy(fontWeight = FontWeight.Bold),
+                        color = C.text2,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp).padding(top = 14.dp),
+                    )
+                    WhoPaysPill(label = if (refundCase) "Refund" else "Who pays") { whoPays = true }
+                }
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

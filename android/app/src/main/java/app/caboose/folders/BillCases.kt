@@ -245,6 +245,82 @@ object BillCases {
     /** The case that a page about the bill of [step] shows: once that is joined to another bill as its copy, the case that holds both. */
     fun with(step: Long, cases: List<BillCase>): BillCase? = cases.firstOrNull { it.id == step } ?: cases.firstOrNull { c -> c.papers.any { it.step == step } }
 
+    internal fun shareItem(g: BillJoin.Group): BillJoin.Item? =
+        g.all.lastOrNull { it.info.shareSource == FolderBill.SHARE_PERSON }
+            ?: g.all.lastOrNull { it.info.isSplitShare || it.info.isInsurerPaysAll }
+            ?: g.all.lastOrNull { it.info.shareStated && !it.info.isRefundCase }
+
+    /** Carries insurer share, evidence metadata, or paid-full refund state across papers in [g] so reminders and edits never drop it. */
+    internal fun withGroupInsurer(
+        r: FolderBill.Info,
+        g: BillJoin.Group,
+        refundItem: BillJoin.Item? = g.all.lastOrNull { it.info.isRefundCase },
+        shareItem: BillJoin.Item? = shareItem(g),
+        insurerItem: BillJoin.Item? = g.all.lastOrNull { it.info.insurerInvolved && !it.info.isRefundCase },
+    ): FolderBill.Info {
+        if (refundItem != null && !r.isRefundCase) {
+            val src = refundItem.info
+            return r.copy(
+                totalAmount = r.totalAmount.ifEmpty { src.totalAmount },
+                insurerInvolved = true,
+                paidFull = src.paidFull,
+                cashPaid = src.cashPaid,
+                cashPaidCurrency = src.cashPaidCurrency,
+                refundExpected = src.refundExpected,
+                refundCurrency = src.refundCurrency,
+                refundInsurer = src.refundInsurer,
+                refundQuote = src.refundQuote,
+                refundSourceMail = src.refundSourceMail,
+                refundState = src.refundState,
+                refundReceivedDay = src.refundReceivedDay,
+            )
+        }
+        if (shareItem != null && !r.isRefundCase) {
+            val src = shareItem.info
+            val quoteItem = if (r.shareQuote.isNotEmpty()) null
+                else shareItem.takeIf { it.info.shareQuote.isNotEmpty() }
+                    ?: g.all.lastOrNull { !it.info.isRefundCase && it.info.shareStated && it.info.shareQuote.isNotEmpty() }
+                    ?: g.all.lastOrNull { !it.info.isRefundCase && it.info.shareQuote.isNotEmpty() }
+            val shareQuote = r.shareQuote.ifEmpty { quoteItem?.info?.shareQuote.orEmpty() }
+            val shareSourceMail = when {
+                r.shareSourceMail != 0L -> r.shareSourceMail
+                quoteItem != null && quoteItem.info.shareSourceMail != 0L -> quoteItem.info.shareSourceMail
+                src.shareSourceMail != 0L -> src.shareSourceMail
+                else -> g.all.lastOrNull { !it.info.isRefundCase && it.info.shareSourceMail != 0L }?.info?.shareSourceMail ?: 0L
+            }
+            val insurerName = r.insurerName
+                .ifEmpty { src.insurerName }
+                .ifEmpty { g.all.lastOrNull { !it.info.isRefundCase && it.info.insurerName.isNotEmpty() }?.info?.insurerName.orEmpty() }
+            val takeShare = r.shareSource != FolderBill.SHARE_PERSON && src.shareSource == FolderBill.SHARE_PERSON || !r.shareStated
+            return if (takeShare) r.copy(
+                totalAmount = src.totalAmount.ifEmpty { src.wholeBill },
+                ownerShare = src.ownerShare,
+                ownerShareCurrency = src.ownerShareCurrency,
+                shareQuote = shareQuote,
+                shareSourceMail = shareSourceMail,
+                insurerInvolved = true,
+                shareStated = src.shareStated,
+                insurerName = insurerName,
+                shareSource = src.shareSource,
+            ) else if (shareQuote != r.shareQuote || shareSourceMail != r.shareSourceMail || insurerName != r.insurerName) r.copy(
+                shareQuote = shareQuote,
+                shareSourceMail = shareSourceMail,
+                insurerName = insurerName,
+            ) else r
+        }
+        if (insurerItem != null && !r.insurerInvolved && !r.isRefundCase) {
+            val src = insurerItem.info
+            return r.copy(
+                totalAmount = r.totalAmount.ifEmpty { src.totalAmount },
+                insurerInvolved = true,
+                insurerName = r.insurerName.ifEmpty { src.insurerName },
+                shareQuote = r.shareQuote.ifEmpty { src.shareQuote },
+                shareSourceMail = if (r.shareSourceMail != 0L) r.shareSourceMail else src.shareSourceMail,
+            )
+        }
+        return r
+    }
+
     /**
      * The cases of a folder: the papers that [BillJoin] puts together are one case. A case whose newest step is no longer open was
      * paid, on the day the person said so or on the day its receipt or direct debit gives.
@@ -291,11 +367,17 @@ object BillCases {
             val userPaid = paidBy(state, newest)
             val prevPaid = userPaid ?: state.paidBefore(newest).maxByOrNull { it.at }
             val refundItem = g.all.lastOrNull { it.info.isRefundCase }
-            val shareItem = g.all.lastOrNull { it.info.shareSource == FolderBill.SHARE_PERSON }
-                ?: g.all.lastOrNull { it.info.isSplitShare || it.info.isInsurerPaysAll }
-                ?: g.all.lastOrNull { it.info.shareStated && !it.info.isRefundCase }
+            val shareItem = shareItem(g)
             val insurerItem = g.all.lastOrNull { it.info.insurerInvolved && !it.info.isRefundCase }
-            val receiptItem = g.payments.lastOrNull { p -> shareItem != null && p.at <= newest.at && BillTotals.cents(p.info.amount) == BillTotals.cents(shareItem.info.ownerShare) }
+            val receiptItem = g.all.lastOrNull { p ->
+                shareItem != null &&
+                    !shareItem.info.shareCurrencyMismatch &&
+                    p.info.paper in setOf(BillPaper.RECEIPT, BillPaper.PAID) &&
+                    p.at <= newest.at &&
+                    shareItem.info.ownerShareCurrency.isNotEmpty() &&
+                    p.info.currency.equals(shareItem.info.ownerShareCurrency, ignoreCase = true) &&
+                    BillTotals.cents(shareItem.info.ownerShare)?.let { it > 0L && it == BillTotals.cents(p.info.amount) } == true
+            }
             val insurerRem = if (refundItem == null && shareItem != null) BillJoin.insurerReminder(g, shareItem.info, ownerPaid = prevPaid != null || receiptItem != null) else null
             val isOpen = refundItem == null && insurerRem == null && shareItem?.info?.isInsurerPaysAll != true &&
                 !byPaper && last == null && (newest.id in open || (controller.info.paper == BillPaper.DEBIT && !effectiveAutoPay && userPaid == null))
@@ -315,52 +397,7 @@ object BillCases {
                 // The person named the bill, and a paper of it that came later has no such word.
                 .let { r -> if (r.named.isNotEmpty()) r else r.copy(named = g.all.lastOrNull { it.info.named.isNotEmpty() }?.info?.named.orEmpty()) }
                 // Carry insurer share or paid-full refund state from the owning paper so reminders never drop it.
-                .let { r ->
-                    when {
-                        refundItem != null && !r.isRefundCase -> {
-                            val src = refundItem.info
-                            r.copy(
-                                totalAmount = r.totalAmount.ifEmpty { src.totalAmount },
-                                insurerInvolved = true,
-                                paidFull = src.paidFull,
-                                cashPaid = src.cashPaid,
-                                cashPaidCurrency = src.cashPaidCurrency,
-                                refundExpected = src.refundExpected,
-                                refundCurrency = src.refundCurrency,
-                                refundInsurer = src.refundInsurer,
-                                refundQuote = src.refundQuote,
-                                refundSourceMail = src.refundSourceMail,
-                                refundState = src.refundState,
-                                refundReceivedDay = src.refundReceivedDay,
-                            )
-                        }
-                        shareItem != null && !r.isRefundCase && (r.shareSource != FolderBill.SHARE_PERSON && shareItem.info.shareSource == FolderBill.SHARE_PERSON || !r.shareStated) -> {
-                            val src = shareItem.info
-                            r.copy(
-                                totalAmount = src.totalAmount.ifEmpty { src.wholeBill },
-                                ownerShare = src.ownerShare,
-                                ownerShareCurrency = src.ownerShareCurrency,
-                                shareQuote = r.shareQuote.ifEmpty { src.shareQuote },
-                                shareSourceMail = if (r.shareSourceMail != 0L) r.shareSourceMail else src.shareSourceMail,
-                                insurerInvolved = true,
-                                shareStated = src.shareStated,
-                                insurerName = r.insurerName.ifEmpty { src.insurerName },
-                                shareSource = src.shareSource,
-                            )
-                        }
-                        insurerItem != null && !r.insurerInvolved && !r.isRefundCase -> {
-                            val src = insurerItem.info
-                            r.copy(
-                                totalAmount = r.totalAmount.ifEmpty { src.totalAmount },
-                                insurerInvolved = true,
-                                insurerName = r.insurerName.ifEmpty { src.insurerName },
-                                shareQuote = r.shareQuote.ifEmpty { src.shareQuote },
-                                shareSourceMail = if (r.shareSourceMail != 0L) r.shareSourceMail else src.shareSourceMail,
-                            )
-                        }
-                        else -> r
-                    }
-                }
+                .let { r -> withGroupInsurer(r, g, refundItem, shareItem, insurerItem) }
             val info = if (read.currency.isNotEmpty()) read else read.copy(currency = BillTotals.coin(read, g.all.mapNotNull { x -> mails[steps.getValue(x.id).sourceId]?.let { FolderPapers.words(it, state.mails) } }, bills.map { it.second }))
             val text = mails[steps.getValue(controller.id).sourceId]?.let { FolderPapers.words(it, state.mails) }.orEmpty()
             val reminders = g.claims.count { it.info.kind == BillJoin.REMINDER }

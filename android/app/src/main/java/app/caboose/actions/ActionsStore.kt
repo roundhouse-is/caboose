@@ -20,6 +20,7 @@ import app.caboose.work.RunReply
 import app.caboose.folders.BillCases
 import app.caboose.folders.BillPaid
 import app.caboose.folders.BillSubs
+import app.caboose.folders.BillTotals
 import app.caboose.folders.CoverPart
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderCare
@@ -288,12 +289,15 @@ object ActionsStore {
             val trips = if (f.kind == Folder.HEALTH && state.patient.isEmpty()) away else emptyList()
             val remind = FolderRemind(state, told, f.seenAt, now, trips = trips)
 
+            val cases = BillCases.of(state, zone, today)
+            val casesById = cases.associateBy { it.id }
             for (entry in state.openSteps) {
                 drawn += entry.id
                 val by = FolderCheck.date(entry.due)
                 val about = if (by != null) "turn:${entry.id}:$by" else "step:${entry.id}"
                 val snoozed = told.hidden(about, now.toLocalDateTime())
                 val reply = FolderReply.canReply(state, entry)
+                val splitCase = casesById[entry.id]?.takeIf { it.open && it.info.isSplitShare }
                 out += ActionInput(
                     id = "folder:$fid:${if (reply) "reply" else "step"}:${entry.id}",
                     kind = if (reply) ActionKind.FOLDER_REPLY else ActionKind.FOLDER_STEP,
@@ -303,14 +307,14 @@ object ActionsStore {
                     at = entry.at,
                     dueDay = by,
                     folderId = "$fid",
-                    primaryButton = if (reply) "" else CoverPart.button(entry),
+                    note = splitCase?.let { "Your part of ${BillTotals.shown(it.info.wholeBill, it.info.currency)}. Insurer pays the rest." }.orEmpty(),
+                    primaryButton = if (reply) "" else splitCase?.let { "I paid ${it.amount}" } ?: CoverPart.button(entry),
                     snoozedUntil = snoozed,
                     target = if (reply) ActionTarget.FolderReply(fid, entry.id) else ActionTarget.FolderStep(fid, entry.id),
                 )
                 state.mail(entry)?.takeIf { it.isPaper }?.let { p -> pages[out.last().id] = { ActionPage(entry.quote, p.text) } }
             }
 
-            val cases = BillCases.of(state, zone, today)
             if (f.kind == Folder.BILLS) books += BillPaid.book(fid, true, state, entriesByFolder[fid].orEmpty(), cases)
             for (sub in BillSubs.of(cases, today)) {
                 val row = BillSubs.cancelRow(sub, today, told.kept.toSet()) ?: continue
@@ -845,7 +849,12 @@ object ActionsStore {
         all.filter { it.kind == Folder.BILLS && it.state == Folder.CLOSED }.map { f -> val e = entries[f.id].orEmpty(); val state = FolderState(mails[f.id].orEmpty(), e, zone); BillPaid.book(f.id, false, state, e, BillCases.of(state, zone, today)) }
 
     /** A card has no row when there is nothing to pay on it, or when its bill has one of the [drawn] steps of Your bills as its row. */
-    private fun covered(shelf: BillPaid.Shelf, n: BillNote, drawn: Set<Long>): Boolean = shelf.of(n).let { a -> a.closed(n.paidOn) || a.bill?.papers.orEmpty().any { it.step in drawn } }
+    private fun covered(shelf: BillPaid.Shelf, n: BillNote, drawn: Set<Long>): Boolean = shelf.of(n).let { a ->
+        a.closed(n.paidOn) ||
+            a.bill?.papers.orEmpty().any { it.step in drawn } ||
+            a.bill?.info?.let { it.unstatedShare || it.shareCurrencyMismatch || it.isInsurerPaysAll || it.isRefundCase } == true ||
+            a.bill?.insurerReminder != null
+    }
 
     /** Keep it ends a cancel row for that term, with Undo. */
     suspend fun keepCancel(ctx: Context, row: ActionRow): (suspend () -> Unit)? = withContext(Dispatchers.IO) {

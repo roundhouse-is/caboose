@@ -224,18 +224,18 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         if (shut && live.medical != null && !n.matched && !closed && n.strips.isNotEmpty() && b.look.any { it in n.cuts }) Panel { UnlockRow("Unlock to see the paper") }
 
         if (closed) {
-            val closedLine = when {
-                isRefund && activeInfo != null -> BillCases.refundStateLine(activeInfo)
-                isInsurerAll && activeInfo != null -> BillCases.insurerAllLine(activeInfo)
-                isSplit && activeCase != null -> activeCase.state
-                n.paidOn == null -> BillSay.paidThere(live.there.bill?.state.orEmpty())
-                else -> "Noted as paid on ${BillSay.date(n.paidOn, today)}. " + if (temporary) "Nothing of it is kept." else "The bill is filed in this chat."
+            if (!isRefund && !isInsurerAll) {
+                val closedLine = when {
+                    isSplit && activeCase != null -> activeCase.state
+                    n.paidOn == null -> BillSay.paidThere(live.there.bill?.state.orEmpty())
+                    else -> "Noted as paid on ${BillSay.date(n.paidOn, today)}. " + if (temporary) "Nothing of it is kept." else "The bill is filed in this chat."
+                }
+                PaperLine(closedLine, C.green)
+                if (isSplit && activeInfo != null && activeInfo.insurerRest.isNotEmpty()) {
+                    Text("Rest: insurer (${glue(BillTotals.shown(activeInfo.insurerRest, activeInfo.currency))}, not your debt)", style = T.small, color = C.text2)
+                }
+                ButtonPair { OutlineButton("Not paid after all") { desk.unpaid(m) }; if (keepAction != null) MoreButton(listOf(keepAction)) }
             }
-            PaperLine(closedLine, if (isRefund && activeInfo?.refundState != app.caboose.folders.FolderBill.REFUND_RECEIVED || isInsurerAll) C.text2 else C.green)
-            if (isSplit && activeInfo != null && activeInfo.insurerRest.isNotEmpty()) {
-                Text("Rest: insurer (${glue(BillTotals.shown(activeInfo.insurerRest, activeInfo.currency))}, not your debt)", style = T.small, color = C.text2)
-            }
-            if (!isRefund && !isInsurerAll) ButtonPair { OutlineButton("Not paid after all") { desk.unpaid(m) }; if (keepAction != null) MoreButton(listOf(keepAction)) }
             YoursLine(m, n, desk, temporary)
             return@Column
         }
@@ -343,7 +343,7 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         null -> {}
     }
     if (whoPays && activeCase != null) {
-        val shut = AppLockUi.hides(m.mediaPath != null && asks(File(m.mediaPath), live.medical != false))
+        val shut = lockHides(activeCase.medical || live.medical == true || (m.mediaPath != null && asks(File(m.mediaPath), live.medical != false)))
         WhoPaysSheet(activeCase, null, shut, today, closed = true, onOpenMail = null, onAnswer = null) { whoPays = false }
     }
 }

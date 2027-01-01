@@ -517,7 +517,7 @@ internal fun BigMoney(c: BillCase, per: String = "") {
 @Composable
 internal fun BillRow(c: BillCase, today: LocalDate, covered: Set<Long>, about: Boolean = false, onOpen: () -> Unit) {
     val shut = billLocked(c, covered)
-    MoneyRow(c.name, BillsPage.sum(c), BillsPage.line(c), BillsPage.lamp(c), if (about) BillsPage.note(c, today, shut) else if (c.open) c.part else "", BillsPage.spoken(c, today, shut), onOpen)
+    MoneyRow(c.name, BillsPage.sum(c), BillsPage.line(c), BillsPage.lamp(c), if (about || c.info.isSplitShare || c.info.isRefundCase) BillsPage.note(c, today, shut) else if (c.open) c.part else "", BillsPage.spoken(c, today, shut), onOpen)
 }
 
 /** A name with its sum at the end, the state with its lamp, and one more line. At the largest text the sum goes under the name. */
