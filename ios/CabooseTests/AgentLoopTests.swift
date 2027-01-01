@@ -420,6 +420,12 @@ struct AgentLoopTests {
         #expect(no.ran.isEmpty && no.words == "It is not set.", "\(no)")
     }
 
+    /// A spoken 09:00 reminder whose model reply says 9 PM is corrected to 9 AM.
+    @Test func aSpokenNineAmReminderDoesNotSayNinePm() async throws {
+        let res = try await setting("Remind me tomorrow at 9 AM to water the fern", [due("09:00"), said("The reminder is set for 9 PM.")], spoken: true)
+        #expect(res.words == "The reminder is set for 9 AM.")
+    }
+
     @Test func afterANoNothingStandsThereAsDone() async throws {
         let told = try await setting("Remind me tomorrow at 6", [due("18:00"), said("I have set it."), said("It is not set.")], no: true)
         #expect(told.ran.isEmpty && told.words == "It is not set.", "\(told)")

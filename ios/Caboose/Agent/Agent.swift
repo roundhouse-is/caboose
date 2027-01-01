@@ -242,6 +242,8 @@ struct Agent {
         var did = false, claimed = false, timed = false, dayed = false, timeless = false, looked = false
         // What the calls of this turn that set, changed or sent something were for, see `DueDay`. Nil for one without a day.
         var dues: [DueDay.Due?] = []
+        /// Local times of reminders set or confirmed in this turn, to catch a contradicted AM/PM.
+        var reminderTimes: [(hour: Int, minute: Int)] = []
         /// The times that were changed on the cards of this turn.
         var retimed: MovedTimes.Moves = []
         // What the person wants, asked while the model begins, and only while the voice waits for it. `onlyWords`: an answer in words, so nothing in it can be a false claim.
@@ -365,7 +367,10 @@ struct Agent {
         func sameDay(_ text: String) {
             guard !spoken || wish.open, DoneCheck.fits(text) else { return }
             let timed = MovedTimes.fix(text, retimed), words = timed ?? text, due = dues.count == 1 ? dues[0] : nil
-            guard let right = due.flatMap({ DueDay.fix(words, $0, today: .init(.now), names: DueDay.names(language(words))) }) ?? timed else { return }
+            let dayed = due.flatMap { DueDay.fix(words, $0, today: .init(.now), names: DueDay.names(language(words))) }
+            let afterDay = dayed ?? words
+            let meridiem = retimed.isEmpty && dues.count == 1 && reminderTimes.count == 1 ? ReminderBook.fixMeridiem(afterDay, hour: reminderTimes[0].hour, minute: reminderTimes[0].minute) : nil
+            guard let right = meridiem ?? dayed ?? timed else { return }
             unsay(); say(right, &said, emit)
         }
         /// The second try failed or said nothing, and did nothing: the first answer stands again, with its question. False when there is none to go back to.
@@ -636,7 +641,16 @@ struct Agent {
                 }
                 let result = try await perform(run, tool, own: c, &steps, said: led(i), otherDay: otherDay, slip: TownNow.slip(c.name, c.arguments, messages), known: { await turn.now() }, calls: turn.calls, round: calls.enumerated().filter { $0.offset != i }.map(\.element), answer: { told = $0 }, unseen: { unseen = $0 }, pictures: { gotPictures.append(($0, $1)) }, emit) + more
                 if spoken, !DoneCheck.refused(steps).isEmpty { hold(true) }
-                if changes, steps.last?.state == .done, steps.last?.corrected == nil, !AboutMe.unkept(c.name, result) { did = true; if spoken { hold(true) }; let call = JSON.parse(c.arguments), ran = (steps.last?.arguments).flatMap(JSON.parse) ?? call; dues.append(ran.flatMap(DueDay.of)); if let call, let ran { retimed += MovedTimes.of(call, ran) } }
+                if changes, steps.last?.state == .done, steps.last?.corrected == nil, !AboutMe.unkept(c.name, result) {
+                    did = true; if spoken { hold(true) }
+                    let call = JSON.parse(c.arguments), ran = (steps.last?.arguments).flatMap(JSON.parse) ?? call
+                    dues.append(ran.flatMap(DueDay.of))
+                    if c.name == "reminder_add", let at = ran?["due"]?.text.flatMap({ When.date($0) }) {
+                        let parts = Calendar.current.dateComponents([.hour, .minute], from: at)
+                        if let h = parts.hour, let m = parts.minute { reminderTimes.append((h, m)) }
+                    }
+                    if let call, let ran { retimed += MovedTimes.of(call, ran) }
+                }
                 let printed = net.printed(c.name, c.arguments, result, Cards.Trust(steps))
                 printed.cards.forEach { emit(.card($0)) }
                 let pictures = gotPictures.map { $0.0 }, bytes = Dictionary(gotPictures.map { ($0.0.file, $0.1) }, uniquingKeysWith: { a, _ in a })

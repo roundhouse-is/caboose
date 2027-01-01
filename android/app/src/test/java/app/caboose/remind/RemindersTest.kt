@@ -38,4 +38,20 @@ class RemindersTest {
         assertFalse("reminder_add" in ruleHits(Builtins.all, "what is the capital of France"))
         assertEquals("ask", Builtins.all.first { it.name == "reminder_add" }.defaultPerm)
     }
+
+    @Test fun saidTimeIncludesExplicitAmPm() {
+        assertEquals("Fri 18 Dec 2026, 09:00 (9:00 AM)", Reminders.saidTime(ms("2026-12-18T09:00"), berlin))
+        assertEquals("Fri 18 Dec 2026, 21:00 (9:00 PM)", Reminders.saidTime(ms("2026-12-18T21:00"), berlin))
+    }
+
+    @Test fun fixMeridiemOnlyFixesSingleMatchingOppositeTime() {
+        assertEquals("The reminder is set for 9 AM.", Reminders.fixMeridiem("The reminder is set for 9 PM.", 9, 0))
+        assertEquals("The reminder is set for 9:00 a.m.", Reminders.fixMeridiem("The reminder is set for 9:00 p.m.", 9, 0))
+        assertEquals("The reminder is set for 9 PM.", Reminders.fixMeridiem("The reminder is set for 9 AM.", 21, 0))
+        assertEquals("It is set for 09:00.", Reminders.fixMeridiem("It is set for 21:00.", 9, 0))
+        assertEquals("The reminder is set for 12 AM.", Reminders.fixMeridiem("The reminder is set for 12 PM.", 0, 0))
+        assertNull(Reminders.fixMeridiem("The reminder is set for 9 AM.", 9, 0))
+        assertNull(Reminders.fixMeridiem("The reminder is set for 5 PM.", 9, 0))
+        assertNull(Reminders.fixMeridiem("The reminder is set for 9 AM; the shop closes at 9 PM.", 9, 0))
+    }
 }

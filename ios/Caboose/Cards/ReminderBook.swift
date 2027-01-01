@@ -39,7 +39,47 @@ nonisolated struct ReminderBook: Sendable {
     }
     #endif
 
+    private static let replyTime = try! NSRegularExpression(pattern: #"(?i)(?<![\d:.+-])(?:(\d{1,2})(?::(\d{2}))?\s*([ap])(\.m\.|m)(?![\p{L}\d:])|(\d{1,2}):(\d{2})(?::\d{2})?(?![\d:]|\s*[ap](?:\.m\.|m)(?![\p{L}\d:])))"#)
+
     static func words(_ d: Date?) -> String { d.map { When.full($0) } ?? "no time" }
+
+    static func clock12(_ d: Date, zone: TimeZone = .current) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = zone
+        f.dateFormat = "h:mm a"
+        return f.string(from: d)
+    }
+
+    static func saidTime(_ d: Date, zone: TimeZone = .current) -> String {
+        let w = When.full(d)
+        return w.range(of: #"\b[ap]\.?m\.?"#, options: [.regularExpression, .caseInsensitive]) != nil ? w : "\(w) (\(clock12(d, zone: zone)))"
+    }
+
+    /// Fixes a single opposite-half-of-day time mention matching a reminder's clock face, e.g. "9 PM" or "21:00" for 09:00.
+    /// Returns nil when multiple times are mentioned or when the hour/minute does not match the reminder.
+    static func fixMeridiem(_ answer: String, hour: Int, minute: Int) -> String? {
+        let ns = answer as NSString
+        let all = replyTime.matches(in: answer, range: NSRange(location: 0, length: ns.length))
+        guard all.count == 1, let m = all.first else { return nil }
+        func group(_ i: Int) -> String { m.range(at: i).location == NSNotFound ? "" : ns.substring(with: m.range(at: i)) }
+        let expectedFace = hour % 12 == 0 ? 12 : hour % 12
+        let expectedPm = hour >= 12
+        let g1 = group(1)
+        if !g1.isEmpty {
+            guard let h = Int(g1) else { return nil }
+            let g2 = group(2)
+            let min = g2.isEmpty ? 0 : (Int(g2) ?? -1)
+            let g3 = group(3)
+            let isPm = g3.lowercased() == "p"
+            guard h == expectedFace, min == minute, isPm != expectedPm else { return nil }
+            let upper = g3.first?.isUppercase == true
+            let flipped = upper ? (expectedPm ? "P" : "A") : (expectedPm ? "p" : "a")
+            return ns.replacingCharacters(in: m.range(at: 3), with: flipped)
+        }
+        guard let h24 = Int(group(5)), let min = Int(group(6)), h24 == (hour + 12) % 24, min == minute else { return nil }
+        return ns.replacingCharacters(in: m.range, with: String(format: "%02d:%02d", hour, minute))
+    }
 
     /// Short-circuits an already-set open future reminder before asking or adding a second one.
     static func already(_ b: ReminderBook, _ a: Arguments, now: Date = .now) async -> String? {
@@ -53,7 +93,7 @@ nonisolated struct ReminderBook: Sendable {
         guard let due = When.date(dueText), due > now, let id = try? await b.same(title, due) else { return nil }
         let there = try? await b.find(id)
         if there?.done == true { return nil }
-        return "Already set, so no second reminder was added: \"\(there?.title ?? title)\" for \(words(there?.due ?? due))."
+        return "Already set, so no second reminder was added: \"\(there?.title ?? title)\" for \(saidTime(there?.due ?? due))."
     }
 
     /// The call of `reminder_add`: a new reminder, or the one it takes the place of with other words and another time.
@@ -68,23 +108,23 @@ nonisolated struct ReminderBook: Sendable {
             let now = due ?? old.due
             card.ref = old.id; card.state = FactCard.changed; card.due = now?.ms ?? 0; card.was = old.due?.ms ?? 0; card.had = old.title
             await c.onCard(card)
-            return "Reminder changed from \(Self.words(old.due)) to \(Self.words(now)): \(title). There is one reminder, not two."
+            return "Reminder changed from \(old.due.map { Self.saidTime($0) } ?? "no time") to \(now.map { Self.saidTime($0) } ?? "no time"): \(title). There is one reminder, not two."
         }
         // The turn was cut and goes on, and may have set it just before that.
         if c.resumed, let there = try? await same(title, due) {
             card.ref = there; card.state = FactCard.set
             await c.onCard(card)
-            return "Added the reminder \"\(title)\"" + (due.map { " for \(When.full($0))" } ?? "") + ". An earlier try had added it after all, so it was not added twice."
+            return "Added the reminder \"\(title)\"" + (due.map { " for \(Self.saidTime($0))" } ?? "") + ". An earlier try had added it after all, so it was not added twice."
         }
         if let due, due > .now, let there = try? await same(title, due) {
             card.ref = there; card.state = FactCard.set
             await c.onCard(card)
-            return "Already set, so no second reminder was added: \"\(title)\" for \(When.full(due))."
+            return "Already set, so no second reminder was added: \"\(title)\" for \(Self.saidTime(due))."
         }
         let got = try await add(title, due)
         card.ref = got.id; card.state = FactCard.set
         await c.onCard(card)
-        return "Added the reminder \"\(title)\"" + (due.map { " for \(When.full($0))" } ?? "") + "." + (got.late ? " An earlier try had added it after all, so it was not added twice." : "")
+        return "Added the reminder \"\(title)\"" + (due.map { " for \(Self.saidTime($0))" } ?? "") + "." + (got.late ? " An earlier try had added it after all, so it was not added twice." : "")
     }
 }
 

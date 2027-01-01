@@ -70,7 +70,35 @@ object Reminders {
     private const val MAX_TEXT = 300
 
     private val stamp = DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH:mm", Locale.ENGLISH)
+    private val ampm = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
+    private val replyTime = Regex("(?<![\\d:.+-])(?:(\\d{1,2})(?::(\\d{2}))?\\s*([ap])(\\.m\\.|m)(?![\\p{L}\\d:])|(\\d{1,2}):(\\d{2})(?::\\d{2})?(?![\\d:]|\\s*[ap](?:\\.m\\.|m)(?![\\p{L}\\d:])))", RegexOption.IGNORE_CASE)
     fun time(at: Long, z: ZoneId = ZoneId.systemDefault()): String = stamp.format(Instant.ofEpochMilli(at).atZone(z))
+    internal fun clock12(at: Long, z: ZoneId = ZoneId.systemDefault()): String = ampm.format(Instant.ofEpochMilli(at).atZone(z))
+    internal fun saidTime(at: Long, z: ZoneId = ZoneId.systemDefault()): String = "${time(at, z)} (${clock12(at, z)})"
+
+    /**
+     * Fixes a single opposite-half-of-day time mention matching a reminder's clock face, e.g. "9 PM" or "21:00" for 09:00.
+     * Returns null when multiple times are mentioned or when the hour/minute does not match the reminder.
+     */
+    internal fun fixMeridiem(answer: String, hour: Int, minute: Int): String? {
+        val m = replyTime.findAll(answer).toList().singleOrNull() ?: return null
+        val g = m.groupValues
+        val expectedFace = if (hour % 12 == 0) 12 else hour % 12
+        val expectedPm = hour >= 12
+        if (g[1].isNotEmpty()) {
+            val h = g[1].toIntOrNull() ?: return null
+            val min = if (g[2].isEmpty()) 0 else g[2].toIntOrNull() ?: return null
+            val isPm = g[3].equals("p", ignoreCase = true)
+            if (h != expectedFace || min != minute || isPm == expectedPm) return null
+            val flipped = if (g[3][0].isUpperCase()) (if (expectedPm) 'P' else 'A') else (if (expectedPm) 'p' else 'a')
+            val at = m.groups[3]!!.range.first
+            return answer.replaceRange(at, at + 1, flipped.toString())
+        }
+        val h24 = g[5].toIntOrNull() ?: return null
+        val min = g[6].toIntOrNull() ?: return null
+        if (h24 != (hour + 12) % 24 || min != minute) return null
+        return answer.replaceRange(m.range, "%02d:%02d".format(Locale.ENGLISH, hour, minute))
+    }
 
     private fun JsonObject.word(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
 
@@ -115,7 +143,7 @@ object Reminders {
         // The same words at the same time are the same reminder. A run that was stopped just after it had set one asks for it again.
         val id = old?.id ?: same(env.ctx, r)?.also { arm(env.ctx, it) }?.id ?: add(env.ctx, r)
         env.draw(FactCard(FactCard.REMINDER, at = now, title = r.text, ref = "$id", due = r.at, state = if (old == null) FactCard.SET else FactCard.CHANGED, was = old?.at ?: 0, had = old?.text.orEmpty()))
-        return (if (old == null) "Reminder set for ${time(r.at)}: ${r.text}" else "Reminder changed from ${time(old.at)} to ${time(r.at)}: ${r.text}. There is one reminder, not two.") + (if (Scheduler.canExact(env.ctx)) "" else "\nIt can come a few minutes late: Android has not allowed Caboose exact alarms. The user can allow them in the Timetable.") +
+        return (if (old == null) "Reminder set for ${saidTime(r.at)}: ${r.text}" else "Reminder changed from ${saidTime(old.at)} to ${saidTime(r.at)}: ${r.text}. There is one reminder, not two.") + (if (Scheduler.canExact(env.ctx)) "" else "\nIt can come a few minutes late: Android has not allowed Caboose exact alarms. The user can allow them in the Timetable.") +
             if (canShow(env.ctx)) "" else "\nAndroid does not let Caboose show notices yet. Tell the user to allow them, or this stays silent."
     }
 

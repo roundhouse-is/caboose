@@ -328,6 +328,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private var amiss = ""
         /** What the calls of this turn that set, changed or sent something were for, see [DueDay]. Null for one without a day. */
         private val dues = ArrayList<DueDay.Set?>()
+        /** Local times of reminders set or confirmed in this turn, to catch a contradicted AM/PM. */
+        private val reminderTimes = ArrayList<java.time.LocalTime>()
         /** The times that were changed on the cards of this turn. */
         private val retimed = HashMap<Int, Int>()
         /** What the person wants, asked while the model begins, and only while the voice waits for it. */
@@ -1074,7 +1076,12 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     if (had) result else capResult(result, if (reads == DocTool.NAME || c.name == WebPages.NAME || c.name == "email_read") DocTool.cap(budget) else budget.toolResultChars).let { if (def == null) it else WebText.wrap(def, it) } + net.told(c, result, steps, emit)
                 }
                 if (spoken && DoneCheck.refused(steps).isNotEmpty()) hold(true)
-                if (!more && def != null && step.status == "done" && step.corrected.isEmpty() && !AboutMe.unkept(def.name, result) && !RunCheck.reads(def.name, RunCheck.op(c.args), def.reads == true, billed = false)) { did = true; if (spoken) hold(true); dues += runCatching { DueDay.of(ran ?: Json.parseToJsonElement(c.args).jsonObject) }.getOrNull() }
+                if (!more && def != null && step.status == "done" && step.corrected.isEmpty() && !AboutMe.unkept(def.name, result) && !RunCheck.reads(def.name, RunCheck.op(c.args), def.reads == true, billed = false)) {
+                    did = true; if (spoken) hold(true)
+                    val used = ran ?: Json.parseToJsonElement(c.args).jsonObject
+                    dues += runCatching { DueDay.of(used) }.getOrNull()
+                    if (def.name == app.caboose.remind.Reminders.NAME) app.caboose.remind.Reminders.due(used)?.let { reminderTimes += it.toLocalTime() }
+                }
                 if (!dropped && def != null && step.status == "done" && step.corrected.isEmpty()) {
                     skillOk += def.name
                     val repo = skillRepo
@@ -1216,7 +1223,10 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             if (text.isBlank() || !DoneCheck.fits(text.toString())) return
             if (spoken && !held) return
             val timed = MovedTimes.fix(text.toString(), retimed); val words = timed ?: text.toString()
-            val right = dues.singleOrNull()?.let { DueDay.fix(words, it, java.time.LocalDate.now(), dayNames(words)) } ?: timed ?: return
+            val dayed = dues.singleOrNull()?.let { DueDay.fix(words, it, java.time.LocalDate.now(), dayNames(words)) }
+            val afterDay = dayed ?: words
+            val meridiem = if (retimed.isEmpty() && dues.size == 1) reminderTimes.singleOrNull()?.let { app.caboose.remind.Reminders.fixMeridiem(afterDay, it.hour, it.minute) } else null
+            val right = meridiem ?: dayed ?: timed ?: return
             unsay(); say(right); text = StringBuilder(right)
         }
 

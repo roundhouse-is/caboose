@@ -67,7 +67,7 @@ object ReminderChange {
         val plain = JsonObject(a - ID - TEXT - AT)
         val new = runCatching { Reminders.of(plain, System.currentTimeMillis()) }.getOrNull() ?: return null
         val there = Reminders.same(ctx, new) ?: return null
-        return "Already set, so no second reminder was added: \"${there.text}\" for ${Reminders.time(there.at)}."
+        return "Already set, so no second reminder was added: \"${there.text}\" for ${Reminders.saidTime(there.at)}."
     }
 
     /**

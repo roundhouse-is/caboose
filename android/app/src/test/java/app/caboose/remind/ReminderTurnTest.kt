@@ -405,6 +405,13 @@ class ReminderTurnTest {
         finally { Dispatchers.resetMain(); setState(maxOf(was, androidx.lifecycle.Lifecycle.State.CREATED)) }
         assertEquals("Not done yet. Tap the notification to start a timer for 720 seconds.", heard.first)
     }
+
+    /** A spoken 09:00 reminder whose model reply says 9 PM is corrected to 9 AM. */
+    @Test fun aSpokenNineAmReminderDoesNotSayNinePm() = runBlocking {
+        claims = false; plain = true
+        val heard = spoken("Remind me tomorrow at 9 AM to water the fern", "T09:00", "The reminder is set for 9 PM.")
+        assertEquals("The reminder is set for 9 AM.", heard.first)
+    }
     /** A reminder and a changed event in one talk: each is done after its yes, and the day of neither is put in place of the other. */
     @Test fun liveSetsAReminderAndMovesAnEvent() = runBlocking {
         plain = true; corrects = 0.05

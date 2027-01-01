@@ -155,4 +155,19 @@ struct ReminderCardTests {
         #expect(try await ReminderTaps.again(book, again) == again)
         #expect(try await ReminderTaps.move(book, out, to: at(17)) == nil)
     }
+    @Test func saidTimeIncludesExplicitAmPm() {
+        let zone = TimeZone(identifier: "Europe/Berlin")!
+        #expect(ReminderBook.saidTime(When.date("2026-12-18T09:00", zone: zone)!, zone: zone).contains("AM"))
+        #expect(ReminderBook.clock12(When.date("2026-12-18T21:00", zone: zone)!, zone: zone) == "9:00 PM")
+    }
+    @Test func fixMeridiemOnlyFixesSingleMatchingOppositeTime() {
+        #expect(ReminderBook.fixMeridiem("The reminder is set for 9 PM.", hour: 9, minute: 0) == "The reminder is set for 9 AM.")
+        #expect(ReminderBook.fixMeridiem("The reminder is set for 9:00 p.m.", hour: 9, minute: 0) == "The reminder is set for 9:00 a.m.")
+        #expect(ReminderBook.fixMeridiem("The reminder is set for 9 PM.", hour: 21, minute: 0) == nil)
+        #expect(ReminderBook.fixMeridiem("The reminder is set for 9 AM.", hour: 21, minute: 0) == "The reminder is set for 9 PM.")
+        #expect(ReminderBook.fixMeridiem("It is set for 21:00.", hour: 9, minute: 0) == "It is set for 09:00.")
+        #expect(ReminderBook.fixMeridiem("The reminder is set for 12 PM.", hour: 0, minute: 0) == "The reminder is set for 12 AM.")
+        #expect(ReminderBook.fixMeridiem("The reminder is set for 5 PM.", hour: 9, minute: 0) == nil)
+        #expect(ReminderBook.fixMeridiem("The reminder is set for 9 AM; the shop closes at 9 PM.", hour: 9, minute: 0) == nil)
+    }
 }
