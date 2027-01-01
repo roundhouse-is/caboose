@@ -579,7 +579,8 @@ struct ResearchDeskTests {
         #expect(RunTools.hold(Tools.all, nil).allSatisfy { $0.name != Research.name }, "nobody could start its plan")
     }
     @Test func aResearchThatKeepsEndingWithoutProgressStopsAfterThreeStarts() async throws {
-        let (_, a, c) = try desk()
+        let (s, a, c) = try desk()
+        defer { withExtendedLifetime(s) {} }
         c.submit("Night trains", mode: .research); await a.research.wait()
         let e = try card(c)
         a.research.edit(e, ["night trains europe"])
@@ -629,7 +630,13 @@ struct ResearchDeskTests {
             try await hang()
             return WebFound(hits: [])
         }
+        // User-started runs request a longer task; exercise iOS pauses there before dropping to the crash cap.
         a.research.start(e)
+        try await until { entered.withLock { $0 } }
+        open = false; over?(); await a.research.wait()
+        #expect(e.research?.status == .queued && e.notes?.starts == 0)
+        open = true; entered.withLock { $0 = false }
+        a.research.wake()
         try await until { entered.withLock { $0 } }
         a.research.drop([e]); await a.research.wait()
         entered.withLock { $0 = false }
@@ -637,13 +644,6 @@ struct ResearchDeskTests {
         try await until { entered.withLock { $0 } }
         a.research.drop([e]); await a.research.wait()
         #expect(e.notes?.starts == 2 && e.research?.status == .working)
-        for _ in 0..<2 {
-            open = true; entered.withLock { $0 = false }
-            a.research.wake()
-            try await until { entered.withLock { $0 } }
-            open = false; over?(); await a.research.wait()
-            #expect(e.research?.status == .queued && e.notes?.starts == 2)
-        }
         open = true
         a.find = { _ in s.sleep(true); throw ToolFault("offline") }
         a.research.wake(); await a.research.wait()
