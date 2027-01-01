@@ -342,7 +342,7 @@ The gematik app opens from two links on both systems, checked in its Android man
 
 | | A. Remind, and open the right app (recommended) | B. Hand over the prescription code | C. A native E-Rezept app |
 |---|---|---|---|
-| What it is | The order reminder, the call or form, then a step "Redeem Ramipril" with **Open the E-Rezept app** (the gematik app by its link, or the pharmacy or insurer app the person picked once, as the bank app in [Pay a bill](pay-a-bill.md)), or "Take your card to the pharmacy" | A: plus reading the codes on a printout and handing them to the gematik app by its prescription link, or sharing the printout's picture with a pharmacy app | Caboose shows the person's prescriptions and sends them to a pharmacy itself, through CardLink now or PoPP later |
+| What it is | The order reminder, the call or form, then a step "Pick up Ramipril" with **Open the E-Rezept app** (the gematik app by its link, or the pharmacy or insurer app the person picked once, as the bank app in [Pay a bill](pay-a-bill.md)), or "Take your card to the pharmacy" | A: plus reading the codes on a printout and handing them to the gematik app by its prescription link, or sharing the printout's picture with a pharmacy app | Caboose shows the person's prescriptions and sends them to a pharmacy itself, through CardLink now or PoPP later |
 | Certification | None. Caboose never touches an E-Rezept | Unclear. Holding and passing access data from an app outside the network may fall under the ban in § 360 (16); passing it to the person's own app on the same phone may not. A lawyer would have to say | An application to gematik, BSI state of the art and its assessment, the gematik directory, no pharmacy favoured. Approvals so far went to pharmacies and their service companies |
 | Cost | Small: a link, a picked app, a step | Small to build, a legal reading, and a code that redeems medicine kept on the phone | High and ongoing: a service with a connection to the telematics network, which is a server of ours, against the rule of no server component; audits; following PoPP. A pharmacy partner at least |
 | What the person gets | Never late, and one tap into the app that may redeem. Cards and printouts keep working | Saves scanning the printout with the gematik app, which the gematik app already does with its camera | Everything in one app, if it were allowed. Today it is not open to an app like Caboose |
@@ -369,7 +369,7 @@ A notice is kept with its sentence and the day it was seen. One that ended goes 
 
 ### Appointments and check-ups
 
-An appointment comes from a letter or mail, a calendar entry the person picks, or by hand, with the [two notices](on-the-ball.md#two-notices) that everything booked has. A check-up due is a step the person sets once ("every year, blood test") or that a letter states ("repeat in 6 months"); it comes into Your turn a month before, as **Book**. Caboose never suggests how often a test is needed.
+An appointment comes from a letter or mail, a calendar entry the person picks, or by hand, with the [two notices](on-the-ball.md#two-notices) that everything booked has. A check-up due is a step the person sets once ("every year, blood test") or that a letter states ("repeat in 6 months"); it comes into **Today & next** / Timetable a month before, as **Book**. Caboose never suggests how often a test is needed.
 
 ### Results over time (phase 3)
 
@@ -499,7 +499,7 @@ Part of the **Conditions & findings** destination, which separates **Diagnoses**
 
 The **Diagnoses** list opens with chronic ones first, then the rest newest first. On a medicine row, linking a condition uses a quiet inline **+ Link condition** link (or the medicine edit sheet) rather than a bulky full-width button.
 
-## UX redesign (approved 1 January 2027)
+### UX redesign (approved 1 January 2027)
 
 Approved by the owner on 1 January 2027 (artifact `01MB8NRKTTHZDKKCNWD09GFDSR`, issues `#536` to `#543`). **Your health** is a calm personal health log, not an email-dispute ticket queue.
 
@@ -555,7 +555,7 @@ The intended purpose is made by words [16][58]. These hold on every screen, in o
 | | Recommendation |
 |---|---|
 | Who is in it | People named in letters, mails and by hand: GP, preferred doctor, specialists, pharmacy, with what the letter said they are |
-| Your doctors | The first part of the folder: Your practice, then each person with a doctor's role, with address, phone and page. A found doctor joins with **My doctor**, which replaced **Keep** on 21 December 2026. See [Your doctors](not-for-me.md#your-doctors) |
+| Your doctors | Inside **Care team**: Your practice, then each person with a doctor's role, with address, phone and page. A found doctor joins with **My doctor**, which replaced **Keep** on 21 December 2026. See [Your doctors](not-for-me.md#your-doctors) |
 | Found doctors | Folded to one row each, far or unknown distances in one last row, and **Not for me** on an opened one. See [Not for me](not-for-me.md) |
 | Preferred doctor | Marked by the person. Used only to show a notice of their absence |
 | Finding one | **Find a doctor**: research the person starts for a kind of doctor they name, one card per candidate, and a booking step that hands over to the practice's own way. See [Finding a doctor](#finding-a-doctor) |
@@ -1650,7 +1650,7 @@ These lists are a closed set of grammar, not a guess of meaning. A line where th
 | 2g.1 | **Keep** adds one paper and links the chat; hidden without a chat model | Share a seeded PDF: the chat and **Keep in Your health?** |
 | 2g.2 | Paragraph split; marks taken out and mapped; a bad mark dropped; the new guide byte for byte | **Show the German** unfolds paragraph 2 |
 | 2g.3 | The urgent line found only at the start; the card's numbers by region | A seeded urgent answer: the card on top |
-| 2g.4 | The saved paper's first line; the questions reach the next appointment only | **Add to my appointment** hidden with no appointment |
+| 2g.4 | The saved paper's first line; the questions reach the next appointment only | **Add to appointment** hidden with no appointment |
 | 2g.5 | Every `second` case | A seeded unsure line shows **Check on the paper** |
 
 ### Round 3a: results from papers
