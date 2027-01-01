@@ -14,7 +14,8 @@ struct JobCardRow: View {
         // The app was closed while it began, and the computer knows nothing of it: the same one can be asked for again.
         let left = work == nil && kept.last == nil && kept.refused == nil && desk.view.reach == .here && !JobRun.starts.contains(kept.work)
         let note: JobNote = if left { { var n = kept; n.refused = .unreachable; return n }() } else { kept }
-        let card: ComputerOkCard? = if case .needsOk(let c)? = (work ?? note.last)?.state { c } else { nil }
+        let known = JobRun.known(work, note.last)
+        let card: ComputerOkCard? = if case .needsOk(let c)? = known?.state { c } else { nil }
         let paired = desk.view.computer?.access == .in
         let here = desk.view.reach == .here || desk.view.reach == .asking
         let loaded = desk.view.reach == .here && desk.view.computer?.state != nil && paired && !JobRun.starts.contains(note.work)

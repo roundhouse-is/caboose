@@ -69,7 +69,7 @@ nonisolated struct JobFace: Equatable, Sendable {
         }
         let away = !paired ? ComputerWords.notConnected(note.name) : !here ? "\(at) cannot be reached now." : ""
         let there = away.isEmpty ? "" : "\(away) It goes on there."
-        guard var known = work ?? note.last else {
+        guard var known = JobRun.known(work, note.last) else {
             if note.refused == .unreachable { return face(.bad, ["\(at) did not answer. It is not known whether it began."], [.tryAgain]) }
             if let why = note.refused {
                 let unclear = why == .unclear

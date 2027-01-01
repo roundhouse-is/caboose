@@ -48,7 +48,7 @@ object JobNotes {
     /** Null when it was done. */
     suspend fun tap(ctx: Context, m: Message, note: JobNote, tap: JobTap, list: CardList? = null): ComputerDesk.Said? {
         val desk = ComputerDesk.of(ctx, note.computer)
-        val work = desk.work(note.work) ?: note.last
+        val work = JobRun.known(desk.work(note.work), note.last)
         suspend fun hear(call: ComputerCall) = desk.hear(call)
         fun bad(h: ComputerDesk.Heard) = h.said.takeIf { h.result == null || h.result is ComputerCallResult.Fault }
         suspend fun anew(what: ComputerWhat): ComputerDesk.Said? {

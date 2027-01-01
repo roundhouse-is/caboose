@@ -3,7 +3,6 @@ package app.caboose.computer
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
@@ -86,8 +85,29 @@ class JobRun(
             fun card(w: ComputerWork?) = (w?.state as? ComputerWorkState.NeedsOk)?.content
             fun next(w: ComputerWork?) = w != null && (WorkRules.isOver(w) || card(w)?.let { it.ok !in answered } == true)
             while (true) {
-                val work = desk.work(note.work).takeIf(::next) ?: withTimeoutOrNull(patience) { desk.view.map { desk.work(note.work) }.first(::next) }
-                    ?: return@coroutineScope End.GoesOn(note, desk.view.value.reach == ComputerDesk.Reach.Here)
+                fun expiredUnanswered(): Boolean =
+                    (note.last?.state as? ComputerWorkState.NeedsOk)?.content?.let { it.until <= now() && note.yes != true } == true
+                fun gone(): Boolean =
+                    desk.view.value.reach == ComputerDesk.Reach.Here &&
+                        desk.view.value.computer?.state != null &&
+                        desk.work(note.work) == null &&
+                        !expiredUnanswered()
+                fun ready(): Boolean = next(desk.work(note.work)) || gone()
+                val work = if (ready()) desk.work(note.work)
+                else {
+                    val found = withTimeoutOrNull(patience) { desk.view.first { ready() }; true }
+                    if (found == null) return@coroutineScope End.GoesOn(note, desk.view.value.reach == ComputerDesk.Reach.Here)
+                    desk.work(note.work)
+                }
+                if (work == null) {
+                    if (gone()) {
+                        val failed = unclear(note, now())
+                        write { it.copy(last = failed) }
+                        return@coroutineScope End.Over(note, failed)
+                    }
+                    continue
+                }
+                if (!next(work)) continue
                 write { it.copy(last = work) }
                 if (WorkRules.isOver(work)) return@coroutineScope End.Over(note, work)
                 val card = card(work)!!
@@ -146,7 +166,7 @@ class JobRun(
          */
         fun before(notes: List<JobNote>, what: ComputerWhat?, computer: ComputerId, now: Long, work: (ComputerId) -> ComputerWork?, got: (JobNote) -> Boolean): Before? {
             val all = notes.filter { it.computer == computer && it.what == what }.mapNotNull { n ->
-                val w = work(n.work) ?: n.last
+                val w = known(work(n.work), n.last)
                 when {
                     n.undone != null -> null
                     w == null -> when (n.refused) {
@@ -169,6 +189,10 @@ class JobRun(
 
         /** A press went out, unless it never began or was said no to. Of any other nobody here can say that the page is as it was. */
         fun wentOut(end: End): Boolean = when (end) { is End.Refused -> end.note.refused == ComputerWhy.Unclear; is End.Over -> did(end.work); is End.GoesOn, is End.Waits -> true }
+
+        /** Picks terminal [last] over a stale non-terminal [work], otherwise prefers [work]. */
+        fun known(work: ComputerWork?, last: ComputerWork?): ComputerWork? =
+            if (last != null && WorkRules.isOver(last) && (work == null || !WorkRules.isOver(work))) last else work ?: last
 
         /** Whether a computer answer says the outcome is unknown (for example after a restart). */
         fun isUnclear(result: ComputerCallResult?): Boolean =

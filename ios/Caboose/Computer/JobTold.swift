@@ -37,10 +37,12 @@ nonisolated enum JobTold {
 
     /// `files` is the part with names of files, which is text from outside. `before`: it was done before this call.
     static func over(_ note: JobNote, _ work: ComputerWork, before: Bool, now: Int, files: String = "", put: String = "") -> String {
+        let unclear: Bool = if case .failed(let f) = work.state { f.why == .unclear } else { false }
         let again: String
-        if !before { again = "" }
-        else if case .failed(let f) = work.state, f.why == .unclear { again = " It was not started again. It is not known whether it ran. Do not start it again without the user's say-so." }
-        else { again = " It was done before this call and was not started again. If the user wants it once more all the same, make the same call again." }
+        if unclear && before { again = " It was not started again. It is not known whether it ran. Do not start it again without the user's say-so." }
+        else if unclear { again = " It is not known whether it ran. Do not start it again without the user's say-so." }
+        else if before { again = " It was done before this call and was not started again. If the user wants it once more all the same, make the same call again." }
+        else { again = "" }
         return both(JobFace.of(note, work, here: true, paired: true, now: now).lines.joined(separator: " ") + files,
                     "It is work \(note.work) at \(at(note)).\(put)\(again)")
     }

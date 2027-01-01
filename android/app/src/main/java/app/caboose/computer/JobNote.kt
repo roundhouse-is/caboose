@@ -69,7 +69,7 @@ data class JobFace(val title: String, val tone: Tone, val lines: List<String>, v
          */
         fun of(note: JobNote, work: ComputerWork?, here: Boolean, paired: Boolean, now: Long, loaded: Boolean = false): JobFace {
             val at = ComputerWords.name(note.name)
-            val known = work ?: note.last
+            val known = JobRun.known(work, note.last)
             fun face(tone: Tone, lines: List<String>, taps: List<JobTap> = emptyList(), rows: List<String> = emptyList()) =
                 JobFace(JobWords.title(note), tone, lines.filter { it.isNotEmpty() }, if (paired && here) taps else emptyList(), rows)
             val away = if (!paired) ComputerWords.notConnected(note.name) else if (!here) "$at cannot be reached now." else ""

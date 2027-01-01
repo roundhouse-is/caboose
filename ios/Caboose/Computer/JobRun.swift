@@ -71,7 +71,7 @@ struct JobRun {
     static func before(_ notes: [JobNote], _ what: ComputerWhat, _ computer: ComputerId, now: Int, work: (ComputerId) -> ComputerWork?, got: (JobNote) -> Bool) -> Before? {
         let all = notes.filter { $0.computer == computer && $0.what == what }.compactMap { n -> Before? in
             if n.undone != nil { return nil }
-            guard let w = work(n.work) ?? n.last else {
+            guard let w = known(work(n.work), n.last) else {
                 switch n.refused {
                 case nil, .unreachable?: return Before(note: n, then: .same)
                 case .unclear?: return Before(note: n, then: .over(unclear(n, now: now)))
@@ -90,6 +90,11 @@ struct JobRun {
     /// A press went out, unless it never began or was said no to. Of any other nobody here can say that the page is as it was.
     static func wentOut(_ end: End) -> Bool {
         switch end { case .refused(let n): n.refused == .unclear; case .over(_, let work): did(work); case .goesOn, .waits: true }
+    }
+    /// Picks terminal `last` over a stale non-terminal `work`, otherwise prefers `work`.
+    nonisolated static func known(_ work: ComputerWork?, _ last: ComputerWork?) -> ComputerWork? {
+        if let last, WorkRules.isOver(last), work.map(WorkRules.isOver) != true { return last }
+        return work ?? last
     }
     /// Whether a computer answer says the outcome is unknown (for example after a restart).
     nonisolated static func isUnclear(_ result: ComputerCallResult?) -> Bool {
@@ -134,7 +139,7 @@ struct JobRun {
 
     private func follow(_ start: JobNote) async throws -> End {
         var note = start
-        let id = note.work, desk = desk
+        let id = note.work, desk = desk, clock = now
         func write(_ f: @escaping (inout JobNote) -> Void) { f(&note); change(id, f) }
         let watch = Task { await desk.watch() }
         defer { watch.cancel() }
@@ -142,14 +147,31 @@ struct JobRun {
         let rule = JobYes(auto: auto, answers)
         var answered = Set<ComputerId>(), lost = false
         while true {
-            let done = answered
+            let done = answered, current = note
+            func expiredUnanswered() -> Bool {
+                if case .needsOk(let c)? = current.last?.state, Int(c.until) <= clock(), current.yes != true { return true }
+                return false
+            }
+            func gone() -> Bool {
+                desk.view.reach == .here && desk.view.computer?.state != nil && desk.work(id) == nil && !expiredUnanswered()
+            }
             func next() -> ComputerWork? {
                 guard let w = desk.work(id) else { return nil }
                 return WorkRules.isOver(w) || Self.card(w).map { !done.contains($0.ok) } == true ? w : nil
             }
-            let work = await Self.within(patience) { await desk.until { next() != nil } ? next() : nil }
+            let hit: Bool
+            if next() != nil || gone() { hit = true }
+            else { hit = await Self.within(patience) { await desk.until { next() != nil || gone() } ? true : nil } == true }
             try Task.checkCancellation()
-            guard let work else { return .goesOn(note, here: desk.view.reach == .here) }
+            guard hit else { return .goesOn(note, here: desk.view.reach == .here) }
+            guard let work = next() else {
+                if gone() {
+                    let failed = Self.unclear(note, now: clock())
+                    write { $0.last = failed }
+                    return .over(note, failed)
+                }
+                continue
+            }
             write { $0.last = work }
             if WorkRules.isOver(work) { return .over(note, work) }
             guard let card = Self.card(work) else { continue }

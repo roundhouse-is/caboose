@@ -33,9 +33,17 @@ object JobTold {
         "It is work ${note.work}. Say that it is not known. Its card in the chat shows it when ${at(note)} answers. " + if (note.press != null) "Look at the page before you press again." else "The same call again asks for the same work, $ONCE")
 
     /** [files] is the part with names of files, which is text from outside. [before]: it was done before this call. */
-    fun over(note: JobNote, work: ComputerWork, before: Boolean, now: Long, files: String = "", put: String = "") =
-        both(JobFace.of(note, work, here = true, paired = true, now).lines.joinToString(" ") + files,
-            "It is work ${note.work} at ${at(note)}.$put" + if (!before) "" else if ((work.state as? ComputerWorkState.Failed)?.content?.why == ComputerWhy.Unclear) " It was not started again. It is not known whether it ran. Do not start it again without the user's say-so." else " It was done before this call and was not started again. If the user wants it once more all the same, make the same call again.")
+    fun over(note: JobNote, work: ComputerWork, before: Boolean, now: Long, files: String = "", put: String = ""): String {
+        val unclear = (work.state as? ComputerWorkState.Failed)?.content?.why == ComputerWhy.Unclear
+        val again = when {
+            unclear && before -> " It was not started again. It is not known whether it ran. Do not start it again without the user's say-so."
+            unclear -> " It is not known whether it ran. Do not start it again without the user's say-so."
+            before -> " It was done before this call and was not started again. If the user wants it once more all the same, make the same call again."
+            else -> ""
+        }
+        return both(JobFace.of(note, work, here = true, paired = true, now).lines.joinToString(" ") + files,
+            "It is work ${note.work} at ${at(note)}.$put$again")
+    }
 
     /** What a computer has for this phone. [own] is what lies in Caboose's own folder, null when that could not be read. */
     fun look(name: String, here: Boolean, folders: List<SharedFolder>, own: ComputerOwnFolder?, inOwn: List<ComputerItem>?): String {

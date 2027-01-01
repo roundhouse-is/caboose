@@ -52,7 +52,7 @@ enum JobNotes {
     /// Nil when it was done.
     static func tap(_ entry: Entry, _ note: JobNote, _ tap: JobTap, _ list: CardList? = nil) async -> ComputerDesk.Said? {
         guard let context = entry.modelContext else { return .failed }
-        let desk = ComputerShelf.shared.desk(note.computer), work = desk.work(note.work) ?? note.last
+        let desk = ComputerShelf.shared.desk(note.computer), work = JobRun.known(desk.work(note.work), note.last)
         func change(_ f: (inout JobNote) -> Void) { Self.change(context, note.work, f) }
         func bad(_ h: ComputerDesk.Heard) -> ComputerDesk.Said? { switch h.result { case nil, .fault?: h.said; default: nil } }
         func anew(_ what: ComputerWhat) async -> ComputerDesk.Said? {

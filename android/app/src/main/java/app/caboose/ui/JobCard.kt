@@ -129,7 +129,8 @@ fun JobCardRow(m: Message) {
     val work = remember(view, kept) { desk.work(kept.work) }
     // The app was closed while it began, and the computer knows nothing of it: the same one can be asked for again.
     val note = if (work == null && kept.last == null && kept.refused == null && view.reach == ComputerDesk.Reach.Here && kept.work !in JobRun.starts) kept.copy(refused = ComputerWhy.Unreachable) else kept
-    val until = ((work ?: note.last)?.state as? ComputerWorkState.NeedsOk)?.content?.until
+    val known = JobRun.known(work, note.last)
+    val until = (known?.state as? ComputerWorkState.NeedsOk)?.content?.until
     var now by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
     LaunchedEffect(until) { now = System.currentTimeMillis() / 1000; until?.let { delay(maxOf(0, it - now) * 1000 + 1000); now = System.currentTimeMillis() / 1000 } }
     val paired = view.computer?.access == ComputerStanding.In
@@ -143,7 +144,7 @@ fun JobCardRow(m: Message) {
     val uiMap by JobCardState.flow().collectAsState()
     val ui = uiMap[note.work] ?: JobCardUi()
     val busy = ui.busy
-    val card = (work?.state as? ComputerWorkState.NeedsOk)?.content
+    val card = (work?.takeIf { known == it }?.state as? ComputerWorkState.NeedsOk)?.content
     val stale = ui.busy == null && ui.ok != null && ui.ok != card?.ok
     val said = ui.said.takeUnless { stale }
     val list = ui.list?.takeIf { !stale && it.ok == card?.ok }
