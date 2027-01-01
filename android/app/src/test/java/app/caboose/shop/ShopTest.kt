@@ -799,6 +799,57 @@ class ShopTest {
         assertFalse(OrderRead.ASK.startsWith("You read one order or shipping mail"))
         assertTrue(OrderRead.ASK.contains("may not be an order"))
         assertTrue(OrderRead.ASK.contains("kind none"))
+        assertTrue(OrderRead.ASK.contains("marketing, newsletters, promotional offers"))
+        assertTrue(OrderRead.ASK.contains("cloud service, hosting, software service"))
+        assertTrue(OrderRead.ASK.contains("forwarded order or invoice"))
+    }
+
+    @Test fun purchaseGateMatchesSharedVectors() {
+        val pg = doc.getValue("purchaseGate").jsonObject
+        assertEquals(pg.getValue("hideBelow").jsonPrimitive.double, ShopPurchase.HIDE_BELOW, 0.0001)
+        assertEquals(pg.strs("options"), ShopPurchase.options.keys.toList())
+        for (raw in pg.arr("judgeCases")) {
+            val c = raw.jsonObject
+            val odds = c["odds"]?.takeIf { it !is JsonNull }?.jsonObject
+                ?.mapValues { (_, v) -> v.jsonPrimitive.double }
+            assertEquals(c.s("name"), c.s("expect"), ShopPurchase.judge(odds).name.lowercase())
+        }
+        for (raw in pg.arr("allowsUnsureCases")) {
+            val c = raw.jsonObject
+            val mail = app.caboose.folders.FolderMail(
+                account = "1",
+                box = "all",
+                uid = 1,
+                sender = "orders@voltwerk.example",
+                subject = "Notice",
+                at = 1,
+                text = "Body",
+                newsletter = c.b("newsletter"),
+            )
+            val verdict = ShopPurchase.Verdict.valueOf(c.s("verdict").uppercase())
+            assertEquals(c.s("name"), c.b("expect"), ShopPurchase.allowsUnsure(mail, c.s("kind"), c.s("order"), c.s("item"), verdict))
+        }
+        for (raw in pg.arr("stateCases")) {
+            val c = raw.jsonObject
+            val expect = c.getValue("expect").jsonObject
+            val mail = app.caboose.folders.FolderMail(
+                account = "1",
+                box = "all",
+                uid = 1,
+                sender = c.s("sender"),
+                senderName = c.s("senderName"),
+                subject = c.s("subject"),
+                at = 1,
+                text = c.s("text"),
+                newsletter = c.b("newsletter"),
+            )
+            val state = ShopPurchase.state(mail)
+            assertEquals("${c.s("name")} sender", expect.s("sender"), state.s("sender"))
+            assertFalse("${c.s("name")} sender has no @", '@' in state.s("sender"))
+            assertEquals("${c.s("name")} subject", expect.s("subject"), state.s("subject"))
+            assertEquals("${c.s("name")} forwarded", expect.b("forwarded"), state.b("forwarded"))
+            assertEquals("${c.s("name")} mailing_list", expect.b("mailing_list"), state.b("mailing_list"))
+        }
     }
 
     @Test fun giftOfferFollowsSharedSuggestionRules() {

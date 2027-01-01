@@ -1769,6 +1769,167 @@ import Testing
             #expect(got.countsAsNewOffer == (e?["countsAsNewOffer"]?.flag ?? false), Comment(rawValue: "\(id) counts"))
         }
     }
+
+    @Test func purchaseGateMatchesSharedVectors() throws {
+        let doc = try vectors("shopping")
+        let pg = try #require(doc["purchaseGate"])
+        #expect(ShopPurchase.hideBelow == pg["hideBelow"]?.double)
+        #expect(ShopPurchase.options.map(\.0) == (pg["options"]?.items?.compactMap(\.text) ?? []))
+        for c in pg["judgeCases"]?.items ?? [] {
+            let name = c["name"]?.text ?? ""
+            let odds: [String: Double]? = c["odds"]?.fields.map { fields in
+                Dictionary(uniqueKeysWithValues: fields.compactMap { f in f.value.double.map { (f.key, $0) } })
+            }
+            #expect(ShopPurchase.judge(odds).rawValue == (c["expect"]?.text ?? ""), Comment(rawValue: name))
+        }
+        for c in pg["allowsUnsureCases"]?.items ?? [] {
+            let name = c["name"]?.text ?? ""
+            var mail = FolderMail(id: 1, box: 1, uid: 1, sender: "orders@voltwerk.example", name: "Voltwerk", subject: "Notice", at: .now, text: "Body")
+            mail.newsletter = c["newsletter"]?.flag ?? false
+            let verdict = try #require(ShopPurchase.Verdict(rawValue: c["verdict"]?.text ?? ""))
+            let got = ShopPurchase.allowsUnsure(mail: mail, kind: c["kind"]?.text ?? "", order: c["order"]?.text ?? "", item: c["item"]?.text ?? "", verdict: verdict)
+            #expect(got == (c["expect"]?.flag ?? false), Comment(rawValue: name))
+        }
+        for c in pg["stateCases"]?.items ?? [] {
+            let name = c["name"]?.text ?? ""
+            let expect = try #require(c["expect"])
+            var mail = FolderMail(id: 1, box: 1, uid: 1, sender: c["sender"]?.text ?? "", name: c["senderName"]?.text ?? "", subject: c["subject"]?.text ?? "", at: .now, text: c["text"]?.text ?? "")
+            mail.newsletter = c["newsletter"]?.flag ?? false
+            let state = ShopPurchase.state(mail)
+            #expect((state["sender"]?.text ?? "") == (expect["sender"]?.text ?? ""), Comment(rawValue: "\(name): sender"))
+            #expect(!(state["sender"]?.text ?? "").contains("@"), Comment(rawValue: "\(name): sender hides @"))
+            #expect((state["subject"]?.text ?? "") == (expect["subject"]?.text ?? ""), Comment(rawValue: "\(name): subject"))
+            #expect((state["forwarded"]?.flag ?? false) == (expect["forwarded"]?.flag ?? false), Comment(rawValue: "\(name): forwarded"))
+            #expect((state["mailing_list"]?.flag ?? false) == (expect["mailing_list"]?.flag ?? false), Comment(rawValue: "\(name): mailing_list"))
+        }
+    }
+
+    @Test func orderReadSystemCoversMarketingPlainReceiptsAndForwards() {
+        #expect(OrderRead.system.contains("marketing, newsletters, promotional offers"))
+        #expect(OrderRead.system.contains("cloud service, hosting, software service"))
+        #expect(OrderRead.system.contains("forwarded order or invoice"))
+    }
+
+    @Test func shopLookRouteAlignsNumberlessAndPurchaseGateWithAndroid() throws {
+        let now = try localDate("2026-12-18T12:00")
+        let numberlessOrder = FolderMail(id: 1, box: 1, uid: 1, sender: "orders@ceramic.example", name: "Ceramic Shop", subject: "Thanks for ordering", at: now, text: "Ceramic mug is being prepared.")
+        let orderAns = OrderRead.Answer(kind: "order", shop: "Ceramic Shop", step: "ordered", words: "Ceramic mug is being prepared.", items: [.init(name: "Ceramic mug", qty: 1, amount: "")])
+        let orderAcc = OrderRead.accept(text: numberlessOrder.text, sender: numberlessOrder.sender, sentAt: now, answer: orderAns, mailId: 1)
+        #expect(ShopLook.route(mail: numberlessOrder, accepted: orderAcc, answer: orderAns, existing: [], purchase: .unknown) == .unsure(.unsure))
+        #expect(ShopLook.route(mail: numberlessOrder, accepted: orderAcc, answer: orderAns, existing: [], purchase: .keep) == .unsure(.unsure))
+        #expect(ShopLook.route(mail: numberlessOrder, accepted: orderAcc, answer: orderAns, existing: [], purchase: .hide) == .ignore)
+
+        var newsletter = numberlessOrder
+        newsletter.newsletter = true
+        #expect(ShopLook.route(mail: newsletter, accepted: orderAcc, answer: orderAns, existing: [], purchase: .unknown) == .ignore)
+        #expect(ShopLook.route(mail: newsletter, accepted: orderAcc, answer: orderAns, existing: [], purchase: .keep) == .unsure(.unsure))
+
+        let plainReceipt = FolderMail(id: 2, box: 1, uid: 2, sender: "billing@cloudhost.example", name: "CloudHost", subject: "Payment receipt", at: now, text: "Payment received: 12.00 USD.")
+        let payAns = OrderRead.Answer(kind: "payment", shop: "CloudHost", step: "paid", words: "Payment received: 12.00 USD.")
+        let payAcc = OrderRead.accept(text: plainReceipt.text, sender: plainReceipt.sender, sentAt: now, answer: payAns, mailId: 2)
+        #expect(ShopLook.route(mail: plainReceipt, accepted: payAcc, answer: payAns, existing: [], purchase: .unknown) == .ignore)
+        #expect(ShopLook.route(mail: plainReceipt, accepted: payAcc, answer: payAns, existing: [], purchase: .hide) == .ignore)
+
+        let itemReceipt = FolderMail(id: 3, box: 1, uid: 3, sender: "service@paywell.example", name: "Paywell", subject: "Payment receipt", at: now, text: "Lumen Kettle K2, 1 x 49.00 EUR")
+        let itemPayAns = OrderRead.Answer(kind: "payment", shop: "Marktfeld", step: "paid", words: "Lumen Kettle K2, 1 x 49.00 EUR", items: [.init(name: "Lumen Kettle K2", qty: 1, amount: "49.00 EUR")])
+        let itemPayAcc = OrderRead.accept(text: itemReceipt.text, sender: itemReceipt.sender, sentAt: now, answer: itemPayAns, mailId: 3)
+        #expect(ShopLook.route(mail: itemReceipt, accepted: itemPayAcc, answer: itemPayAns, existing: [], purchase: .unknown) == .unsure(.unsure))
+
+        var failedOrder = numberlessOrder
+        failedOrder.failed = true
+        #expect(ShopLook.route(mail: failedOrder, accepted: orderAcc, answer: orderAns, existing: [], purchase: .keep) == .unsure(.failed))
+        #expect(ShopLook.route(mail: failedOrder, accepted: orderAcc, answer: orderAns, existing: [], purchase: .hide) == .ignore)
+
+        let asksOrder = FolderMail(id: 4, box: 1, uid: 4, sender: "orders@voltwerk.example", name: "Voltwerk", subject: "Order VW-1122", at: now, text: "Order VW-1122\nPlease confirm your address.")
+        let asksAns = OrderRead.Answer(kind: "order", order: "VW-1122", shop: "Voltwerk", asks: "address")
+        let asksAcc = OrderRead.accept(text: asksOrder.text, sender: asksOrder.sender, sentAt: now, answer: asksAns, mailId: 4)
+        #expect(ShopLook.route(mail: asksOrder, accepted: asksAcc, answer: asksAns, existing: [], purchase: .keep) == .unsure(.unsure))
+
+        let fwdOrder = FolderMail(id: 5, box: 1, uid: 5, sender: "sam@mail.example", name: "Sam Example", subject: "Fwd: Invoice VW-418833", at: now, text: "---------- Forwarded message ---------\nFrom: Voltwerk <billing@voltwerk.example>\nSubject: Invoice VW-418833\n\nOrder VW-418833\nKettle, 1 x 49.00 EUR")
+        let fwdAns = OrderRead.Answer(kind: "order", order: "VW-418833", shop: "Voltwerk", step: "ordered", words: "Order VW-418833", items: [.init(name: "Kettle", qty: 1, amount: "49.00 EUR")])
+        let fwdAcc = OrderRead.accept(text: fwdOrder.text, sender: fwdOrder.sender, sentAt: now, answer: fwdAns, mailId: 5)
+        #expect(ShopLook.route(mail: fwdOrder, accepted: fwdAcc, answer: fwdAns, existing: [], purchase: .keep) == .newOrder(shopName: "Voltwerk", shopDomain: "voltwerk.example", number: "VW-418833", firstItem: "Kettle"))
+
+        let fwdAd = FolderMail(id: 6, box: 1, uid: 6, sender: "sam@mail.example", name: "Sam Example", subject: "Fwd: Weekend sale 30% off", at: now, text: "---------- Forwarded message ---------\nFrom: MiniBox <news@minibox.example>\nSubject: Weekend sale 30% off\n\nSave 30%.")
+        let fwdAdAns = OrderRead.Answer(kind: "order", shop: "MiniBox", step: "ordered", words: "Save 30%.")
+        let fwdAdAcc = OrderRead.accept(text: fwdAd.text, sender: fwdAd.sender, sentAt: now, answer: fwdAdAns, mailId: 6)
+        #expect(ShopLook.route(mail: fwdAd, accepted: fwdAdAcc, answer: fwdAdAns, existing: [], purchase: .hide) == .ignore)
+    }
+
+    @Test func applyLookMailAddsUnsureOnceAndRecheckWaitingHidesNoise() async throws {
+        let (app, _) = try makeApp()
+        let shopping = app.shop.openOrCreateShopping()
+        let now = try localDate("2026-12-18T12:00")
+        let m = FolderMail(id: 1, box: 1, uid: 1, messageId: "<m1@ceramic.example>", sender: "orders@ceramic.example", name: "Ceramic Shop", subject: "Thanks for ordering", at: now, text: "Ceramic mug is ready.")
+        let ans = OrderRead.Answer(kind: "order", shop: "Ceramic Shop", step: "ordered", words: "Ceramic mug is ready.", items: [.init(name: "Ceramic mug", qty: 1, amount: "")])
+        let acc = OrderRead.accept(text: m.text, sender: m.sender, sentAt: now, answer: ans, mailId: 1)
+
+        #expect(app.shop.applyLookMail(m, accepted: acc, answer: ans, start: now, purchase: .unknown))
+        #expect(!app.shop.applyLookMail(m, accepted: acc, answer: ans, start: now, purchase: .unknown))
+        #expect(shopping.mails.count == 1)
+        #expect(shopping.mails[0].place == .waits && shopping.mails[0].why == .unsure)
+
+        var noise = FolderMail(id: shopping.numbered(), box: 1, uid: 2, messageId: "<m2@minibox.example>", sender: "offers@minibox.example", name: "MiniBox", subject: "Weekend sale", at: now, text: "30% off.")
+        noise.place = .waits; noise.why = .unsure; noise.fits = .unsure
+        var keptByPerson = FolderMail(id: shopping.numbered(), box: 1, uid: 3, messageId: "<m3@user.example>", sender: "offers@user.example", name: "User Pick", subject: "Keep me", at: now, text: "Kept.")
+        keptByPerson.place = .waits; keptByPerson.why = .unsure; keptByPerson.byPerson = true
+        shopping.mails = shopping.mails + [noise, keptByPerson]
+        try app.store.context.save()
+
+        #expect(await app.shop.recheckWaiting() == 0)
+
+        app.shop.lookPurchase = { mail in
+            mail.messageId == "<m2@minibox.example>" || mail.messageId == "<m3@user.example>" ? .hide : .keep
+        }
+        #expect(await app.shop.recheckWaiting() == 1)
+        let byId = Dictionary(uniqueKeysWithValues: shopping.mails.map { ($0.messageId, $0) })
+        #expect(byId["<m1@ceramic.example>"]?.place == .waits)
+        #expect(byId["<m2@minibox.example>"]?.place == .out && byId["<m2@minibox.example>"]?.why == nil && byId["<m2@minibox.example>"]?.byPerson == false)
+        #expect(byId["<m3@user.example>"]?.place == .waits && byId["<m3@user.example>"]?.byPerson == true)
+    }
+
+    @Test func recheckWaitingCallsSystemOneAndCachesKeepVerdicts() async throws {
+        let withDecider = StandIn.models.replacingOccurrences(
+            of: #""data":["#,
+            with: #""data":[{"id":"decision","owned_by":"roundhouse-alias","modality":"decision","roundhouse":{"caps":{"decision":true}}},"#
+        )
+        let s = try StandIn(models: withDecider)
+        let (app, _) = try makeApp()
+        try app.connect(url: s.url, key: "", list: ModelList.parse(Data(withDecider.utf8), url: s.url), chatModel: "auto")
+        let shopping = app.shop.openOrCreateShopping()
+        let now = try localDate("2026-12-18T12:00")
+        var fwdAd = FolderMail(id: shopping.numbered(), box: 1, uid: 1, messageId: "<fwd-ad@mail.example>", sender: "sam@mail.example", name: "Sam Example", subject: "Fwd: Flash sale 30% off", at: now, text: "---------- Forwarded message ---------\nFrom: MiniBox <news@minibox.example>\nSubject: Flash sale 30% off\n\nSave 30%.")
+        fwdAd.place = .waits; fwdAd.why = .unsure; fwdAd.fits = .unsure
+        var realOrder = FolderMail(id: shopping.numbered(), box: 1, uid: 2, messageId: "<real@ceramic.example>", sender: "orders@ceramic.example", name: "Ceramic Shop", subject: "Order confirmation", at: now, text: "Your mug is packed.")
+        realOrder.place = .waits; realOrder.why = .unsure; realOrder.fits = .unsure
+        shopping.mails = [fwdAd, realOrder]
+        try app.store.context.save()
+
+        s.on("/v1/systemone") { r in
+            let isAd = r.body.contains("MiniBox")
+            let probs = isAd
+                ? #"{"purchase":0.04,"parcel":0.0,"billing":0.0,"software":0.01,"advert":0.88,"other":0.07}"#
+                : #"{"purchase":0.72,"parcel":0.0,"billing":0.0,"software":0.0,"advert":0.0,"other":0.28}"#
+            return .json(200, #"{"answers":{"answer":{"probabilities":\#(probs)}}}"#)
+        }
+
+        #expect(await app.shop.recheckWaiting() == 1)
+        let decideReqs = s.requests.filter { $0.path == "/v1/systemone" }
+        #expect(decideReqs.count == 2)
+        let adReq = try #require(decideReqs.first { $0.body.contains("Flash sale 30% off") })
+        let parsed = try #require(JSON.parse(adReq.body))
+        #expect(parsed["state"]?["sender"]?.text == "MiniBox")
+        #expect(!(parsed["state"]?["sender"]?.text ?? "").contains("@"))
+        #expect(parsed["state"]?["subject"]?.text == "Flash sale 30% off")
+        #expect(parsed["state"]?["forwarded"]?.flag == true)
+
+        let byId = Dictionary(uniqueKeysWithValues: shopping.mails.map { ($0.messageId, $0) })
+        #expect(byId["<fwd-ad@mail.example>"]?.place == .out)
+        #expect(byId["<real@ceramic.example>"]?.place == .waits)
+
+        #expect(await app.shop.recheckWaiting() == 0)
+        #expect(s.requests.filter { $0.path == "/v1/systemone" }.count == 2)
+    }
 }
 
 private nonisolated final class ShopStubMode: @unchecked Sendable {

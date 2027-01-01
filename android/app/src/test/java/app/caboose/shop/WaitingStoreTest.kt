@@ -13,9 +13,20 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.TestListenableWorkerBuilder
 import app.caboose.TestKeyStore
+import app.caboose.agent.Catalog
+import app.caboose.agent.SavedList
 import app.caboose.data.AppDb
+import app.caboose.data.JobPick
+import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
+import app.caboose.net.parseModels
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.RecordedRequest
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderFit
@@ -778,5 +789,230 @@ class WaitingStoreTest {
         work.unadd(regular, listOf(regAdded.mail.id), listOfNotNull(regAdded.oldMail), emptyList())
         val afterRegUnadd = db.folders().mailsOnce(regular)
         assertTrue(afterRegUnadd.size == 2 && afterRegUnadd.all { it.place == FolderMail.WAITS && it.why == FolderFit.UNSURE })
+    }
+
+    @Test fun purchaseGateHidesClearNoAndKeepsRealNumberlessAndForwardedOrders() = runBlocking {
+        val shopping = ShopDesk.start(app)
+        val now = System.currentTimeMillis()
+        fun read(
+            uid: Long,
+            sender: String,
+            senderName: String,
+            subject: String,
+            text: String,
+            kind: String = "order",
+            order: String = "",
+            item: String = "",
+            shop: String = "",
+            failed: Boolean = false,
+            newsletter: Boolean = false,
+        ): ReadMail {
+            val m = FolderMail(
+                folderId = shopping, account = "1", box = "all", uid = uid,
+                messageId = "<$uid@gate.example>", sender = sender, senderName = senderName,
+                subject = subject, at = now + uid, text = text, failed = failed, newsletter = newsletter,
+            )
+            val ans = JsonObject(buildMap {
+                put("kind", JsonPrimitive(kind))
+                put("order", JsonPrimitive(order))
+                put("shop", JsonPrimitive(shop))
+            })
+            val entries = buildList {
+                if (order.isNotBlank()) add(app.caboose.folders.FolderEntry(kind = "number", label = "order", value = order, quote = order, at = now + uid))
+                if (item.isNotBlank()) add(app.caboose.folders.FolderEntry(kind = "item", label = "1", words = item, quote = item, at = now + uid))
+            }
+            return ReadMail(m, ans, OrderRead.Accepted(entries, emptyList(), "", mark = ShopPage.ORDER))
+        }
+        val reads = listOf(
+            read(1, "npm@registry.example", "Registry", "Successfully published pkg-a@1.0.0", "Published."),
+            read(2, "billing@cloudhost.example", "CloudHost", "Payment receipt", "Payment of 12.00 USD.", kind = "payment", order = "CH-9981", shop = "CloudHost"),
+            read(3, "offers@minibox.example", "MiniBox", "Weekend sale 30% off", "Save 30% today.", newsletter = true),
+            read(4, "sam@mail.example", "Sam Example", "Fwd: Weekend sale 30% off", "---------- Forwarded message ---------\nFrom: MiniBox <news@minibox.example>\nSubject: Weekend sale 30% off\n\nSave 30%."),
+            read(5, "orders@ceramic-shop.example", "Ceramic Shop", "Thanks for ordering", "Your ceramic mug is being prepared.", item = "Ceramic mug", shop = "Ceramic Shop"),
+            read(6, "spam@promo.example", "Promo", "Flash deal", "Buy now.", failed = true),
+            read(7, "orders@voltwerk.example", "Voltwerk", "Your order", "Your kettle is ready.", item = "Kettle", shop = "Voltwerk", failed = true),
+            read(8, "sam@mail.example", "Sam Example", "Fwd: Invoice VW-418833", "---------- Forwarded message ---------\nFrom: Voltwerk <billing@voltwerk.example>\nSubject: Invoice VW-418833\n\nOrder VW-418833\nKettle, 1 x 49.00 EUR", order = "VW-418833", item = "Kettle", shop = "Voltwerk"),
+        )
+        FolderDesk.workFor = { ctx -> FolderWork(FolderDesk.dao(ctx), { emptyList() }, { FolderModel(8_000) { _, _ -> """{"kind":"order","booking":"none","order":"VW-418833","shop":"Voltwerk"}""" } }) }
+        ShopLook.applyReads(app, shopping, reads, now) { mail ->
+            val v = ShopGate.view(mail.subject, mail.sender, mail.senderName, mail.text)
+            when {
+                "registry.example" in v.sender || "cloudhost.example" in v.sender || "minibox.example" in v.sender || "promo.example" in v.sender -> ShopPurchase.Verdict.HIDE
+                else -> ShopPurchase.Verdict.KEEP
+            }
+        }
+        val waiting = db.folders().mailsOnce(shopping).filter { it.place == FolderMail.WAITS }
+        assertEquals(listOf(5L, 7L), waiting.map { it.uid }.sorted())
+        assertEquals(FolderFit.UNSURE, waiting.single { it.uid == 5L }.why)
+        assertEquals(FolderFit.FAILED, waiting.single { it.uid == 7L }.why)
+        val orders = db.shop().ordersOnce(shopping)
+        assertEquals(listOf("VW-418833"), orders.map { it.number })
+        assertEquals("voltwerk.example", orders.single().shop)
+    }
+
+    @Test fun withoutDecisionModelNumberlessOrderAsksWhileNewsletterAndEmptyPaymentStayOut() = runBlocking {
+        val shopping = ShopDesk.start(app)
+        val now = System.currentTimeMillis()
+        fun read(uid: Long, kind: String, item: String = "", newsletter: Boolean = false): ReadMail {
+            val m = FolderMail(
+                folderId = shopping, account = "1", box = "all", uid = uid,
+                messageId = "<$uid@restraint.example>", sender = "info@shop-$uid.example",
+                subject = "Mail $uid", at = now + uid, text = "Body $uid", newsletter = newsletter,
+            )
+            val ans = JsonObject(mapOf("kind" to JsonPrimitive(kind)))
+            val entries = if (item.isNotBlank()) listOf(app.caboose.folders.FolderEntry(kind = "item", label = "1", words = item, quote = item, at = now + uid)) else emptyList()
+            return ReadMail(m, ans, OrderRead.Accepted(entries, emptyList(), "", mark = ShopPage.ORDER))
+        }
+        val reads = listOf(
+            read(1, "order", item = "Ceramic mug", newsletter = false),
+            read(2, "order", item = "Mini PC", newsletter = true),
+            read(3, "payment", item = "", newsletter = false),
+            read(4, "payment", item = "Lumen Kettle K2", newsletter = false),
+        )
+        ShopLook.applyReads(app, shopping, reads, now) { ShopPurchase.Verdict.UNKNOWN }
+        val waiting = db.folders().mailsOnce(shopping).filter { it.place == FolderMail.WAITS }.map { it.uid }.sorted()
+        assertEquals(listOf(1L, 4L), waiting)
+    }
+
+    @Test fun recheckWaitingHidesOldNoiseAndPromotesRealGroupedSibling() = runBlocking {
+        val shopping = ShopDesk.start(app)
+        val now = System.currentTimeMillis()
+        val rows = listOf(
+            FolderMail(folderId = shopping, account = "1", box = "all", uid = 1, messageId = "<1@mix.example>", sender = "info@mix.example", subject = "Weekend sale", at = now + 1, text = "30% off", place = FolderMail.WAITS, why = FolderFit.UNSURE, fits = "unsure"),
+            FolderMail(folderId = shopping, account = "1", box = "all", uid = 2, messageId = "<2@mix.example>", sender = "info@mix.example", subject = "Cloud receipt", at = now + 2, text = "Paid 12 USD", place = FolderMail.OUT, why = "${FolderFit.GROUPED}${FolderFit.UNSURE}", fits = "unsure"),
+            FolderMail(folderId = shopping, account = "1", box = "all", uid = 3, messageId = "<3@mix.example>", sender = "info@mix.example", subject = "Your desk lamp order", at = now + 3, text = "Preparing your lamp", place = FolderMail.OUT, why = "${FolderFit.GROUPED}${FolderFit.UNSURE}", fits = "unsure"),
+            FolderMail(folderId = shopping, account = "1", box = "all", uid = 4, messageId = "<4@npm.example>", sender = "npm@npm.example", subject = "Published pkg@1.0.0", at = now + 4, text = "Success", place = FolderMail.WAITS, why = FolderFit.UNSURE, fits = "unsure"),
+            FolderMail(folderId = shopping, account = "1", box = "all", uid = 5, messageId = "<5@user.example>", sender = "npm@user.example", subject = "Kept by person", at = now + 5, text = "Do not hide", place = FolderMail.WAITS, why = FolderFit.UNSURE, byPerson = true),
+            FolderMail(folderId = shopping, account = "1", box = "all", uid = 6, messageId = "<6@real.example>", sender = "orders@real.example", subject = "Thanks for ordering", at = now + 6, text = "Your mug is packed", place = FolderMail.WAITS, why = FolderFit.UNSURE, fits = "unsure"),
+        )
+        db.folders().insertMails(rows)
+        val hidden = ShopLook.recheckWaiting(app, shopping) { mail ->
+            when (mail.uid) {
+                1L, 2L, 4L, 5L -> ShopPurchase.Verdict.HIDE
+                else -> ShopPurchase.Verdict.KEEP
+            }
+        }
+        assertEquals(3, hidden)
+        val after = db.folders().mailsOnce(shopping).associateBy { it.uid }
+        assertTrue(after.getValue(1L).place == FolderMail.OUT && after.getValue(1L).why.isEmpty() && !after.getValue(1L).byPerson)
+        assertTrue(after.getValue(2L).place == FolderMail.OUT && after.getValue(2L).why.isEmpty() && !after.getValue(2L).byPerson)
+        assertTrue(after.getValue(3L).place == FolderMail.WAITS && after.getValue(3L).why == FolderFit.UNSURE && !after.getValue(3L).byPerson)
+        assertTrue(after.getValue(4L).place == FolderMail.OUT && after.getValue(4L).why.isEmpty() && !after.getValue(4L).byPerson)
+        assertTrue(after.getValue(5L).place == FolderMail.WAITS && after.getValue(5L).byPerson)
+        assertTrue(after.getValue(6L).place == FolderMail.WAITS && after.getValue(6L).why == FolderFit.UNSURE)
+    }
+
+    @Test fun recheckWaitingPostsToSystemOneAndCachesKeepVerdicts() = runBlocking {
+        val shopping = ShopDesk.start(app)
+        val now = System.currentTimeMillis()
+        db.folders().insertMails(listOf(
+            FolderMail(folderId = shopping, account = "1", box = "all", uid = 1, messageId = "<1@fwd.example>", sender = "sam@mail.example", senderName = "Sam Example",
+                subject = "Fwd: Flash sale 30% off", at = now + 1, text = "---------- Forwarded message ---------\nFrom: MiniBox <news@minibox.example>\nSubject: Flash sale 30% off\n\nSave 30%.",
+                place = FolderMail.WAITS, why = FolderFit.UNSURE, fits = "unsure"),
+            FolderMail(folderId = shopping, account = "1", box = "all", uid = 2, messageId = "<2@shop.example>", sender = "orders@ceramic.example", senderName = "Ceramic Shop",
+                subject = "Order confirmation", at = now + 2, text = "Your mug is packed.",
+                place = FolderMail.WAITS, why = FolderFit.UNSURE, fits = "unsure"),
+        ))
+        val bodies = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val savedSettings = Prefs.get(app).value
+        val savedLists = Catalog.lists.value
+        MockWebServer().use { srv ->
+            srv.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val body = request.body.readUtf8()
+                    bodies += body
+                    val isAd = "MiniBox" in body
+                    val probs = if (isAd) {
+                        """{"purchase":0.04,"parcel":0.0,"billing":0.0,"software":0.01,"advert":0.88,"other":0.07}"""
+                    } else {
+                        """{"purchase":0.72,"parcel":0.0,"billing":0.0,"software":0.0,"advert":0.0,"other":0.28}"""
+                    }
+                    return MockResponse().setBody("""{"answers":{"answer":{"probabilities":$probs}}}""")
+                }
+            }
+            val url = srv.url("/").toString().trimEnd('/')
+            Prefs.get(app).update {
+                it.copy(
+                    servers = listOf(ModelServer(ModelServer.FIRST, url, key = "k")),
+                    jobs = mapOf(ModelJob.Decisions to JobPick("", "judge")),
+                )
+            }
+            Catalog.put(
+                ModelServer.FIRST,
+                SavedList(parseModels("""{"data":[{"id":"judge","kind":"decision","type":"decision","capabilities":["decision"]}]}"""), url = url, at = now),
+                keep = false,
+            )
+            try {
+                assertEquals(1, ShopLook.recheckWaiting(app, shopping))
+                assertEquals(2, bodies.size)
+                val adBody = bodies.single { "Flash sale 30% off" in it }
+                val state = Json.parseToJsonElement(adBody).jsonObject.getValue("state").jsonObject
+                assertEquals("MiniBox", (state["sender"] as JsonPrimitive).content)
+                assertEquals("Flash sale 30% off", (state["subject"] as JsonPrimitive).content)
+                assertTrue(adBody.contains(ShopPurchase.QUESTION))
+                assertFalse('@' in (state["sender"] as JsonPrimitive).content)
+
+                val after = db.folders().mailsOnce(shopping).associateBy { it.uid }
+                assertEquals(FolderMail.OUT, after.getValue(1L).place)
+                assertEquals(FolderMail.WAITS, after.getValue(2L).place)
+
+                assertEquals(0, ShopLook.recheckWaiting(app, shopping))
+                assertEquals("keep verdict is cached", 2, bodies.size)
+            } finally {
+                Prefs.get(app).update { savedSettings }
+                savedLists[ModelServer.FIRST]?.let { Catalog.put(ModelServer.FIRST, it, keep = false) } ?: Catalog.forget(ModelServer.FIRST)
+            }
+        }
+    }
+
+    @Test fun shopFindScanAppliesPurchaseGateAndRestraint() = runBlocking {
+        val now = System.currentTimeMillis()
+        val mails = listOf(
+            mailFull(1, "Payment receipt CH-12", "Thank you for your payment of 12.00 USD."),
+            mailFull(2, "Weekly offers", "Save 30% on compact PCs.", listHeader = true),
+            mailFull(3, "Thanks for ordering", "Your ceramic mug is being prepared."),
+            mailFull(4, "Fwd: Order VW-418833", "---------- Forwarded message ---------\nFrom: Voltwerk <orders@voltwerk.example>\nSubject: Order VW-418833\n\nKettle, 1 x 49.00 EUR"),
+        )
+        val linked = Linked("1", "me@example.test", MailStore(MapKv()), null) { StubBackend(mails) }
+        FolderDesk.workFor = { ctx ->
+            FolderWork(FolderDesk.dao(ctx), { listOf(linked) }, {
+                FolderModel(8_000) { _, user ->
+                    when {
+                        "CH-12" in user -> """{"kind":"payment","booking":"none","order":"CH-12","shop":"CloudHost"}"""
+                        "Weekly offers" in user -> """{"kind":"order","booking":"none","order":"","shop":"MiniBox"}"""
+                        "ceramic mug" in user -> """{"kind":"order","booking":"none","order":"","shop":"Ceramic","items":[{"name":"Ceramic mug","qty":1,"amount":""}]}"""
+                        else -> """{"kind":"order","booking":"none","order":"VW-418833","shop":"Voltwerk","items":[{"name":"Kettle","qty":1,"amount":"49.00 EUR"}]}"""
+                    }
+                }
+            })
+        }
+        val card = ShopFind.scan(app) { mail ->
+            when {
+                "CH-12" in mail.subject -> ShopPurchase.Verdict.HIDE
+                "Weekly offers" in mail.subject -> ShopPurchase.Verdict.UNKNOWN
+                else -> ShopPurchase.Verdict.KEEP
+            }
+        }
+        assertEquals(2, card.orders.size)
+        assertTrue(card.orders.any { it.number == "VW-418833" && it.shop == "Voltwerk" && !it.doubt })
+        assertTrue(card.orders.any { it.number.isEmpty() && it.shop == "Ceramic" && it.doubt })
+        assertTrue(now > 0)
+    }
+
+    @Test fun waitingReadMailStillDropsWaitingEntryWhenPurchaseGateHides() = runBlocking {
+        val shopping = ShopDesk.start(app)
+        val now = System.currentTimeMillis()
+        val m = FolderMail(folderId = shopping, account = "1", box = "all", uid = 9, messageId = "<9@npm.example>", sender = "npm@registry.example", subject = "Published pkg@1.0.0", at = now, text = "Published.")
+        val waitId = db.shop().insertWaiting(WaitingItem(kind = WaitingDesk.MAIL, ref = shopping, key = ShopMailKey.key(m), since = now, nextAt = now))
+        val read = ReadMail(m, JsonObject(mapOf("kind" to JsonPrimitive("order"))), OrderRead.Accepted(emptyList(), emptyList(), "", mark = ShopPage.ORDER))
+        var dropped = false
+        ShopLook.applyReads(app, shopping, listOf(read), now, waitingId = waitId, commit = {
+            dropped = true
+            db.shop().dropWaiting(waitId)
+        }) { ShopPurchase.Verdict.HIDE }
+        assertTrue(dropped)
+        assertNull(db.shop().waiting(waitId))
+        assertTrue(db.folders().mailsOnce(shopping).isEmpty())
+        assertTrue(db.shop().ordersOnce(shopping).isEmpty())
     }
 }
