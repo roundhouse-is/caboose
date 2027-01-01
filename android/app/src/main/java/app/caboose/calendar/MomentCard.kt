@@ -252,7 +252,7 @@ object MomentCard {
             bring = if (leg.type == Leg.CAR && g.first.ends) emptyList() else bring,
             gateLine = if (leg.moves) details(spot(g.first), leg.type == Leg.FLIGHT) else "", coverLine = if (g.first.role == "departure") stop.coverLine else "",
             doubtful = g.doubtful, entryId = stop.entry.id, folderId = stop.entry.folderId, legType = leg.type,
-            sources = stops.flatMap { s -> listOf(s.entry.id) + trip.state.parts(s.entry).sorted() }.distinct(), mails = stops.flatMap(trip::mails).toSet(),
+            sources = stops.flatMap { s -> listOf(s.entry.id) + trip.state.parts(s.entry).sorted() + if (s.leg.type == Leg.CAR) trip.state.chain(s.entry).map { it.id } else emptyList() }.distinct(), mails = stops.flatMap(trip::mails).toSet(),
             fuel = if (leg.type == Leg.CAR && g.first.ends) BookingTerms.fuel(stops, trip, terms.agreements) else "",
             role = g.first.role, at = g.begins, past = past(trip, g),
             zoneId = if (g.first.role == "arrival" || g.first.ends) leg.last.zone else leg.from.zone, gateCloses = if (g.first.role == "departure") near.pick { it.stop.leg.closes }.removePrefix("T") else "",

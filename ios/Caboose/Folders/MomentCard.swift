@@ -286,7 +286,7 @@ nonisolated enum MomentCard {
         let (bring, deposit) = BookingTerms.termsFor(stops, trip, terms.agreements)
         let zone = g.first.role == "arrival" || g.first.ends ? Zones.shown(leg.last.zone) : MissingTime.zone(stop), way = leg.moves ? leg.title(stop.entry.words) : ""
         var sources: [Int] = []
-        for id in stops.flatMap({ [$0.entry.id] + trip.state.parts($0.entry).sorted() }) where !sources.contains(id) { sources.append(id) }
+        for id in stops.flatMap({ [$0.entry.id] + trip.state.parts($0.entry).sorted() + ($0.leg.type == Leg.car ? trip.state.chain($0.entry).map(\.id) : []) }) where !sources.contains(id) { sources.append(id) }
         var papers: [Int] = []
         for p in stops.flatMap({ trip.papers($0) }) where !papers.contains(p.id) { papers.append(p.id) }
         var card = Card(
