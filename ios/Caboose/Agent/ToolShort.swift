@@ -29,7 +29,7 @@ nonisolated enum ToolShort {
         "research": "Research a question on the web into a cited report. Only when asked.",
         "ui_show": "Show a chart, table or card; the only way to plot. Call it, do not write its JSON.",
         "shop": "Shopping: watch a price, or check a listing for warning signs.",
-        "watch": "Keep an eye on a page, topic, flight, or game. Drafts first; no live gate alerts.",
+        "watch": "Keep an eye on a page, blog, topic or event for changes. Drafts a card.",
         "computer_files": "List files on the user's computer: names, sizes, days, not what is in them. Files are folder/path.",
         "computer_job": "Small jobs on the user's computer: photos, PDFs, zip. Makes new files; put moves them into a folder.",
         "computer_sort": "Sort a folder on the user's computer into folders. The user sees it first.",

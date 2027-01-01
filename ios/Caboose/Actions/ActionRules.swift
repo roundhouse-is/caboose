@@ -315,7 +315,7 @@ nonisolated enum ActionRules {
     private static func groupOf(_ item: ActionInput, today: Day) -> ActionGroup {
         if item.kind == .approval || item.kind == .run { return .ok }
         if item.kind == .watchStill || item.kind == .watchCheckIn { return .look }
-        if item.kind == .watchAction { return item.dueDay.map { $0 < today ? .overdue : .today } ?? .today }
+        if item.kind == .watchAction, item.dueDay == nil { return .today }
         if item.kind == .watchBlocked || item.kind == .watchFailed { return .today }
         if item.kind == .orderMissing { return .today }
         if item.kind == .replyDraft || item.kind == .parcelToday || item.kind == .deal { return .today }

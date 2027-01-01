@@ -342,7 +342,7 @@ nonisolated enum PartTask {
     static let closed: Set<String> = [
         "memory_save", MemTools.save, "image_generate", Clip.name, ReadOut.name, "calendar_add", "calendar_change", "reminder_add", "alarm_set", "timer_set",
         "maps_open", "trip_follow", "location_read", "document_read", "document_write", "bill_read", "letter_read", "delegate", Research.name,
-        Cards.name, MailTools.draft, MailTools.send, MailTools.folder, SelfHelp.statusName, SelfHelp.changeName, ShopTool.name, WeatherTool.name, SetUpLinkTool.name, NotForMeTool.name,
+        Cards.name, MailTools.draft, MailTools.send, MailTools.folder, SelfHelp.statusName, SelfHelp.changeName, ShopTool.name, WatchTool.name, WeatherTool.name, SetUpLinkTool.name, NotForMeTool.name,
         ComputerTools.files, ComputerTools.job, ComputerTools.sort, ComputerTools.site, ComputerTools.act,
     ]
 

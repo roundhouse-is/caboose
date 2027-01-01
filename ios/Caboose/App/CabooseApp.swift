@@ -244,7 +244,7 @@ extension ChatModel: Hashable {
         guard let r = current else { return }
         if act == MorningBell.later { r.actions.later(shown: shown, store: r.app.store, folders: r.app.folders, now: Moment(now, .current)) }
         else if let id = shown.keys.first, shown.count == 1, let row = r.actionsBoard(today: Day(now, .current), later: true).rows.first(where: { $0.id == id }) {
-            _ = row.kind == .returnDay ? r.actions.markOrderKeeping(row, store: r.app.store) : r.actions.done(row, store: r.app.store, folders: r.app.folders)
+            _ = row.kind == .returnDay ? r.actions.markOrderKeeping(row, store: r.app.store) : r.actions.done(row, store: r.app.store, folders: r.app.folders, watching: r.app.watching)
         }
         r.actions.sync(board: r.actionsBoard())
         await PlannedNotices.fit()
@@ -365,6 +365,16 @@ extension ChatModel: Hashable {
                 return thing(due, [due.plus(days: -3)], once: true) { _ in row.title }
             // An order that is late or did not come costs nothing more tomorrow.
             case .shopOrderMail: return thing(nil, [], calm: true, place: i.fromName) { _ in row.title }
+            case .standingWatch(let watchId, let eventId, _):
+                guard row.kind == .watchAction,
+                      let eventId,
+                      let w = a.store.standingWatch(watchId),
+                      w.notifyMode != .quiet,
+                      let ev = a.store.watchEvent(eventId),
+                      ev.notifiedAt == nil else { return nil }
+                let due = ev.dueDay.isEmpty ? nil : Day(String(ev.dueDay.prefix(10)))
+                let rings: [Day] = due.map { [$0] } ?? [today]
+                return thing(due, rings, from: due?.plus(days: -1) ?? today, place: i.fromName) { _ in row.title }
             default: return nil
             }
         }

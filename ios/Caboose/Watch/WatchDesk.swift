@@ -145,6 +145,7 @@ nonisolated struct WatchNoticeEvent: Equatable, Sendable {
     @ObservationIgnored var searchHook: (@MainActor (String) async -> WatchSearchOutcome)?
     @ObservationIgnored var evaluateHook: (@MainActor (WatchEvalRequest) async -> WatchEvalAnswer?)?
     @ObservationIgnored var onNoticeEvents: (@MainActor ([WatchNoticeEvent]) async -> Void)?
+    @ObservationIgnored var onFlushNotices: (@MainActor (Date, TimeZone) async -> Void)?
     @ObservationIgnored private var activeTask: Task<Void, Never>?
     @ObservationIgnored private(set) var modelCallCount = 0
     @ObservationIgnored private(set) var lastPartialSourceFailure: [UUID: Bool] = [:]
@@ -456,13 +457,21 @@ nonisolated struct WatchNoticeEvent: Equatable, Sendable {
 
     func markDone(_ eventId: UUID, now: Date = .now, zone: TimeZone = .current) {
         guard let event = app.store.watchEvent(eventId) else { return }
-        event.doneAt = now
-        event.readAt = event.readAt ?? now
+        setEventDone(eventId, doneAt: now, readAt: event.readAt ?? now, now: now, zone: zone)
+    }
+
+    func setEventDone(_ eventId: UUID, doneAt: Date?, readAt: Date?, now: Date = .now, zone: TimeZone = .current) {
+        guard let event = app.store.watchEvent(eventId) else { return }
+        event.doneAt = doneAt
+        event.readAt = readAt
         if let watch = app.store.standingWatch(event.watchId) {
-            watch.unreadCount = app.store.watchEvents(for: watch.id).count { !$0.dismissed && $0.readAt == nil && $0.level != .baseline }
-            refreshAggregateState(watch, today: Day(now, zone), now: now)
+            lastPartialSourceFailure[watch.id] = Self.recalculateWatchState(watch, store: app.store, today: Day(now, zone), now: now)
         }
         save()
+    }
+
+    func setPartialFailure(_ value: Bool, for watchId: UUID) {
+        lastPartialSourceFailure[watchId] = value
     }
 
     // MARK: Background wake & round-robin execution
@@ -500,6 +509,9 @@ nonisolated struct WatchNoticeEvent: Equatable, Sendable {
         guard !allPaused else { return [] }
         let sweepNotices = sweepLifecycle(now: now, zone: zone)
         if !sweepNotices.isEmpty { await onNoticeEvents?(sweepNotices) }
+        if app.store.allWatchEvents.contains(where: { $0.notifiedAt == nil && !$0.dismissed && $0.level != .baseline }) {
+            await onFlushNotices?(now, zone)
+        }
         let today = Day(now, zone)
         let inputs = app.store.allStandingWatches.map { w -> StandingWatchRules.DueInput in
             let srcs = app.store.watchSources(for: w.id)
@@ -1265,11 +1277,17 @@ nonisolated struct WatchNoticeEvent: Equatable, Sendable {
         watch.seenUrls = Array(watchUrls)
     }
 
-    private func refreshAggregateState(_ watch: StandingWatch, today: Day, now: Date) {
-        let events = app.store.watchEvents(for: watch.id).filter { !$0.dismissed }
+    func refreshAggregateState(_ watch: StandingWatch, today: Day, now: Date) {
+        lastPartialSourceFailure[watch.id] = Self.recalculateWatchState(watch, store: app.store, today: today, now: now)
+    }
+
+    @discardableResult
+    static func recalculateWatchState(_ watch: StandingWatch, store: Store, today: Day, now: Date) -> Bool {
+        let events = store.watchEvents(for: watch.id).filter { !$0.dismissed }
+        watch.unreadCount = events.count { $0.readAt == nil && $0.level != .baseline }
         let hasUnreadAction = events.contains { $0.level == .action && $0.doneAt == nil }
         let hasUnreadFyi = events.contains { $0.level == .fyi && $0.readAt == nil }
-        let snapshots = app.store.watchSources(for: watch.id).map {
+        let snapshots = store.watchSources(for: watch.id).map {
             StandingWatchRules.SourceSnapshot(slot: $0.slot, state: $0.state, consecutiveFailures: $0.consecutiveFailures, firstFailureAt: $0.firstFailureAt)
         }
         let agg = StandingWatchRules.aggregateState(
@@ -1285,8 +1303,8 @@ nonisolated struct WatchNoticeEvent: Equatable, Sendable {
             now: now
         )
         watch.state = agg.state
-        lastPartialSourceFailure[watch.id] = agg.partialSourceFailure
         if agg.ended && watch.endedAt == nil { watch.endedAt = now }
+        return agg.partialSourceFailure
     }
 
     private func save() {

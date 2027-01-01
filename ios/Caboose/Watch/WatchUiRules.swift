@@ -468,19 +468,24 @@ nonisolated enum WatchUiRules {
         var isEntity: Bool
     }
 
-    private static let flightCode = Pattern(#"^\s*[A-Z]{2,3}\s?\d{2,4}\b"#)
+    private static let flightCode = Pattern(#"^\s*(?:(?i:flight)\s+)?[A-Z]{2,3}\s?\d{2,4}\b"#)
+    private static let bareUrl = Pattern(#"(?i)^[a-z0-9.-]+\.[a-z]{2,}(?:/\S*)?$"#)
     private static let vsEntity = Pattern(#"(?i)\b(?:vs\.?|versus|v\.)\b"#)
 
     static func parseAddInput(_ raw: String) -> ParsedAddInput? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         let single = ShopLinks.one(trimmed)
-        if !single.isEmpty || (trimmed.lowercased().hasPrefix("http://") || trimmed.lowercased().hasPrefix("https://")) {
+        let hasScheme = trimmed.lowercased().hasPrefix("http://") || trimmed.lowercased().hasPrefix("https://")
+        let isBareHost = !trimmed.contains(where: \.isWhitespace) && bareUrl.matches(trimmed)
+        if !single.isEmpty || hasScheme || isBareHost {
             let candidate = single.isEmpty ? trimmed : single
             let whole = Web.whole(candidate)
-            let cleaned = StandingWatchRules.cleanUrl(whole)
-            let host = WatchLinks.hostLabel(cleaned)
-            return ParsedAddInput(title: host.isEmpty ? cleaned : host, url: cleaned, query: "", isEntity: false)
+            if hasScheme || !single.isEmpty || whole.lowercased().hasPrefix("https://") {
+                let cleaned = StandingWatchRules.cleanUrl(whole)
+                let host = WatchLinks.hostLabel(cleaned)
+                return ParsedAddInput(title: host.isEmpty ? cleaned : host, url: cleaned, query: "", isEntity: false)
+            }
         }
         let isEntity = flightCode.matches(trimmed) || vsEntity.matches(trimmed)
         return ParsedAddInput(title: trimmed, url: "", query: trimmed, isEntity: isEntity)

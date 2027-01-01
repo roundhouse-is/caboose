@@ -375,14 +375,10 @@ struct WatchUpdateCardRow: View {
         let model = app
         if let eid = current.eventUUID {
             let prevDone = model.store.watchEvent(eid)?.doneAt
+            let prevRead = model.store.watchEvent(eid)?.readAt
             model.watching.markDone(eid)
             undoAction = { [weak model] in
-                guard let model, let ev = model.store.watchEvent(eid) else { return }
-                ev.doneAt = prevDone
-                if let w = model.store.standingWatch(ev.watchId) {
-                    w.unreadCount = model.store.watchEvents(for: w.id).count { !$0.dismissed && $0.readAt == nil && $0.level != .baseline }
-                }
-                try? model.store.context.save()
+                model?.watching.setEventDone(eid, doneAt: prevDone, readAt: prevRead)
                 save(prev)
             }
         }

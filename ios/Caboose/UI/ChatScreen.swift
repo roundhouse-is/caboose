@@ -760,7 +760,7 @@ private struct Composer: View {
                             capsAllowsWeb: caps.tools,
                             modelsLoaded: app.list != nil,
                             existingFolderTracker: app.watching.existingTracker(for: title, url: link),
-                            chatId: chat.chat?.id,
+                            chatId: nil,
                             folderId: chat.about
                         )
                         if case .created(let id, _) = res {

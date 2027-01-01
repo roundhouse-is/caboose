@@ -214,10 +214,8 @@ import UserNotifications
         app.store.context.insert(watch)
         let actEv = WatchEvent(watchId: watch.id, level: .action, title: "Confirm address", morningKey: "watch:k1")
         let fyiEv = WatchEvent(watchId: watch.id, level: .fyi, title: "EU battery vote moved", morningKey: "watch:f1")
-        let fyiEv2 = WatchEvent(watchId: watch.id, level: .fyi, title: "Second FYI", morningKey: "watch:f2")
         app.store.context.insert(actEv)
         app.store.context.insert(fyiEv)
-        app.store.context.insert(fyiEv2)
         try app.store.context.save()
 
         var morningCal = Calendar(identifier: .gregorian)
@@ -244,6 +242,9 @@ import UserNotifications
         #expect(kept.posted.allSatisfy { $0.content.title == StandingWatchRules.lockedNoticeTitle && $0.content.body == StandingWatchRules.lockedNoticeBody })
 
         // Second FYI same day produces zero second digest.
+        let fyiEv2 = WatchEvent(watchId: watch.id, level: .fyi, title: "Second FYI", morningKey: "watch:f2")
+        app.store.context.insert(fyiEv2)
+        try app.store.context.save()
         let second = await WatchBell.deliver([fyiNotice2], desk: app.watching, defaults: defaults, now: morning.addingTimeInterval(600), zone: .gmt)
         #expect(second.sentDigest == 0)
 
@@ -353,5 +354,170 @@ import UserNotifications
         let update = WatchUpdateNote(watchId: UUID().uuidString, eventId: UUID().uuidString, watchTitle: "Kestrel", title: "Delay", quote: "Delayed 2 weeks", url: "https://kestrel.example/log")
         #expect(WatchDraftNote.decode(draft.encode()) == draft)
         #expect(WatchUpdateNote.decode(update.encode()) == update)
+    }
+
+    @Test func watchToolParityWithKeptPartToolsToolShortRunToolsCapsAndToolGroups() {
+        #expect(Kept.whole.contains(WatchTool.name))
+        #expect(PartTools.closed.contains(WatchTool.name))
+        #expect(ToolShort.of(WatchTool.name) == "Keep an eye on a page, blog, topic or event for changes. Drafts a card.")
+        #expect(!RunTools.may(WatchTool.tool))
+        #expect(Caps(research: true).offers(WatchTool.name))
+        #expect(!Caps(research: false).offers(WatchTool.name))
+
+        let watchGroups = ToolGroups.of(Tools.all).filter { _, list in list.contains { $0.name == WatchTool.name } }
+        #expect(watchGroups.count == 1)
+        #expect(watchGroups[0].0 == WatchTool.label)
+        #expect(watchGroups[0].1.map(\.name) == [WatchTool.name])
+    }
+
+    @Test func watchBellSeedsLinkedChatCardEvenDuringQuietHoursAndDedupes() async throws {
+        let (app, defaults) = try makeApp()
+        let kept = KeptNotices()
+        kept.allowed = NoticeSettings(status: .denied, previews: .never)
+        Notices.center = kept
+        defer { Notices.center = PhoneNotices() }
+
+        let chat = Chat(title: "Kestrel", system: "System")
+        app.store.context.insert(chat)
+        let watch = StandingWatch(title: "Kestrel", goal: "Delays", kind: .page, state: .new, chatId: chat.id)
+        app.store.context.insert(watch)
+        let ev = WatchEvent(watchId: watch.id, level: .fyi, title: "Batch 2 update", quote: "Delayed by two weeks", url: "https://kestrel.example/log")
+        app.store.context.insert(ev)
+        try app.store.context.save()
+
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = .gmt
+        let quietTime = try #require(cal.date(from: DateComponents(year: 2027, month: 1, day: 10, hour: 23, minute: 15)))
+        let morning = try #require(cal.date(from: DateComponents(year: 2027, month: 1, day: 11, hour: 8, minute: 0)))
+
+        _ = await WatchBell.deliver([], desk: app.watching, defaults: defaults, now: quietTime, zone: .gmt)
+        let seeded = chat.entries.filter { $0.kind == .watchUpdate }
+        #expect(seeded.count == 1)
+        #expect(WatchUpdateNote.decode(seeded[0].text)?.quote == "Delayed by two weeks")
+
+        // Second delivery must not duplicate the chat card.
+        _ = await WatchBell.deliver([], desk: app.watching, defaults: defaults, now: morning, zone: .gmt)
+        #expect(chat.entries.filter { $0.kind == .watchUpdate }.count == 1)
+    }
+
+    @Test func watchBellFlushesQuietHoursEventsNextMorningAndDedupesMorningKey() async throws {
+        let (app, defaults) = try makeApp()
+        let kept = KeptNotices()
+        kept.allowed = NoticeSettings(status: .authorized, previews: .never)
+        Notices.center = kept
+        defer { Notices.center = PhoneNotices() }
+
+        let watch = StandingWatch(title: "Kestrel", kind: .page, state: .needsYou)
+        app.store.context.insert(watch)
+        let ev = WatchEvent(watchId: watch.id, level: .action, title: "Confirm address", url: "https://kestrel.example/log", dueDay: "2027-01-11", morningKey: "watch:k-flush")
+        app.store.context.insert(ev)
+        try app.store.context.save()
+
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = .gmt
+        let quietTime = try #require(cal.date(from: DateComponents(year: 2027, month: 1, day: 10, hour: 23, minute: 15)))
+        let nextMorning = try #require(cal.date(from: DateComponents(year: 2027, month: 1, day: 11, hour: 8, minute: 0)))
+        let today = Day(nextMorning, .gmt)
+
+        let inputs = ActionsDesk.collect(
+            store: app.store,
+            remind: { _ in FolderRemind(FolderState([], []), FolderTold(), seen: nil, now: Moment(today, 8 * 60)) },
+            looked: { _, _ in false },
+            busy: { _ in false },
+            timetable: nil,
+            chats: [],
+            laterStore: LaterStore(defaults: defaults),
+            today: today,
+            zone: .gmt
+        )
+        #expect(inputs.contains { $0.kind == .watchAction && $0.id == "watch:k-flush" })
+
+        let held = await WatchBell.deliver([], desk: app.watching, defaults: defaults, now: quietTime, zone: .gmt)
+        #expect(held.sentImmediate == 0)
+        #expect(app.store.watchEvent(ev.id)?.notifiedAt == nil)
+
+        app.watching.installNoticeHandler()
+        _ = await app.watching.checkDue(background: false, now: nextMorning, zone: .gmt)
+        #expect(app.store.watchEvent(ev.id)?.notifiedAt != nil)
+        #expect(kept.posted.count == 1)
+        #expect(WatchBell.saidKeys(today: today, defaults: defaults).contains("watch:k-flush"))
+    }
+
+    @Test func doneAndUndoRecalculateWatchStateAndRevision() throws {
+        let (app, defaults) = try makeApp()
+        let today = Day("2027-01-10")!
+        let watch = StandingWatch(title: "Kestrel", kind: .page, state: .needsYou, unreadCount: 1)
+        app.store.context.insert(watch)
+        let ev = WatchEvent(watchId: watch.id, level: .action, title: "Confirm address", url: "https://kestrel.example/log", dueDay: "2027-01-10")
+        app.store.context.insert(ev)
+        try app.store.context.save()
+
+        let actions = ActionsDesk(laterStore: LaterStore(defaults: defaults))
+        let board = actions.board(store: app.store, folders: app.folders, timetable: nil, chats: [], today: today, zone: .gmt)
+        let row = try #require(board.rows.first { $0.kind == .watchAction })
+
+        let revBeforeDone = app.watching.revision
+        let undo = try #require(actions.done(row, store: app.store, folders: app.folders, watching: app.watching, today: today))
+        #expect(app.store.standingWatch(watch.id)?.state == .on)
+        #expect(app.store.standingWatch(watch.id)?.unreadCount == 0)
+        #expect(app.watching.revision > revBeforeDone)
+
+        let revBeforeUndo = app.watching.revision
+        undo()
+        #expect(app.store.standingWatch(watch.id)?.state == .needsYou)
+        #expect(app.store.standingWatch(watch.id)?.unreadCount == 1)
+        #expect(app.store.watchEvent(ev.id)?.doneAt == nil)
+        #expect(app.watching.revision > revBeforeUndo)
+
+        // WatchDesk helper path used by WatchUpdateCardRow markDone/Undo.
+        let prevDone = app.store.watchEvent(ev.id)?.doneAt
+        let prevRead = app.store.watchEvent(ev.id)?.readAt
+        app.watching.markDone(ev.id, now: .now, zone: .gmt)
+        #expect(app.store.standingWatch(watch.id)?.state == .on)
+        app.watching.setEventDone(ev.id, doneAt: prevDone, readAt: prevRead, now: .now, zone: .gmt)
+        #expect(app.store.standingWatch(watch.id)?.state == .needsYou)
+    }
+
+    @Test func parseAddInputMatchesSharedVectors() throws {
+        let https = try #require(WatchUiRules.parseAddInput("https://kestrel.example/log/winter-build-log?utm_source=chat"))
+        #expect(https.url == "https://kestrel.example/log/winter-build-log" && https.query.isEmpty && !https.isEntity)
+
+        let bare = try #require(WatchUiRules.parseAddInput("northline.example/releases"))
+        #expect(bare.url == "https://northline.example/releases" && bare.query.isEmpty && !bare.isEntity)
+
+        let topic = try #require(WatchUiRules.parseAddInput("EU right-to-repair battery rules"))
+        #expect(topic.url.isEmpty && topic.query == "EU right-to-repair battery rules" && !topic.isEntity)
+
+        let flight = try #require(WatchUiRules.parseAddInput("Flight NV 412"))
+        #expect(flight.url.isEmpty && flight.query == "Flight NV 412" && flight.isEntity)
+
+        let match = try #require(WatchUiRules.parseAddInput("Harbour Wolves vs Cedar City"))
+        #expect(match.url.isEmpty && match.query == "Harbour Wolves vs Cedar City" && match.isEntity)
+
+        let nonFlight = try #require(WatchUiRules.parseAddInput("in 2027"))
+        #expect(!nonFlight.isEntity && nonFlight.url.isEmpty)
+
+        let localHost = try #require(WatchUiRules.parseAddInput("localhost.local"))
+        #expect(localHost.url.isEmpty && localHost.query == "localhost.local")
+    }
+
+    @Test func watchActionGroupsByDueDay() {
+        let today = Day("2027-01-10")!
+        func row(_ id: String, due: Day?) -> ActionInput {
+            ActionInput(id: id, kind: .watchAction, title: id, fromKind: "Watch", fromName: "Kestrel", at: 0, dueDay: due, target: .standingWatch(watchId: UUID(), eventId: UUID(), url: "https://kestrel.example/log"))
+        }
+        let board = ActionRules.build([
+            row("nil", due: nil),
+            row("past", due: today.plus(days: -1)),
+            row("today", due: today),
+            row("tomorrow", due: today.plus(days: 1)),
+            row("later", due: today.plus(days: 5)),
+        ], today: today)
+        let byId = Dictionary(uniqueKeysWithValues: board.rows.map { ($0.id, $0.group) })
+        #expect(byId["nil"] == .today)
+        #expect(byId["past"] == .overdue)
+        #expect(byId["today"] == .today)
+        #expect(byId["tomorrow"] == .tomorrow)
+        #expect(byId["later"] == .later)
     }
 }

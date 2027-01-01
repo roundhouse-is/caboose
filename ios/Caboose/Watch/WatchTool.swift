@@ -433,7 +433,7 @@ extension WatchDesk {
         return router.now
     }
 
-    private func seedUpdateCardIfMissing(_ event: WatchEvent, watch: StandingWatch, into chat: Chat) {
+    func seedUpdateCardIfMissing(_ event: WatchEvent, watch: StandingWatch, into chat: Chat) {
         let alreadySeeded = chat.entries.contains { e in
             e.kind == .watchUpdate && WatchUpdateNote.decode(e.text)?.eventId == event.id.uuidString
         }
@@ -515,6 +515,10 @@ extension WatchDesk {
         onNoticeEvents = { [weak self] events in
             guard let self else { return }
             _ = await WatchBell.deliver(events, desk: self, defaults: self.app.defaults)
+        }
+        onFlushNotices = { [weak self] now, zone in
+            guard let self else { return }
+            _ = await WatchBell.deliver([], desk: self, defaults: self.app.defaults, now: now, zone: zone)
         }
     }
 }

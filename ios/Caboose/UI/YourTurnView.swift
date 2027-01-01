@@ -367,7 +367,7 @@ struct YourTurnSection: View {
     private func haveIt(_ row: ActionRow) {
         if row.kind == .gift { markGiftSkipped(row, said: "No gift this year"); return }
         if row.kind == .watchStill { stopStill(row); return }
-        if row.kind == .watchCheckIn { stopStandingWatch(row); return }
+        if row.kind == .watchCheckIn || row.kind == .watchBlocked || row.kind == .watchFailed { stopStandingWatch(row); return }
         if row.kind == .watchAction { runDone(row); return }
         if row.kind == .subscriptionCancel {
             if let undo = router.actions.keepCancel(row, store: app.store) { onUndo(BillSubs.kept(row.title), undo) }
@@ -382,7 +382,7 @@ struct YourTurnSection: View {
     }
 
     private func runDone(_ row: ActionRow) {
-        if let undo = router.actions.done(row, store: app.store, folders: app.folders) {
+        if let undo = router.actions.done(row, store: app.store, folders: app.folders, watching: app.watching) {
             onUndo(row.kind == .folderSilence ? FolderRemind.notNeeded : "\(row.title) marked done.", undo)
         }
         router.actions.sync(board: router.actionsBoard())
@@ -605,7 +605,7 @@ private struct YourTurnRowCard: View {
             }
             if row.menu.contains("Picked up") { Button("Picked up", systemImage: "checkmark", action: onPicked) }
             if row.menu.contains("Not my parcel") { Button("Not my parcel", systemImage: "xmark", action: onNotMine) }
-            if row.kind == .pickup { Button("Open mail", systemImage: "envelope", action: onMail) } else if let openLabel = row.menu.first(where: { $0.hasPrefix("Open") }) {
+            if row.kind == .pickup { Button("Open mail", systemImage: "envelope", action: onMail) } else if let openLabel = row.menu.first(where: { $0.hasPrefix("Open") && $0 != "Open watch" }) {
                 Button(openLabel, systemImage: "arrow.up.right.square", action: onOpen)
             }
         }

@@ -640,7 +640,7 @@ final class ActionsDesk {
                 for ev in watchEvents where ev.level == .action && ev.doneAt == nil {
                     let due = ev.dueDay.isEmpty ? nil : Day(String(ev.dueDay.prefix(10)))
                     out.append(ActionInput(
-                        id: "standingwatch:action:\(ev.id.uuidString)",
+                        id: ev.morningKey.isEmpty ? "standingwatch:action:\(ev.id.uuidString)" : ev.morningKey,
                         kind: .watchAction,
                         title: ev.title.isEmpty ? w.title : ev.title,
                         fromKind: "Watch",
@@ -739,13 +739,13 @@ final class ActionsDesk {
     private static func birthKey(_ entry: Int, _ day: String) -> String { "birth:\(entry):\(day)" }
 
     /// Done on a row, and on the same letter in a chat when the row stands for both.
-    func done(_ row: ActionRow, store: Store, folders: FolderDesk, today: Day = Day(.now, .current)) -> (() -> Void)? {
-        guard let own = ended(row.input.target, row, store, folders, today) else { return nil }
-        guard let twin = row.input.twin.flatMap({ ended($0, row, store, folders, today) }) else { return own }
+    func done(_ row: ActionRow, store: Store, folders: FolderDesk, watching: WatchDesk? = nil, today: Day = Day(.now, .current)) -> (() -> Void)? {
+        guard let own = ended(row.input.target, row, store, folders, watching, today) else { return nil }
+        guard let twin = row.input.twin.flatMap({ ended($0, row, store, folders, watching, today) }) else { return own }
         return { own(); twin() }
     }
 
-    private func ended(_ target: ActionTarget, _ row: ActionRow, _ store: Store, _ folders: FolderDesk, _ today: Day) -> (() -> Void)? {
+    private func ended(_ target: ActionTarget, _ row: ActionRow, _ store: Store, _ folders: FolderDesk, _ watching: WatchDesk?, _ today: Day) -> (() -> Void)? {
         var undo: (() -> Void)?
         switch target {
         case .folderStep(let fid, let entryId), .folderReply(let fid, let entryId):
@@ -864,20 +864,26 @@ final class ActionsDesk {
             if let eventId, let ev = store.watchEvent(eventId) {
                 let prevDone = ev.doneAt
                 let prevRead = ev.readAt
-                ev.doneAt = .now
-                ev.readAt = ev.readAt ?? .now
+                let now = Date.now
+                ev.doneAt = now
+                ev.readAt = ev.readAt ?? now
                 if let w = store.standingWatch(watchId) {
-                    w.unreadCount = store.watchEvents(for: w.id).count { !$0.dismissed && $0.readAt == nil && $0.level != .baseline }
+                    let partial = WatchDesk.recalculateWatchState(w, store: store, today: today, now: now)
+                    watching?.setPartialFailure(partial, for: watchId)
                 }
                 try? store.context.save()
-                undo = { [weak self] in
+                watching?.bump()
+                undo = { [weak self, weak watching] in
                     if let cur = store.watchEvent(eventId) {
+                        let undoNow = Date.now
                         cur.doneAt = prevDone
                         cur.readAt = prevRead
                         if let w = store.standingWatch(watchId) {
-                            w.unreadCount = store.watchEvents(for: w.id).count { !$0.dismissed && $0.readAt == nil && $0.level != .baseline }
+                            let partial = WatchDesk.recalculateWatchState(w, store: store, today: today, now: undoNow)
+                            watching?.setPartialFailure(partial, for: watchId)
                         }
                         try? store.context.save()
+                        watching?.bump()
                     }
                     self?.bump()
                 }

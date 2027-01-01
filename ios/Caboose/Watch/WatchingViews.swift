@@ -439,7 +439,7 @@ struct WatchDetailView: View {
                     }
                 }
                 sourcesSection(watch, sources: srcs, partial: partial)
-                controlsSection(watch)
+                controlsSection(watch, sources: srcs)
                 timelineSection(watch, events: events)
             }
             .padding(20)
@@ -535,7 +535,7 @@ struct WatchDetailView: View {
         }
     }
 
-    private func controlsSection(_ watch: StandingWatch) -> some View {
+    private func controlsSection(_ watch: StandingWatch, sources: [WatchSource]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if watch.state == .draft {
                 Button("Start watching") {
@@ -554,12 +554,20 @@ struct WatchDetailView: View {
                     }
                     .buttonStyle(OutlineButton())
                 } main: {
-                    Button("Watch again") {
-                        if app.watching.watchAgain(watch.id) {
-                            Task { await app.watching.checkNow(watch.id) }
+                    if watch.terminalReason == .gone {
+                        Button("Replace link") {
+                            replacementText = sources.first { $0.slot == .official }?.url ?? ""
+                            replacingUrl = true
                         }
+                        .buttonStyle(MainButton())
+                    } else {
+                        Button("Watch again") {
+                            if app.watching.watchAgain(watch.id) {
+                                Task { await app.watching.checkNow(watch.id) }
+                            }
+                        }
+                        .buttonStyle(MainButton())
                     }
-                    .buttonStyle(MainButton())
                 }
             } else {
                 Button(checking ? "Checking..." : "Check now") {

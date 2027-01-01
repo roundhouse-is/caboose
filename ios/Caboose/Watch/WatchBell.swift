@@ -109,16 +109,52 @@ enum WatchBell {
     @MainActor
     @discardableResult
     static func deliver(
-        _ events: [WatchNoticeEvent],
+        _ events: [WatchNoticeEvent] = [],
         desk: WatchDesk,
         defaults: UserDefaults = .standard,
         now: Date = .now,
         zone: TimeZone = .current
     ) async -> (sentImmediate: Int, sentDigest: Int, markedKeys: Set<String>) {
-        guard !events.isEmpty else { return (0, 0, []) }
+        // Merge unnotified persisted events so items held during quiet hours flush on the next check.
+        var byEventId: [UUID: WatchNoticeEvent] = [:]
+        var orderedIds: [UUID] = []
+        for ev in desk.app.store.allWatchEvents where ev.notifiedAt == nil && !ev.dismissed && ev.level != .baseline {
+            guard let watch = desk.watch(ev.watchId) else { continue }
+            byEventId[ev.id] = WatchNoticeEvent(
+                watchId: watch.id,
+                eventId: ev.id,
+                level: ev.level,
+                title: ev.title,
+                morningKey: ev.morningKey,
+                policy: watch.notifyMode,
+                dueDay: ev.dueDay,
+                lockedTitle: StandingWatchRules.lockedNoticeTitle,
+                lockedBody: StandingWatchRules.lockedNoticeBody
+            )
+            orderedIds.append(ev.id)
+        }
+        for ev in events where ev.level != .baseline {
+            if byEventId[ev.eventId] == nil {
+                guard desk.app.store.watchEvent(ev.eventId)?.notifiedAt == nil else { continue }
+                byEventId[ev.eventId] = ev
+                orderedIds.append(ev.eventId)
+            }
+        }
+        let merged = orderedIds.compactMap { byEventId[$0] }
+        guard !merged.isEmpty else { return (0, 0, []) }
+
+        // Keep chat-linked threads updated with dedicated WATCH UPDATE cards even during quiet hours or when notices are off.
+        for item in merged {
+            guard let watch = desk.watch(item.watchId),
+                  let chatId = watch.chatId,
+                  let linkedChat = desk.app.store.chat(chatId.uuidString),
+                  let ev = desk.app.store.watchEvent(item.eventId) else { continue }
+            desk.seedUpdateCardIfMissing(ev, watch: watch, into: linkedChat)
+        }
+
         let today = Day(now, zone)
         let hour = Moment(now, zone).minute / 60
-        let pending = events.map { ev in
+        let pending = merged.map { ev in
             StandingWatchRules.PendingNotice(
                 id: ev.eventId,
                 watchId: ev.watchId,

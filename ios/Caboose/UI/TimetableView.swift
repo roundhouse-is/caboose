@@ -40,6 +40,7 @@ struct TimetableView: View {
     @Environment(\.scenePhase) private var phase
     @Query(sort: \Automation.number) private var all: [Automation]
     @State private var sheet = false
+    @State private var menuOpen = false
     @State private var refused = false
     @State private var turnUndo: YourTurnUndo?
     @State private var mailBanner: String?
@@ -74,7 +75,16 @@ struct TimetableView: View {
         }
         .dayClock($now, held)
         .listStyle(.plain).scrollContentBackground(.hidden).grounded()
-        .navigationTitle("Timetable").toolbarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
+        .navigationTitle("Timetable").toolbarTitleDisplayMode(.inline).toolbar {
+            ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("More", systemImage: "ellipsis.circle") { menuOpen = true }
+                    .accessibilityLabel("More")
+            }
+        }
+        .choices($menuOpen, "Timetable") {
+            [Choice(label: "Watches", icon: "eye") { router.path.append(.allWatches) }]
+        }
         .sheet(isPresented: $sheet) { RunSheet() }
         .safeAreaInset(edge: .top, spacing: 0) { if let mailBanner { TurnBanner(text: mailBanner) { self.mailBanner = nil } } }
         .passing { if let turnUndo { UndoBar(said: turnUndo.message, undo: { turnUndo.undo(); self.turnUndo = nil }, gone: { self.turnUndo = nil }) } }
