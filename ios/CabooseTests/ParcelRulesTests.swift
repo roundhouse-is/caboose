@@ -93,6 +93,13 @@ struct ParcelRulesTests {
             }
         }
     }
+    @Test func equalEntriesTieBreakOnExtractedOrder() throws {
+        let services = try Self.services()
+        let text = "Your parcel is ready at Kiosk Lindenblatt. Orders ORD-2 and ORD-1."
+        let a = try #require(JSON.parse(#"{"parcels":[{"waits":"yes","words":"is ready at Kiosk Lindenblatt","kind":"shop","carrier":"Parcelway","order":"ORD-2","shop":"Voltwerk","place":{"name":"Kiosk Lindenblatt"}},{"waits":"yes","words":"is ready at Kiosk Lindenblatt","kind":"shop","carrier":"Parcelway","order":"ORD-1","shop":"Voltwerk","place":{"name":"Kiosk Lindenblatt"}}]}"#))
+        let l = ParcelRead.acceptEntries(text, sender: "info@parcelway.example", at: try ms("2027-01-07T09:00"), a, zone: zone, services: services)
+        #expect(l.count == 1 && l[0].order == "ORD-1")
+    }
     @Test func oneParcelIsOneRecord() throws {
         try each("merge") { c, n in
             var at = 0

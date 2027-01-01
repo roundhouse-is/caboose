@@ -336,11 +336,11 @@ nonisolated enum ParcelRead {
     }
 
     private static func stateRank(_ s: String) -> Int { switch s { case Parcel.waiting: 0; case Parcel.picked: 1; case Parcel.back: 2; default: 3 } }
-    private static func before(_ a: Parcel, _ b: Parcel) -> Bool {
-        let x = (stateRank(a.state), a.until.day.isEmpty ? "9999-99-99" : a.until.day, a.number, a.carrier, a.code, a.place)
-        let y = (stateRank(b.state), b.until.day.isEmpty ? "9999-99-99" : b.until.day, b.number, b.carrier, b.code, b.place)
+    private static func before(_ a: Accepted, _ b: Accepted) -> Bool {
+        let x = (stateRank(a.parcel.state), a.parcel.until.day.isEmpty ? "9999-99-99" : a.parcel.until.day, a.parcel.number, a.parcel.carrier, a.parcel.code, a.parcel.place)
+        let y = (stateRank(b.parcel.state), b.parcel.until.day.isEmpty ? "9999-99-99" : b.parcel.until.day, b.parcel.number, b.parcel.carrier, b.parcel.code, b.parcel.place)
         if x != y { return x < y }
-        return (a.shop, a.order) < (b.shop, b.order)
+        return (a.parcel.shop, a.order) < (b.parcel.shop, b.order)
     }
 
     /// What of the answer `a` stands in the mail. Nil when it speaks of no parcel that waits, was picked up or went back. `twice`: a second look said
@@ -356,7 +356,7 @@ nonisolated enum ParcelRead {
     static func acceptEntries(_ text: String, sender: String, at: Int, _ a: JSON, zone: TimeZone, services: [ParcelService] = ParcelServices.all, name: String = "", twice: Bool = false) -> [Accepted] {
         let raw = entries(a).compactMap { entry in
             acceptOne(text, sender: sender, at: at, entry, zone: zone, services: services, name: name, twice: twice).map { Accepted(parcel: $0, order: order(text, entry), picture: picture(entry)) }
-        }.sorted { before($0.parcel, $1.parcel) }
+        }.sorted { before($0, $1) }
         var out: [Accepted] = []
         for item in raw {
             guard let i = out.firstIndex(where: { ParcelJoin.same($0.parcel, item.parcel) }) else { out.append(item); continue }
@@ -364,7 +364,7 @@ nonisolated enum ParcelRead {
             let merged = prev.parcel.state == Parcel.waiting || item.parcel.state == Parcel.waiting ? ParcelJoin.add([prev.parcel], item.parcel) { "" }[0] : (prev.parcel.state != Parcel.fresh ? prev.parcel : item.parcel)
             out[i] = Accepted(parcel: merged, order: prev.order.isEmpty ? item.order : prev.order, picture: prev.picture > 0 ? prev.picture : item.picture)
         }
-        return out.sorted { before($0.parcel, $1.parcel) }
+        return out.sorted { before($0, $1) }
     }
     private static func acceptOne(_ text: String, sender: String, at: Int, _ a: JSON, zone: TimeZone, services: [ParcelService], name: String, twice: Bool) -> Parcel? {
         func held(_ s: String) -> String { ParcelRead.held(text, s) }

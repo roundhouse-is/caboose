@@ -305,7 +305,7 @@ object ParcelRead {
     private fun stands(text: String, s: String) = s.split("...", "\u2026").map { it.trim() }.filter { it.isNotEmpty() }.let { l -> l.isNotEmpty() && l.all { held(text, it).isNotEmpty() } }
 
     private fun stateRank(s: String) = when (s) { Parcel.WAITING -> 0; Parcel.PICKED -> 1; Parcel.BACK -> 2; else -> 3 }
-    private val byOrder = compareBy<Accepted>({ stateRank(it.parcel.state) }, { it.parcel.until.day.ifEmpty { "9999-99-99" } }, { it.parcel.number }, { it.parcel.carrier }, { it.parcel.code }, { it.parcel.place }, { it.parcel.shop }, { it.parcel.order })
+    private val byOrder = compareBy<Accepted>({ stateRank(it.parcel.state) }, { it.parcel.until.day.ifEmpty { "9999-99-99" } }, { it.parcel.number }, { it.parcel.carrier }, { it.parcel.code }, { it.parcel.place }, { it.parcel.shop }, { it.order })
 
     /**
      * What of the answer [a] stands in the mail. Null when it speaks of no parcel that waits, was picked up or went back. [twice]: a second look said too

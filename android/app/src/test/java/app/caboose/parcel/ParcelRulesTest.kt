@@ -76,6 +76,13 @@ class ParcelRulesTest {
             for ((k, v) in w) assertEquals("$n $k", v.jsonPrimitive.content, got[k])
         }
     }
+    @Test fun `equal entries tie-break on extracted order`() {
+        val text = "Your parcel is ready at Kiosk Lindenblatt. Orders ORD-2 and ORD-1."
+        val a = Json.parseToJsonElement("""{"parcels":[{"waits":"yes","words":"is ready at Kiosk Lindenblatt","kind":"shop","carrier":"Parcelway","order":"ORD-2","shop":"Voltwerk","place":{"name":"Kiosk Lindenblatt"}},{"waits":"yes","words":"is ready at Kiosk Lindenblatt","kind":"shop","carrier":"Parcelway","order":"ORD-1","shop":"Voltwerk","place":{"name":"Kiosk Lindenblatt"}}]}""").jsonObject
+        val l = ParcelRead.acceptEntries(text, "info@parcelway.example", ms("2027-01-07T09:00"), a, zone, services)
+        assertEquals(1, l.size)
+        assertEquals("ORD-1", l.single().order)
+    }
     @Test fun `one parcel is one record`() = each("merge") { c, n ->
         var at = 0
         fun one(o: JsonObject) = Parcel(carrier = "Parcelway", number = o.s("number"), place = o.s("place"), code = o.s("code"), until = ParcelUntil(o.s("day"), o.s("basis").ifEmpty { "none" }, ++at * 1000L), trust = o.s("trust").ifEmpty { "checked" },
