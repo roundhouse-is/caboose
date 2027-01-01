@@ -179,4 +179,24 @@ class LiveUndoTest {
             dao.clearConversations()
         }
     }
+
+    /** A pre-allocated chatId() is reused when saved with a title and by later One at a time turns. */
+    @Test fun chatIdReusesPendingIdAcrossTitleAndLaterTurns() = runBlocking {
+        dao.clearConversations()
+        val live = LiveVm(app, Speaker())
+        try {
+            val pre = live.chatId()
+            assertTrue(dao.allConversations().isEmpty())
+            val first = live.chatId("Part 1", "sys")
+            val second = live.chatId("Part 2")
+            assertEquals(pre, first)
+            assertEquals(pre, second)
+            assertEquals(1, dao.allConversations().size)
+            assertEquals(pre, dao.allConversations().single().id)
+            assertEquals("Part 1", dao.allConversations().single().title)
+        } finally {
+            live.end()
+            dao.clearConversations()
+        }
+    }
 }

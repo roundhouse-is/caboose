@@ -73,6 +73,19 @@ import Testing
         #expect(asked?.text == "Which teapot?" && c.entries.map(\.text) == ["Which teapot?", "[Alma](\(alma)) or Fjord."])
     }
 
+    /// Two Talk anytime turns saved through realtimeKeep stay in the same chat.
+    @Test func twoRealtimeTurnsStayInOneChat() async throws {
+        let server = try StandIn(models: Self.models)
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        try a.connect(url: server.url, key: "", list: ModelList.parse(Data(Self.models.utf8), url: server.url), chatModel: "auto")
+        let c = ChatModel(a), m = try #require(a.list?.models.first { $0.id == "talk-2b" }), setup = try #require(await c.realtimeSetup(m))
+        let first = await c.realtimeKeep(.init(user: "Set a timer for nine minutes", assistant: "Sure.", calls: [], cut: false), steps: [], setup)
+        let id = c.chat?.id
+        let second = await c.realtimeKeep(.init(user: "and label it pasta.", assistant: "Done.", calls: [], cut: false), steps: [], setup)
+        #expect(id != nil && c.chat?.id == id)
+        #expect(first != nil && second != nil && c.entries.map(\.text) == ["Set a timer for nine minutes", "Sure.", "and label it pasta.", "Done."])
+    }
+
     @Test(.timeLimit(.minutes(1))) func askRunsTheChatModelWithItsToolsAndApprovals() async throws {
         let question = "Remember that I like tea.", said = "Please remember, I like tea."
         let server = try StandIn(.call("memory_save", #"{"text":"Likes tea"}"#), .words("Saved: you like tea."), models: Self.models)

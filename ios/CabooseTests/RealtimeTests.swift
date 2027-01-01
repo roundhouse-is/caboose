@@ -512,9 +512,16 @@ struct RealtimeTests {
         let firstCut = talk.take(.interrupt)
         #expect(firstCut.filter { if case .send(let j) = $0 { j["type"]?.text == "conversation.item.truncate" } else { false } }.count == 1)
         _ = try send(#"{"type":"response.done","response":{"id":"r1","status":"cancelled","output":[]}}"#)
+        _ = try send(#"{"type":"input_audio_buffer.speech_started","item_id":"u2"}"#)
+        _ = try send(#"{"type":"input_audio_buffer.speech_stopped","item_id":"u2"}"#)
+        _ = try send(#"{"type":"input_audio_buffer.committed","item_id":"u2"}"#)
+        _ = talk.take(.tail(""))
+        _ = try send(#"{"type":"response.created","response":{"id":"r2"}}"#)
         let errOut = try send(#"{"type":"error","error":{"type":"invalid_request_error","code":null,"message":"unknown event type: conversation.item.truncate"}}"#)
         #expect(!errOut.contains { switch $0 { case .wait, .failed: true; default: false } })
-        try turn("u2", "r2", "i2")
+        _ = try send(#"{"type":"response.output_item.added","response_id":"r2","item":{"id":"i2","type":"message"}}"#)
+        _ = try send(#"{"type":"response.output_audio.delta","response_id":"r2","item_id":"i2","delta":"AAAA"}"#)
+        _ = try send(#"{"type":"response.output_audio_transcript.delta","response_id":"r2","item_id":"i2","delta":"One two three four."}"#)
         _ = talk.take(.played(ms: 10))
         let secondCut = talk.take(.interrupt)
         #expect(secondCut.filter { if case .send(let j) = $0 { j["type"]?.text == "conversation.item.truncate" } else { false } }.isEmpty)
@@ -542,5 +549,35 @@ struct RealtimeTests {
         let third = try send(#"{"type":"response.done","response":{"id":"r2","status":"completed","output":[{"type":"function_call","call_id":"c3","name":"ask","arguments":"{\"question\":\"retry\"}"}]}}"#)
         #expect(!third.contains { if case .calls = $0 { true } else { false } })
         #expect(third.contains { if case .send(let j) = $0 { j.encoded.contains(Realtime.notRun) } else { false } })
+    }
+
+    /// Two Talk anytime turns separated by a pause stay on one session and emit both turns without failing.
+    @Test func twoTurnsAfterPauseStayOnOneSession() throws {
+        var talk = RealtimeTalk(.init(instructions: "You are Caboose.", tools: [Realtime.askTool], history: [], maxRounds: 3, transcribe: "stt"))
+        func send(_ s: String) throws -> [RealtimeTalk.Effect] { talk.take(.server(try #require(JSON.parse(s)))) }
+        _ = try send(#"{"type":"session.created"}"#)
+        _ = try send(#"{"type":"session.updated","session":{"audio":{"input":{"turn_detection":{"type":"server_vad","create_response":false}}}}}"#)
+        func round(_ u: String, _ r: String, _ i: String, _ heard: String, _ answer: String) throws -> [RealtimeTalk.Turn] {
+            var out: [RealtimeTalk.Effect] = []
+            out += try send(#"{"type":"input_audio_buffer.speech_started","item_id":"\#(u)"}"#)
+            out += try send(#"{"type":"input_audio_buffer.speech_stopped","item_id":"\#(u)"}"#)
+            out += try send(#"{"type":"input_audio_buffer.committed","item_id":"\#(u)"}"#)
+            out += talk.take(.tail(""))
+            out += try send(#"{"type":"conversation.item.input_audio_transcription.completed","item_id":"\#(u)","content_index":0,"transcript":"\#(heard)"}"#)
+            out += try send(#"{"type":"response.created","response":{"id":"\#(r)"}}"#)
+            out += try send(#"{"type":"response.output_item.added","response_id":"\#(r)","item":{"id":"\#(i)","type":"message"}}"#)
+            out += try send(#"{"type":"response.output_audio.delta","response_id":"\#(r)","item_id":"\#(i)","delta":"AAAA"}"#)
+            out += try send(#"{"type":"response.output_audio_transcript.delta","response_id":"\#(r)","item_id":"\#(i)","delta":"\#(answer)"}"#)
+            out += try send(#"{"type":"response.done","response":{"id":"\#(r)","status":"completed","output":[{"type":"message","id":"\#(i)"}]}}"#)
+            out += talk.take(.playedAll)
+            for case .judge(let of, _, _, _) in out { out += talk.take(.owes(of: of, false)) }
+            #expect(!out.contains { if case .failed = $0 { true } else { false } })
+            return out.compactMap { if case .turn(let t) = $0 { t } else { nil } }
+        }
+        let first = try round("u1", "r1", "i1", "Set a timer for nine minutes", "Sure.")
+        _ = talk.take(.since(.milliseconds(2500)))
+        let second = try round("u2", "r2", "i2", "and label it pasta.", "Done.")
+        #expect(first.count == 1 && first[0].user == "Set a timer for nine minutes" && first[0].assistant == "Sure.")
+        #expect(second.count == 1 && second[0].user == "and label it pasta." && second[0].assistant == "Done.")
     }
 }
