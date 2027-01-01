@@ -166,6 +166,7 @@ struct BackupRestore {
             shop.restore(into: store, folders: all)
             app.shop.settleGifts(doc.messages.filter { ["shopIdeas", "shop_ideas"].contains($0.kind) }.flatMap { ShopIdeasNote.named($0.content) })
         }
+        if let watches = doc.watches { watches.restore(into: store, folders: all, chats: chats) }
         if let parcels = doc.parcels { app.parcels.replace(parcels, all) }
         if let list = doc.notSuggested { NotSuggestedStore(context: store.context).replace(list) }
         for e in try store.context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.kindName == kind })) { e.text = FolderSlip.of(saved: e.text, all)?.text ?? "" }

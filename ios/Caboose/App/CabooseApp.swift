@@ -432,6 +432,7 @@ extension ChatModel: Hashable {
     static var backups: Backups? { current?.app.backups }
     static var mem: MemSync? { current?.app.mem.sync }
     static var shop: ShopDesk? { current?.app.shop }
+    static var watching: WatchDesk? { current?.app.watching }
     static var waiting: ShopWait? { current?.app.shop.waiting }
     /// The page about backups, opened from the notice about them.
     var tellsBackups = false
@@ -839,6 +840,7 @@ struct CabooseApp: App {
         RunWake.take([BackupPhone.weekly]) { Router.backups }
         RunWake.take([MemSync.wake]) { Router.mem }
         RunWake.take([ShopCheck.wakeId]) { Router.shop }
+        RunWake.take([WatchCheck.wakeId]) { Router.watching }
         RunWake.take([ShopWait.wakeId]) { Router.waiting }
     }
 

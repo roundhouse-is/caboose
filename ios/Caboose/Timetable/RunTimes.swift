@@ -5,8 +5,8 @@ import Foundation
 /// `run-times.json`.
 nonisolated enum RunTimes {
     enum Kind: String, Codable, CaseIterable, Sendable {
-        /// A run of the timetable, a look of the folders into the mailboxes, the daily check of the price watches.
-        case timetable, mail, watch
+        /// A run of the timetable, a look of the folders into the mailboxes, the daily check of the price watches, or standing watches.
+        case timetable, mail, watch, watching
     }
     /// What began it: iOS in the background, the app while it was in use or once it was opened, a tapped notice, or Shortcuts.
     enum Way: String, Codable, Sendable { case background, app, notice, shortcut }

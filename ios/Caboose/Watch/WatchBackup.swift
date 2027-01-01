@@ -1,0 +1,315 @@
+import Foundation
+import SwiftData
+
+/// Backup layout aligned with Android `WatchCopy` (`BackupDoc.watches`).
+/// Keeps config, URLs, compact SHA-256 hashes, short verified quotes, and last-20 summaries ONLY.
+/// Never writes raw HTML or `baselineSnapshot` / local snapshot text to backups.
+nonisolated struct WatchCopy: Codable, Equatable, Sendable {
+    struct Watch: Codable, Equatable, Sendable {
+        var id: Int
+        var title: String
+        var goal: String
+        var kind: String
+        var state: String
+        var notifyPolicy: String = WatchNotifyMode.essential.rawValue
+        var followUpMode: String = WatchFollowUpMode.report.rawValue
+        var externalEnabled: Bool = false
+        var snoozeUntil: Int = 0
+        var eventStartAt: Int = 0
+        var eventEndAt: Int = 0
+        var eventDayChecks: Bool = false
+        var terminalState: String = ""
+        var chatId: String? = nil
+        var folderId: Int = 0
+        var stillAt: Int = 0
+        var createdAt: Int
+        var updatedAt: Int
+        var lastAttemptedAt: Int = 0
+        var lastCheckedAt: Int = 0
+        var endedAt: Int = 0
+        var lastRunState: String = ""
+        var consecutiveFailures: Int = 0
+        var firstFailureAt: Int = 0
+        var toldSummariesJson: String = "[]"
+        var seenUrlsJson: String = "[]"
+        var seenFingerprintsJson: String = "[]"
+    }
+
+    struct Source: Codable, Equatable, Sendable {
+        var id: Int
+        var watchId: Int
+        var slot: String
+        var kind: String? = nil
+        var url: String = ""
+        var query: String = ""
+        var discoveredFeedUrl: String = ""
+        var discoveredIndexUrl: String = ""
+        var state: String = WatchSourceState.on.rawValue
+        var etag: String = ""
+        var lastModified: String = ""
+        var contentHash: String = ""
+        var sectionHashesJson: String = "{}"
+        /// Always empty in backups; restore sets `baselineEmpty = true` for silent re-baseline + last-20 check.
+        var baselineSnapshot: String = ""
+        var seenItemIdsJson: String = "[]"
+        var goneSinceDay: String = ""
+        var consecutiveFailures: Int = 0
+        var firstFailureAt: Int = 0
+        var lastCheckedAt: Int = 0
+        var lastAttemptedAt: Int = 0
+        var lastFault: String = ""
+    }
+
+    struct Event: Codable, Equatable, Sendable {
+        var id: Int
+        var watchId: Int
+        var sourceId: Int = 0
+        var kind: String
+        var sourceKind: String
+        var title: String
+        var quote: String = ""
+        var actionQuote: String = ""
+        var url: String = ""
+        var host: String = ""
+        var pageDate: String = ""
+        var checkedAt: Int
+        var dueDay: String = ""
+        var dedupKey: String = ""
+        var fingerprint: String = ""
+        var morningKey: String = ""
+        var readAt: Int = 0
+        var doneAt: Int = 0
+        var notifiedAt: Int = 0
+    }
+
+    var watches: [Watch] = []
+    var sources: [Source] = []
+    var events: [Event] = []
+
+    private static func encodeList(_ items: [String], max: Int) -> String {
+        var out: [String] = []
+        var seen = Set<String>()
+        for item in items where !item.isEmpty && seen.insert(item).inserted { out.append(item) }
+        let capped = Array(out.suffix(max))
+        return (try? JSONEncoder().encode(capped)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
+    }
+
+    private static func decodeList(_ raw: String) -> [String] {
+        guard !raw.isEmpty, raw != "[]", let d = raw.data(using: .utf8) else { return [] }
+        return (try? JSONDecoder().decode([String].self, from: d)) ?? []
+    }
+
+    private static func encodeHashes(_ map: [String: String]) -> String {
+        let capped = StandingWatchRules.capSectionHashes(map)
+        return (try? JSONEncoder().encode(capped)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+    }
+
+    private static func decodeHashes(_ raw: String) -> [String: String] {
+        guard !raw.isEmpty, raw != "{}", let d = raw.data(using: .utf8) else { return [:] }
+        return (try? JSONDecoder().decode([String: String].self, from: d)) ?? [:]
+    }
+
+    @MainActor static func of(_ store: Store, zone: TimeZone = .current) -> WatchCopy? {
+        let allWatches = Array(store.allStandingWatches.reversed())
+        guard !allWatches.isEmpty else { return nil }
+        let codeOf = Dictionary(store.shelf.map { ($0.id, $0.code) }, uniquingKeysWith: { a, _ in a })
+        var out = WatchCopy()
+        var watchIds: [UUID: Int] = [:]
+        var sourceIds: [UUID: Int] = [:]
+
+        for (idx, w) in allWatches.enumerated() {
+            let wid = idx + 1
+            watchIds[w.id] = wid
+            let snoozeMs = Day(w.snoozedUntilDay).map { Moment($0, 0).date(zone).milliseconds } ?? 0
+            out.watches.append(Watch(
+                id: wid,
+                title: w.title,
+                goal: w.goal,
+                kind: w.kindName,
+                state: w.stateName,
+                notifyPolicy: w.notifyModeName,
+                followUpMode: w.followUpModeName,
+                externalEnabled: w.externalEnabled,
+                snoozeUntil: snoozeMs,
+                eventStartAt: w.eventAt?.milliseconds ?? 0,
+                eventEndAt: w.eventEndAt?.milliseconds ?? 0,
+                eventDayChecks: false,
+                terminalState: w.terminalReasonName,
+                chatId: w.chatId?.uuidString.lowercased(),
+                folderId: w.folderId.flatMap { codeOf[$0] } ?? 0,
+                stillAt: w.stillAt?.milliseconds ?? 0,
+                createdAt: w.createdAt.milliseconds,
+                updatedAt: w.changedAt.milliseconds,
+                lastAttemptedAt: w.lastAttemptedAt?.milliseconds ?? 0,
+                lastCheckedAt: w.lastCheckedAt?.milliseconds ?? 0,
+                endedAt: w.endedAt?.milliseconds ?? 0,
+                lastRunState: w.fault,
+                consecutiveFailures: w.consecutiveFailures,
+                firstFailureAt: w.firstFailureAt?.milliseconds ?? 0,
+                toldSummariesJson: encodeList(w.toldSummaries, max: StandingWatchRules.maxToldSummaries),
+                seenUrlsJson: encodeList(w.seenUrls, max: StandingWatchRules.maxSeenUrls),
+                seenFingerprintsJson: encodeList(w.seenFingerprints, max: StandingWatchRules.maxSeenFingerprints)
+            ))
+        }
+
+        var nextSourceId = 1
+        for s in store.allWatchSources {
+            guard let wid = watchIds[s.watchId] else { continue }
+            let sid = nextSourceId
+            nextSourceId += 1
+            sourceIds[s.id] = sid
+            out.sources.append(Source(
+                id: sid,
+                watchId: wid,
+                slot: s.slotName,
+                kind: s.kindName,
+                url: s.url,
+                query: s.query,
+                discoveredFeedUrl: s.discoveredFeedUrl,
+                discoveredIndexUrl: s.discoveredIndexUrl,
+                state: s.stateName,
+                etag: s.etag,
+                lastModified: s.modified,
+                contentHash: s.contentHash,
+                sectionHashesJson: encodeHashes(s.sectionHashes),
+                baselineSnapshot: "",
+                seenItemIdsJson: encodeList(s.seenItemIds, max: StandingWatchRules.maxSeenUrls),
+                goneSinceDay: s.goneSinceDay,
+                consecutiveFailures: s.consecutiveFailures,
+                firstFailureAt: s.firstFailureAt?.milliseconds ?? 0,
+                lastCheckedAt: s.lastCheckedAt?.milliseconds ?? 0,
+                lastAttemptedAt: s.lastAttemptedAt?.milliseconds ?? 0,
+                lastFault: s.fault
+            ))
+        }
+
+        var nextEventId = 1
+        for e in store.allWatchEvents.reversed() {
+            guard let wid = watchIds[e.watchId] else { continue }
+            out.events.append(Event(
+                id: nextEventId,
+                watchId: wid,
+                sourceId: e.sourceId.flatMap { sourceIds[$0] } ?? 0,
+                kind: e.levelName,
+                sourceKind: e.sourceKind,
+                title: String(e.title.prefix(200)),
+                quote: String(e.quote.prefix(StandingWatchRules.maxQuoteChars)),
+                actionQuote: String(e.actionQuote.prefix(StandingWatchRules.maxQuoteChars)),
+                url: e.url,
+                host: e.host,
+                pageDate: e.pageDate,
+                checkedAt: e.checkedAt.milliseconds,
+                dueDay: e.dueDay,
+                dedupKey: e.dedupeKey,
+                fingerprint: e.fingerprint,
+                morningKey: e.morningKey,
+                readAt: e.readAt?.milliseconds ?? 0,
+                doneAt: e.doneAt?.milliseconds ?? 0,
+                notifiedAt: e.notifiedAt?.milliseconds ?? 0
+            ))
+            nextEventId += 1
+        }
+
+        return out.watches.isEmpty ? nil : out
+    }
+
+    @MainActor func restore(into store: Store, folders: [Folder], chats: [String: UUID], zone: TimeZone = .current) {
+        for e in store.allWatchEvents { store.context.delete(e) }
+        for s in store.allWatchSources { store.context.delete(s) }
+        for w in store.allStandingWatches { store.context.delete(w) }
+
+        let byCode = Dictionary(folders.map { ($0.code, $0.id) }, uniquingKeysWith: { a, _ in a })
+        var watchById: [Int: StandingWatch] = [:]
+        var sourceById: [Int: WatchSource] = [:]
+
+        for w in watches {
+            let snoozeIso = w.snoozeUntil > 0 ? Day(Date(milliseconds: w.snoozeUntil), zone).iso : ""
+            let model = StandingWatch(
+                title: w.title,
+                goal: w.goal,
+                kind: StandingWatchType(rawValue: w.kind) ?? .page,
+                state: StandingWatchState(rawValue: w.state) ?? .on,
+                notifyMode: WatchNotifyMode(rawValue: w.notifyPolicy) ?? .essential,
+                followUpMode: WatchFollowUpMode(rawValue: w.followUpMode) ?? .report,
+                externalEnabled: w.externalEnabled,
+                chatId: w.chatId.flatMap { chats[$0] ?? UUID(uuidString: $0) },
+                folderId: w.folderId > 0 ? byCode[w.folderId] : nil,
+                eventAt: w.eventStartAt > 0 ? Date(milliseconds: w.eventStartAt) : nil,
+                eventEndAt: w.eventEndAt > 0 ? Date(milliseconds: w.eventEndAt) : nil,
+                terminalReason: w.terminalState.isEmpty ? nil : WatchTerminalReason(rawValue: w.terminalState),
+                snoozedUntilDay: snoozeIso,
+                createdAt: Date(milliseconds: w.createdAt),
+                changedAt: Date(milliseconds: w.updatedAt),
+                lastCheckedAt: w.lastCheckedAt > 0 ? Date(milliseconds: w.lastCheckedAt) : nil,
+                lastAttemptedAt: w.lastAttemptedAt > 0 ? Date(milliseconds: w.lastAttemptedAt) : nil,
+                consecutiveFailures: w.consecutiveFailures,
+                firstFailureAt: w.firstFailureAt > 0 ? Date(milliseconds: w.firstFailureAt) : nil,
+                fault: w.lastRunState,
+                endedAt: w.endedAt > 0 ? Date(milliseconds: w.endedAt) : nil,
+                stillAt: w.stillAt > 0 ? Date(milliseconds: w.stillAt) : nil
+            )
+            model.toldSummaries = Self.decodeList(w.toldSummariesJson)
+            model.seenUrls = Self.decodeList(w.seenUrlsJson)
+            model.seenFingerprints = Self.decodeList(w.seenFingerprintsJson)
+            store.context.insert(model)
+            watchById[w.id] = model
+        }
+
+        for s in sources {
+            guard let watch = watchById[s.watchId] else { continue }
+            let resolvedKind: WatchSourceKind = s.kind.flatMap(WatchSourceKind.init) ?? (
+                s.slot == WatchSourceSlot.external.rawValue ? .search : (s.slot == WatchSourceSlot.feed.rawValue ? .feed : .page)
+            )
+            // Backups omit baselineSnapshot/raw HTML; flag baselineEmpty so restore re-baselines silently.
+            let model = WatchSource(
+                watchId: watch.id,
+                slot: WatchSourceSlot(rawValue: s.slot) ?? .official,
+                kind: resolvedKind,
+                url: s.url,
+                query: s.query,
+                discoveredFeedUrl: s.discoveredFeedUrl,
+                discoveredIndexUrl: s.discoveredIndexUrl,
+                state: WatchSourceState(rawValue: s.state) ?? .on,
+                etag: s.etag,
+                modified: s.lastModified,
+                contentHash: s.contentHash,
+                lastCheckedAt: s.lastCheckedAt > 0 ? Date(milliseconds: s.lastCheckedAt) : nil,
+                lastAttemptedAt: s.lastAttemptedAt > 0 ? Date(milliseconds: s.lastAttemptedAt) : nil,
+                consecutiveFailures: s.consecutiveFailures,
+                firstFailureAt: s.firstFailureAt > 0 ? Date(milliseconds: s.firstFailureAt) : nil,
+                goneSinceDay: s.goneSinceDay,
+                fault: s.lastFault,
+                baselineEmpty: true
+            )
+            model.sectionHashes = Self.decodeHashes(s.sectionHashesJson)
+            model.seenItemIds = Self.decodeList(s.seenItemIdsJson)
+            store.context.insert(model)
+            sourceById[s.id] = model
+        }
+
+        for e in events {
+            guard let watch = watchById[e.watchId] else { continue }
+            let model = WatchEvent(
+                watchId: watch.id,
+                sourceId: e.sourceId > 0 ? sourceById[e.sourceId]?.id : nil,
+                sourceKind: e.sourceKind,
+                level: WatchEventLevel(rawValue: e.kind) ?? .fyi,
+                title: String(e.title.prefix(200)),
+                quote: String(e.quote.prefix(StandingWatchRules.maxQuoteChars)),
+                actionQuote: String(e.actionQuote.prefix(StandingWatchRules.maxQuoteChars)),
+                url: e.url,
+                host: e.host,
+                pageDate: e.pageDate,
+                checkedAt: Date(milliseconds: e.checkedAt),
+                dueDay: e.dueDay,
+                fingerprint: e.fingerprint,
+                dedupeKey: e.dedupKey,
+                morningKey: e.morningKey,
+                notifiedAt: e.notifiedAt > 0 ? Date(milliseconds: e.notifiedAt) : nil,
+                readAt: e.readAt > 0 ? Date(milliseconds: e.readAt) : nil,
+                doneAt: e.doneAt > 0 ? Date(milliseconds: e.doneAt) : nil
+            )
+            store.context.insert(model)
+        }
+    }
+}

@@ -33,6 +33,7 @@ struct RunTimesPage: View {
         case .timetable: "Timetable runs"
         case .mail: "Looks for new mail"
         case .watch: "Price watches"
+        case .watching: "Standing watches"
         }
     }
     /// `40 min`, `1 h 35 min`, `2 d 3 h`.

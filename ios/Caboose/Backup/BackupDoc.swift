@@ -86,6 +86,8 @@ nonisolated struct BackupDoc: Codable, Sendable {
     var folders: FolderCopy?
     /// Only in a locked backup. Nil in an unlocked backup.
     var shop: ShopCopy?
+    /// Standing watches (config, URLs, compact SHA-256 hashes, short quotes; no raw HTML). Only in a locked backup.
+    var watches: WatchCopy? = nil
     /// The parcels to pick up with their codes, under the same rule as `shop`.
     var parcels: ParcelCopy?
     var suggestionsOn: Bool?
