@@ -7,6 +7,8 @@ import UIKit
 nonisolated struct ResearchRun: Equatable, Sendable {
     enum Status: String, Sendable { case prep, clarify, plan, queued, working, writing, done, stopped, failed }
     static let stale: TimeInterval = 45 * 60, prepStale: TimeInterval = 2 * 60
+    static let maxStarts = 3
+    static let gaveUp = "Caboose was stopped \(maxStarts) times without getting on."
 
     var question: String
     var status = Status.prep
@@ -437,9 +439,21 @@ extension Entry {
         }
         let was = run.refusals
         func begin() { set(e) { r in r.status = .working; r.stage = "Searching"; r.started = runStarted; r.ended = nil } }
-        if was == 0 { begin() }
+        let countedStart: Bool
+        if was == 0 {
+            guard countStart(e) else {
+                giveUp(e, started: runStarted)
+                next()
+                return
+            }
+            countedStart = true
+            begin()
+        } else {
+            countedStart = false
+        }
 
         let task = Task {
+            var counted = countedStart
             if fresh { await ResearchGiven.shared.forgetFailures() }
             let pausing = OSAllocatedUnfairLock(initialState: false)
             let stay = Stay(app.away, asked ? .research : nil, now: {
@@ -457,7 +471,15 @@ extension Entry {
                     job = nil; stay.end(done: false); next()
                     return
                 }
-                if there(e), e.research?.status == .queued { begin() }
+                if !Task.isCancelled, there(e), e.research?.status == .queued {
+                    guard countStart(e) else {
+                        giveUp(e, started: runStarted)
+                        job = nil; stay.end(done: false); next()
+                        return
+                    }
+                    counted = true
+                    begin()
+                }
             }
             let meter = CostMeter()
             var done = false
@@ -502,8 +524,10 @@ extension Entry {
                 }
                 spent(e, meter)
                 if report.keyRefused, !Task.isCancelled, !changed(resolved.server, key: key) {
+                    if counted { uncount(entryId) }
                     await refuse(e, resolved.server)
                 } else if report.serverAway && !Task.isCancelled {
+                    if counted { uncount(entryId) }
                     // A server that is off says nothing of the key, so it counts from the first refusal again.
                     set(e) { $0.refusals = min($0.refusals, 1) }
                     set(e) { $0.wait(ResearchRun.away) }
@@ -511,6 +535,7 @@ extension Entry {
                     if !app.away.open(), there(e), let c = e.chat { _ = await app.away.tell(.paused, c.id) }
                 } else if Task.isCancelled {
                     if pausing.withLock({ $0 }) {
+                        if counted { uncount(entryId) }
                         set(e) { $0.wait($0.paused) }
                         if there(e), let c = e.chat { _ = await app.away.tell(.paused, c.id) }
                     }
@@ -519,6 +544,7 @@ extension Entry {
                 }
             } catch {
                 if pausing.withLock({ $0 }) {
+                    if counted { uncount(entryId) }
                     set(e) { $0.wait($0.paused) }
                     if there(e), let c = e.chat { _ = await app.away.tell(.paused, c.id) }
                 } else if !Task.isCancelled {
@@ -532,6 +558,28 @@ extension Entry {
         job = Job(id: e.id, started: runStarted, task: task)
     }
 
+    /// Counts a start that has not yet saved progress. False once `ResearchRun.maxStarts` such starts ran.
+    private func countStart(_ e: Entry) -> Bool {
+        guard there(e) else { return false }
+        var k = e.notes ?? ResearchKept()
+        if (k.starts ?? 0) >= ResearchRun.maxStarts { return false }
+        k.starts = (k.starts ?? 0) + 1
+        e.notes = k
+        try? store.context.save()
+        return true
+    }
+    /// A start ended by the server or iOS does not count toward the crash-loop limit.
+    private func uncount(_ id: UUID) {
+        guard let e = all.first(where: { $0.id == id }), var k = e.notes, let n = k.starts, n > 0 else { return }
+        k.starts = n - 1
+        e.notes = k
+        try? store.context.save()
+    }
+    private func giveUp(_ e: Entry, started: Date) {
+        guard there(e) else { return }
+        e.notes = nil
+        set(e) { r in r.status = .failed; r.stage = ""; r.ended = .now; r.started = started; r.reason = ResearchRun.gaveUp }
+    }
     /// Not after the person has ended it, and never an older state over a newer one.
     private func keep(_ k: ResearchKept, _ id: UUID) {
         guard job?.id == id, let e = all.first(where: { $0.id == id }), e.research?.active == true, k.rev > e.notes?.rev ?? 0 else { return }

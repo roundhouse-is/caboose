@@ -21,4 +21,6 @@ nonisolated struct ResearchKept: Codable, Equatable, Sendable {
     var readError = false, wiki = false, web = false
     var searchUrls: [String] = []
     var hits: [String: Hits] = [:], said: [String: String] = [:]
+    /// Starts begun without saving progress since the last reset. Optional so older stored notes decode cleanly.
+    var starts: Int? = nil
 }

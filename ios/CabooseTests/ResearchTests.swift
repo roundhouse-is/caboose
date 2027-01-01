@@ -47,6 +47,13 @@ struct ResearchPlanTests {
         r.status = .plan
         #expect(r.halted == r && ResearchRun("no json") == nil)
     }
+    @Test func researchKeptDecodesWithoutStarts() throws {
+        let encoded = try JSONEncoder().encode(ResearchKept(rev: 2))
+        var obj = try #require(try JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        obj.removeValue(forKey: "starts")
+        let decoded = try JSONDecoder().decode(ResearchKept.self, from: try JSONSerialization.data(withJSONObject: obj))
+        #expect(decoded.rev == 2 && decoded.starts == nil)
+    }
 }
 
 /// One run, with a web and a model of its own.
@@ -570,5 +577,80 @@ struct ResearchDeskTests {
     @Test func aChatThatIsNotKeptHasNoResearch() {
         #expect(!Tools.offered(Caps(tools: true), { $0.usual }, temporary: true).contains { $0.name == Research.name } && Array(Tools.all.map(\.name).drop { $0 != Delegate.name }.prefix(12)) == [Delegate.name, Research.name, CodeRun.name, "bill_read", MailTools.folder, LetterTool.name, Clip.name, ReadOut.name, SelfHelp.statusName, SelfHelp.changeName, ShopTool.name, ContactsRead.name])
         #expect(RunTools.hold(Tools.all, nil).allSatisfy { $0.name != Research.name }, "nobody could start its plan")
+    }
+    @Test func aResearchThatKeepsEndingWithoutProgressStopsAfterThreeStarts() async throws {
+        let (_, a, c) = try desk()
+        c.submit("Night trains", mode: .research); await a.research.wait()
+        let e = try card(c)
+        a.research.edit(e, ["night trains europe"])
+        let entered = OSAllocatedUnfairLock(initialState: false)
+        let attempts = OSAllocatedUnfairLock(initialState: 0)
+        let working = a.find
+        a.find = { _ in
+            if entered.withLock({ let was = $0; $0 = true; return !was }) {
+                attempts.withLock { $0 += 1 }
+            }
+            changed()
+            try await hang()
+            return WebFound(hits: [])
+        }
+        a.research.start(e)
+        try await until { entered.withLock { $0 } }
+        #expect(e.notes?.starts == 1)
+        a.research.drop([e]); await a.research.wait()
+        for n in 2...ResearchRun.maxStarts {
+            entered.withLock { $0 = false }
+            a.research.wake()
+            try await until { entered.withLock { $0 } }
+            #expect(e.notes?.starts == n && e.research?.status == .working)
+            a.research.drop([e]); await a.research.wait()
+        }
+        entered.withLock { $0 = false }
+        a.research.wake(); await a.research.wait()
+        #expect(e.research?.status == .failed && e.research?.reason == ResearchRun.gaveUp && e.notes == nil && !a.research.works)
+        #expect(attempts.withLock { $0 } == ResearchRun.maxStarts)
+        a.find = working
+        a.research.again(e); await a.research.wait()
+        #expect(e.research?.status == .done && e.notes == nil)
+    }
+    @Test func serverAndIosPausesDoNotUseUpStarts() async throws {
+        let (s, a, c) = try desk()
+        var over: (() -> Void)?, open = true
+        final class Given: LongerWork { var runs = true; func show(_ line: String, share: Double) {}; func end(done: Bool) {} }
+        a.away.open = { open }; a.away.longer = { over = $2; return Given() }
+        c.submit("Night trains", mode: .research); await a.research.wait()
+        let e = try card(c)
+        a.research.edit(e, ["night trains europe"])
+        let entered = OSAllocatedUnfairLock(initialState: false)
+        let working = a.find
+        a.find = { _ in
+            entered.withLock { $0 = true }
+            changed()
+            try await hang()
+            return WebFound(hits: [])
+        }
+        a.research.start(e)
+        try await until { entered.withLock { $0 } }
+        a.research.drop([e]); await a.research.wait()
+        entered.withLock { $0 = false }
+        a.research.wake()
+        try await until { entered.withLock { $0 } }
+        a.research.drop([e]); await a.research.wait()
+        #expect(e.notes?.starts == 2 && e.research?.status == .working)
+        for _ in 0..<2 {
+            open = true; entered.withLock { $0 = false }
+            a.research.wake()
+            try await until { entered.withLock { $0 } }
+            open = false; over?(); await a.research.wait()
+            #expect(e.research?.status == .queued && e.notes?.starts == 2)
+        }
+        open = true
+        a.find = { _ in s.sleep(true); throw ToolFault("offline") }
+        a.research.wake(); await a.research.wait()
+        #expect(e.research?.status == .queued && e.research?.stage == ResearchRun.away && e.notes?.starts == 2)
+        s.sleep(false); a.find = working
+        await a.refresh(quiet: true)
+        a.research.wake(); await a.research.wait()
+        #expect(e.research?.status == .done && e.notes == nil)
     }
 }
