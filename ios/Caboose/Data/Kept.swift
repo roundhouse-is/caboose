@@ -91,7 +91,9 @@ nonisolated enum Kept {
         #"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)"#,
         #"\b(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{30,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+)"#,
     ].map { Finder($0) }
-    private static let names = #"password|passwort|passwd|passcode|pin|secret|api[ _-]?key|access[ _-]?token"#
+    private static let names = #"password|passwort|passwd|passcode|pin|secret|api[ _-]?key|access[ _-]?token|token"#
+    private static let stopIs = #"not|wrong|invalid|expired|missing|empty|blank|locked|blocked|rejected|refused|accepted|saved|stored|changed|reset|hidden|shown|visible|correct|incorrect|right|good|bad|fine|ok|okay|still|always|never|also|already|just|very|too|here|there|working|broken|gone|lost|used|required|needed|optional|enabled|disabled|turned|being|getting|failing|failed|taken|sent|the|this|that|your|our|their|all|now|only|even|set|off|out|old|new|weak|strong|short|long|different|same|ready|done|cleared|deleted|removed|forgotten|masked|hard|easy|unknown|denied|revoked|paused|pending|copied|pasted|typed|entered|synced|shared|asked|checked|seen|kept"#
+    private static let appPassword = #"[A-Za-z0-9]{4}(?:[ \t]+[A-Za-z0-9]{4}){2,3}\b|\d{4}(?:[ \t]+\d{4})+\b"#
     /// The name of a field that holds a secret, with what people write before it, such as db_password and userPassword.
     private static let secretField = #"(?:[\w .-]{0,40}?(?:password|passwort|passwd|passphrase|passcode|secret|(?:api|secret|private|access)[ _-]?key|(?:access|refresh|auth|bearer|session|id)[ _-]?token)|(?:[\w .-]{0,40}[ _.-])?(?:pin|pwd|otp))"#
     /// Such a field in JSON, or in JSON inside a string, with all of its value: a password can have spaces and commas. The end can be cut off.
@@ -99,13 +101,13 @@ nonisolated enum Kept {
     /// In a call, where a code is as secret as a password.
     private static let secretName = Finder(#"(?i)^(?:\#(secretField)|token|code|(?:verification|security|login|one[ _-]?time|auth|sms)[ _-]?code)$"#)
     /// The quotes are those of JSON.
-    private static let named = Finder(#"(?i)(\b(?:\#(names))\b\\?"?\s*(?:is\s*)?[:=]\s*\\?"?)(?!\[not)([^\s"\\<,;}\]]{4,})"#)
+    private static let named = Finder(#"(?i)(\b(?:\#(names))\b(?:\\?"?\s*(?:is\s*)?[:=]\s*\\?"?|\s+is\s+(?!(?:\#(stopIs))\b)))(?!\[not)(?:\#(appPassword)|[^\s"\\<,;}\]]{4,})"#)
     private static let link = Finder(#"https?://[^\s<>"')\]]+"#)
     /// Words of a sign-in, also as a part of another one, as in `authkey`. They say something only beside a value that no person wrote: `/how-to-reset-your-router` is a page like any other.
     private static let signIn = Finder("(?i)(sign|log)[ _-]?in|(?<![a-z])(sign|log)[ _-]?on(?![a-z])|verif|confirm|reset|magic|token|otp|auth")
     private static let inner = Finder("(?<=[a-z0-9])(?=[A-Z])|%[0-9A-Fa-f]{2}")
     /// A value in an address whose name says that it is a secret, however short it is. A `pageToken` only names the next page.
-    private static let codeField = Finder(#"(?i)[?&#;](?:\#(secretField)|[\w.-]{0,40}(?<!page)(?<!page[_.-])token|(?:auth|login)[_-]?key|(?:(?:verification|verify|activation|confirmation|confirm|reset|security|login|access|magic|invite|one[_-]?time|auth|sms|otp)[_-]?)?code)=[^&#;]"#)
+    private static let codeField = Finder(#"(?i)[?&#;](?:\#(secretField)|[\w.-]{0,40}(?<!page)(?<!page[_.-])token|(?:(?:auth|login)[_-]?)?key|(?:(?:verification|verify|activation|confirmation|confirm|reset|security|login|access|magic|invite|one[_-]?time|auth|sms|otp)[_-]?)?code)=[^&#;]"#)
     /// The signs of a query in an address that stands inside another one, or in JSON.
     private static let packed = Finder(#"(?i)%(?:25)*(3f|26|3d|23)|\\u00(26|3d)"#)
     private static func unpack(_ url: String) -> String {
@@ -118,15 +120,17 @@ nonisolated enum Kept {
     private static let noSound = Finder("(?i)[b-df-hj-np-tv-xz]{5}")
     /// A value with so many signs outside of words was made by a machine. The number of an article or of a post has fewer.
     private static let random = 15
+    /// Whether `v` looks generated rather than written as words or a plain number.
+    static func isRandom(_ v: String) -> Bool {
+        let l = code.replacing(v) { _ in "-" }.split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }.map(String.init)
+        let all = l.reduce(0) { $0 + $1.count }, odd = l.filter { !isWord($0) }.reduce(0) { $0 + $1.count }
+        // One with dashes in it can have a part that looks like a word by chance.
+        return odd >= random || all >= random && odd * 5 >= all * 4
+    }
     /// Whether a part of the path or a value in `url` looks random. A readable one such as `a-long-list-of-recipes` does not.
     private static func holdsSecret(_ url: String) -> Bool {
         guard let from = url.range(of: "://")?.upperBound else { return false }
-        return url[from...].split(omittingEmptySubsequences: false) { "/?&=#".contains($0) }.dropFirst().contains { v in
-            let l = code.replacing(String(v)) { _ in "-" }.split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }.map(String.init)
-            let all = l.reduce(0) { $0 + $1.count }, odd = l.filter { !isWord($0) }.reduce(0) { $0 + $1.count }
-            // One with dashes in it can have a part that looks like a word by chance.
-            return odd >= random || all >= random && odd * 5 >= all * 4
-        }
+        return url[from...].split(omittingEmptySubsequences: false) { "/?&=#".contains($0) }.dropFirst().contains { isRandom(String($0)) }
     }
     /// Letters with the shape of words, such as `iPhone`, with a number before or after them, or a number: that of an order or an article can be long.
     private static func isWord(_ s: String) -> Bool {
@@ -160,8 +164,9 @@ nonisolated enum Kept {
     private static let shapes = [#"(?<![A-Za-z0-9/.:,\-$#£€])\d{4,8}(?![A-Za-z0-9/:\-]|[.,]\d)"#, #"(?<![A-Za-z0-9])(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{6,8}(?![A-Za-z0-9])"#].map { Finder($0) }
     private static let phoneBefore = Finder(#"\d[ \-]$"#), phoneAfter = Finder(#"^[ \-]\d"#)
     private static let countBefore = Finder(#"(?i)(#|ref\.?:?\s?|\$)\s*$"#), countAfter = Finder(#"(?i)^\s?(usd|eur|gbp|dollars?|euros?|%|am|pm)\b"#)
+    private static let errorBefore = Finder(#"(?i)\b(?:error|err|errno|status|fehler)(?:[ _-]?code)?\s*[:=]?\s*$"#)
 
-    /// What looks like a code for one use: within 80 characters after a word that announces one, and no year, price or phone number.
+    /// What looks like a code for one use: within 80 characters after a word that announces one, and no year, price, error code or phone number.
     private static func codes(_ s: String) -> Set<String> {
         let text = s as NSString
         var out = Set<String>()
@@ -169,8 +174,10 @@ nonisolated enum Kept {
             let window = text.substring(with: NSRange(location: k.upperBound, length: min(80, text.length - k.upperBound))), w = window as NSString
             for r in shapes.flatMap({ $0.places(window) }) {
                 let v = w.substring(with: r), before = w.substring(to: r.lowerBound), after = w.substring(from: r.upperBound)
+                let absStart = k.upperBound + r.lowerBound
+                let fullBefore = text.substring(with: NSRange(location: max(0, absStart - 32), length: absStart - max(0, absStart - 32)))
                 if v.count == 4, let year = Int(v), (1990...2100).contains(year) { continue }
-                if phoneBefore.hit(before) || phoneAfter.hit(after) || countBefore.hit(before) || countAfter.hit(after) { continue }
+                if phoneBefore.hit(before) || phoneAfter.hit(after) || countBefore.hit(before) || errorBefore.hit(fullBefore) || countAfter.hit(after) { continue }
                 out.insert(v)
             }
         }

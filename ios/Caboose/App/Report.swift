@@ -57,12 +57,14 @@ nonisolated struct Report {
     }
     var url: URL? { Mailto.url([Self.to], subject, mail) }
 
-    /// Forms that kept steps do not blank: more keys of servers, and a name and password in an address.
+    /// Forms that kept steps do not blank: more keys of servers, a name and password in an address, and bare random strings.
     private static let more = Finder(#"\b(?:rh_|hf_|gsk_|glpat-|[sr]k_(?:live|test)_)[A-Za-z0-9_-]{16,}|(?<=\b[Bb]earer )[A-Za-z0-9._~+/=-]{16,}|(?<=://)[^\s/@:]*:[^\s/@]+(?=@)"#)
+    private static let bare = Finder(#"(?<![A-Za-z0-9/_@])[A-Za-z0-9_+-]{16,}(?![A-Za-z0-9/_@])"#)
 
-    /// `s` without the keys, passwords and codes that `Kept` or `more` knows by their form, apart from those in `back`. `taken` is in the order of the text.
+    /// `s` without the keys, passwords and codes that `Kept`, `more` or `bare` knows by their form, apart from those in `back`. `taken` is in the order of the text.
     static func clean(_ s: String, back: Set<String>) -> Clean {
-        let parts = more.replacing(Kept.blank(s)) { _ in Kept.hidden }.components(separatedBy: Kept.hidden)
+        let masked = bare.replacing(more.replacing(Kept.blank(s)) { _ in Kept.hidden }) { m in Kept.isRandom(m[0]) ? Kept.hidden : m[0] }
+        let parts = masked.components(separatedBy: Kept.hidden)
         guard parts.count > 1 else { return Clean(text: s, taken: []) }
         var out = parts[0], taken: [String] = [], rest = s.dropFirst(parts[0].count)
         for (i, next) in parts.enumerated().dropFirst() {

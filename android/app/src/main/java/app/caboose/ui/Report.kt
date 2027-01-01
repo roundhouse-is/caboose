@@ -75,12 +75,14 @@ object Report {
     }
     const val ANSWER = "Answer"
 
-    /** Forms that kept steps do not blank: more keys of servers, and a name and password in an address. */
+    /** Forms that kept steps do not blank: more keys of servers, a name and password in an address, and bare random strings. */
     private val more = Regex("\\b(?:rh_|hf_|gsk_|glpat-|[sr]k_(?:live|test)_)[A-Za-z0-9_-]{16,}|(?<=\\b[Bb]earer )[A-Za-z0-9._~+/=-]{16,}|(?<=://)[^\\s/@:]*:[^\\s/@]+(?=@)")
+    private val bare = Regex("(?<![A-Za-z0-9/_@])[A-Za-z0-9_+-]{16,}(?![A-Za-z0-9/_@])")
 
-    /** [s] without the keys, passwords and codes that [KeepRules] or [more] knows by their form, apart from those in [back]. [Clean.taken] is in the order of the text. */
+    /** [s] without the keys, passwords and codes that [KeepRules], [more] or [bare] knows by their form, apart from those in [back]. [Clean.taken] is in the order of the text. */
     fun clean(s: String, back: Set<String>): Clean {
-        val parts = more.replace(KeepRules.blank(s), KeepRules.HIDDEN).split(KeepRules.HIDDEN)
+        val masked = bare.replace(more.replace(KeepRules.blank(s), KeepRules.HIDDEN)) { if (KeepRules.isRandom(it.value)) KeepRules.HIDDEN else it.value }
+        val parts = masked.split(KeepRules.HIDDEN)
         if (parts.size == 1) return Clean(s, emptyList())
         val out = StringBuilder(parts[0]); val taken = mutableListOf<String>()
         var at = parts[0].length

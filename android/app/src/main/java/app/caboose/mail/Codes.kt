@@ -20,6 +20,7 @@ object Codes {
     private val alnum = Regex("(?<![A-Za-z0-9])(?=[A-Z0-9]*\\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{6,8}(?![A-Za-z0-9])")
     private val link = Regex("https?://[^\\s<>\"')\\]]+")
     private val linkWords = Regex("(?i)(sign ?in|log ?in|verify|confirm)")
+    private val errorBefore = Regex("(?i)\\b(?:error|err|errno|status|fehler)(?:[ _-]?code)?\\s*[:=]?\\s*$")
 
     private fun neighbourDigits(s: String, start: Int, end: Int): Boolean {
         // "0800 123 4567": a group of digits next to another one is a phone number, not a code.
@@ -28,14 +29,16 @@ object Codes {
         return Regex("\\d[ \\-]$").containsMatchIn(before) || Regex("^[ \\-]\\d").containsMatchIn(after)
     }
 
-    private fun lookalike(s: String, m: MatchResult): Boolean {
+    private fun lookalike(s: String, from: Int, window: String, m: MatchResult): Boolean {
         val v = m.value
-        val before = s.substring(0, m.range.first)
-        val after = s.substring(m.range.last + 1)
+        val before = window.substring(0, m.range.first)
+        val fullBefore = s.substring(maxOf(0, from + m.range.first - 32), from + m.range.first)
+        val after = window.substring(m.range.last + 1)
         if (v.length == 4 && v.toInt() in 1990..2100) return true
         if (Regex("(?i)(#|ref\\.?:?\\s?|\\$)\\s*$").containsMatchIn(before)) return true
+        if (errorBefore.containsMatchIn(fullBefore)) return true
         if (Regex("(?i)^\\s?(usd|eur|gbp|dollars?|euros?|%|am|pm)\\b").containsMatchIn(after)) return true
-        return neighbourDigits(s, m.range.first, m.range.last + 1)
+        return neighbourDigits(window, m.range.first, m.range.last + 1)
     }
 
     /** Candidates in [s]: a token within 80 characters after a keyword. */
@@ -44,8 +47,8 @@ object Codes {
         for (k in keyword.findAll(s)) {
             val from = k.range.last + 1
             val window = s.substring(from, minOf(s.length, from + REACH))
-            for (m in digits.findAll(window)) if (!lookalike(window, m)) out += m.value
-            for (m in alnum.findAll(window)) if (!lookalike(window, m)) out += m.value
+            for (m in digits.findAll(window)) if (!lookalike(s, from, window, m)) out += m.value
+            for (m in alnum.findAll(window)) if (!lookalike(s, from, window, m)) out += m.value
         }
         return out
     }

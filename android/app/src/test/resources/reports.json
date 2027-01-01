@@ -84,7 +84,17 @@
     { "id": "a password in an address", "words": "I typed http://orla:Lantern77@192.0.2.7:11434/v1 there", "back": [], "text": "I typed http://[taken out]@192.0.2.7:11434/v1 there", "taken": ["orla:Lantern77"] },
     { "id": "a password and a token in an address", "words": "https://orla:Lantern77@box.example/?api_key=abc123", "back": [], "text": "https://[taken out]@box.example/[taken out]", "taken": ["orla:Lantern77", "?api_key=abc123"] },
     { "id": "plain words and addresses stay", "words": "The bearer of news at http://192.0.2.7:11434 wrote to orla@example.org about rh_research_seed", "back": [], "text": "The bearer of news at http://192.0.2.7:11434 wrote to orla@example.org about rh_research_seed", "taken": [] },
-    { "id": "a password in plain words is missed", "words": "my password is sunflower", "back": [], "text": "my password is sunflower", "taken": [] }
+    { "id": "a password in plain words", "words": "my password is sunflower", "back": [], "text": "my password is [taken out]", "taken": ["sunflower"] },
+    { "id": "a bare token", "words": "token: Quartz42", "back": [], "text": "token: [taken out]", "taken": ["Quartz42"] },
+    { "id": "a key in an address", "words": "https://portal.example/page?key=Copper73", "back": [], "text": "https://portal.example/[taken out]", "taken": ["page?key=Copper73"] },
+    { "id": "a spaced app password", "words": "password: abcd efgh ijkl mnop fails", "back": [], "text": "password: [taken out] fails", "taken": ["abcd efgh ijkl mnop"] },
+    { "id": "a spaced app password before a four-letter word", "words": "password: abcd efgh ijkl mnop gave error", "back": [], "text": "password: [taken out] gave error", "taken": ["abcd efgh ijkl mnop"] },
+    { "id": "a spaced numeric password", "words": "password: 1234 5678 fails", "back": [], "text": "password: [taken out] fails", "taken": ["1234 5678"] },
+    { "id": "a bare random string", "words": "I pasted k7Qm2ZpR9tVx4LbN8wYc here", "back": [], "text": "I pasted [taken out] here", "taken": ["k7Qm2ZpR9tVx4LbN8wYc"] },
+    { "id": "an error code after login stays", "words": "login failed with error 40012", "back": [], "text": "login failed with error 40012", "taken": [] },
+    { "id": "an error code label after login stays", "words": "login error code 40012", "back": [], "text": "login error code 40012", "taken": [] },
+    { "id": "a plain status word after password is stays", "words": "my password is wrong", "back": [], "text": "my password is wrong", "taken": [] },
+    { "id": "identifiers and model names stay", "words": "NullPointerException on qwen2-5-coder-32b-instruct", "back": [], "text": "NullPointerException on qwen2-5-coder-32b-instruct", "taken": [] }
   ],
   "servers": [
     { "kind": "Ollama", "model": "LFM3 8B", "line": "Ollama, LFM3 8B" },

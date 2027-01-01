@@ -181,7 +181,10 @@ object KeepRules {
         Regex("\\b(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{30,}|eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]+)"),
     )
     /** The quotes are those of JSON, which are written with a backslash where the JSON stands in a string. Both apps write it like this. */
-    private val named = Regex("(?i)(\\b(?:password|passwort|passwd|passcode|pin|secret|api[ _-]?key|access[ _-]?token)\\b\\\\?\"?\\s*(?:is\\s*)?[:=]\\s*\\\\?\"?)(?!\\[not)([^\\s\"\\\\<,;}\\]]{4,})")
+    private const val NAMES = "password|passwort|passwd|passcode|pin|secret|api[ _-]?key|access[ _-]?token|token"
+    private const val STOP_IS = "not|wrong|invalid|expired|missing|empty|blank|locked|blocked|rejected|refused|accepted|saved|stored|changed|reset|hidden|shown|visible|correct|incorrect|right|good|bad|fine|ok|okay|still|always|never|also|already|just|very|too|here|there|working|broken|gone|lost|used|required|needed|optional|enabled|disabled|turned|being|getting|failing|failed|taken|sent|the|this|that|your|our|their|all|now|only|even|set|off|out|old|new|weak|strong|short|long|different|same|ready|done|cleared|deleted|removed|forgotten|masked|hard|easy|unknown|denied|revoked|paused|pending|copied|pasted|typed|entered|synced|shared|asked|checked|seen|kept"
+    private const val APP_PASSWORD = "[A-Za-z0-9]{4}(?:[ \\t]+[A-Za-z0-9]{4}){2,3}\\b|\\d{4}(?:[ \\t]+\\d{4})+\\b"
+    private val named = Regex("(?i)(\\b(?:$NAMES)\\b(?:\\\\?\"?\\s*(?:is\\s*)?[:=]\\s*\\\\?\"?|\\s+is\\s+(?!(?:$STOP_IS)\\b)))(?!\\[not)(?:$APP_PASSWORD|[^\\s\"\\\\<,;}\\]]{4,})")
     /** The name of a field that holds a secret, with what people write before it, such as db_password and userPassword. */
     private const val FIELD = "(?:[\\w .-]{0,40}?(?:password|passwort|passwd|passphrase|passcode|secret|(?:api|secret|private|access)[ _-]?key|(?:access|refresh|auth|bearer|session|id)[ _-]?token)|(?:[\\w .-]{0,40}[ _.-])?(?:pin|pwd|otp))"
     /** Such a field in JSON, or in JSON inside a string, with all of its value: a password can have spaces and commas. The end can be cut off. */
@@ -193,7 +196,7 @@ object KeepRules {
     private val signIn = Regex("(?i)(sign|log)[ _-]?in|(?<![a-z])(sign|log)[ _-]?on(?![a-z])|verif|confirm|reset|magic|token|otp|auth")
     private val inner = Regex("(?<=[a-z0-9])(?=[A-Z])|%[0-9A-Fa-f]{2}")
     /** A value in an address whose name says that it is a secret, however short it is. A `pageToken` only names the next page. */
-    private val codeField = Regex("(?i)[?&#;](?:$FIELD|[\\w.-]{0,40}(?<!page)(?<!page[_.-])token|(?:auth|login)[_-]?key|(?:(?:verification|verify|activation|confirmation|confirm|reset|security|login|access|magic|invite|one[_-]?time|auth|sms|otp)[_-]?)?code)=[^&#;]")
+    private val codeField = Regex("(?i)[?&#;](?:$FIELD|[\\w.-]{0,40}(?<!page)(?<!page[_.-])token|(?:(?:auth|login)[_-]?)?key|(?:(?:verification|verify|activation|confirmation|confirm|reset|security|login|access|magic|invite|one[_-]?time|auth|sms|otp)[_-]?)?code)=[^&#;]")
     /** The signs of a query in an address that stands inside another one, or in JSON. */
     private val packed = Regex("(?i)%(?:25)*(3f|26|3d|23)|\\\\u00(26|3d)")
     private fun unpack(url: String) = packed.replace(url) { m -> when (m.groupValues[1].ifEmpty { m.groupValues[2] }.lowercase()) { "3f" -> "?"; "26" -> "&"; "3d" -> "="; else -> "#" } }
@@ -207,12 +210,14 @@ object KeepRules {
     private val hump = Regex("[A-Z]?[a-z]+|[A-Z]+")
     /** A value with so many signs outside of words was made by a machine. The number of an article or of a post has fewer. */
     private const val RANDOM = 15
-    /** Whether a part of the path or a value in [url] looks random. A readable one such as `a-long-list-of-recipes` does not. */
-    private fun holdsSecret(url: String) = url.substringAfter("://").split('/', '?', '&', '=', '#').drop(1).any { v ->
+    /** Whether [v] looks generated rather than written as words or a plain number. */
+    internal fun isRandom(v: String): Boolean {
         val l = code.replace(v, "-").split(signs).filter { it.isNotEmpty() }; val all = l.sumOf { it.length }; val odd = l.filterNot(::isWord).sumOf { it.length }
         // One with dashes in it can have a part that looks like a word by chance.
-        odd >= RANDOM || all >= RANDOM && odd * 5 >= all * 4
+        return odd >= RANDOM || all >= RANDOM && odd * 5 >= all * 4
     }
+    /** Whether a part of the path or a value in [url] looks random. A readable one such as `a-long-list-of-recipes` does not. */
+    private fun holdsSecret(url: String) = url.substringAfter("://").split('/', '?', '&', '=', '#').drop(1).any(::isRandom)
     /** Letters with the shape of words, such as `iPhone`, with a number before or after them, or a number: that of an order or an article can be long. */
     private fun isWord(s: String): Boolean {
         val l = piece.findAll(s).map { it.value }.toList(); val letters = l.filter { it[0] > '9' }

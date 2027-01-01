@@ -39,6 +39,12 @@ class CodesTest {
         assertEquals(CodeResult.None, Codes.find(listOf(mail(text = "Your code for order #482913 costs $123456 total")), now))
     }
 
+    @Test fun errorCodesAfterLoginAreNotCodes() {
+        assertEquals(CodeResult.None, Codes.find(listOf(mail(text = "login failed with error 40012")), now))
+        assertEquals(CodeResult.None, Codes.find(listOf(mail(text = "login error code 40012")), now))
+        assertEquals("482913", found(Codes.find(listOf(mail(text = "login failed with error 40012. Your code is 482913.")), now)).value)
+    }
+
     @Test fun oldMailIsIgnored() {
         assertEquals(CodeResult.None, Codes.find(listOf(mail(subject = "Your code is 482913", ageS = 12 * 60)), now, withinS = 600))
     }
