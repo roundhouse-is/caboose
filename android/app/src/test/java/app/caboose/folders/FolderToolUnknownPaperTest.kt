@@ -26,6 +26,7 @@ class FolderToolUnknownPaperTest {
     private val ctx: Application = ApplicationProvider.getApplicationContext()
 
     @After fun clean() = runBlocking {
+        FolderDesk.idle()
         FolderDesk.workFor = null
         FolderDesk.dao(ctx).clear()
     }
