@@ -364,7 +364,7 @@ The state follows the papers and the person. Caboose never says "late" for a bil
 | Not known | The person may have [sent it themselves](#an-invoice-that-you-sent), or an insurer is involved without a stated share | amber, "Sent by you? Not known" or "Check who pays" |
 | Insurer pays all | The person answered **Nothing, the insurer pays** or the paper states the insurer covers the full sum | none, "0.00 EUR yours · Insurer pays 980.00 EUR." |
 | Paid | See below | green, "Paid 21 Dec" (or "Paid 29 Dec · nothing left open." for a partial share) |
-| Paid full - Refund expected | The person paid the full bill and expects an insurer refund later (separate from partial share) | green, "Paid full - Refund expected" with **Cash paid** and **Waiting** lines kept separate |
+| Paid full - Refund expected | The person paid the full bill and expects an insurer refund later (separate from partial share) | blue, "Paid full - Refund expected" with **Cash paid** and **Waiting** lines kept separate |
 | Credit | A credit note or a refund | green, "Credit 12.40 EUR" |
 
 Reminder, final notice and collector come from the paper's own words, read by the server's model with the sentence they stand in and checked like every entry. A reminder is never assumed from a higher amount alone. A paper that names a court, an enforcement or a deadline to object is also read as a [letter](../architecture/letters.md), so its steps reach Your turn.
