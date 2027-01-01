@@ -1796,8 +1796,9 @@ import Testing
             var mail = FolderMail(id: 1, box: 1, uid: 1, sender: c["sender"]?.text ?? "", name: c["senderName"]?.text ?? "", subject: c["subject"]?.text ?? "", at: .now, text: c["text"]?.text ?? "")
             mail.newsletter = c["newsletter"]?.flag ?? false
             let state = ShopPurchase.state(mail)
-            #expect((state["sender"]?.text ?? "") == (expect["sender"]?.text ?? ""), Comment(rawValue: "\(name): sender"))
-            #expect(!(state["sender"]?.text ?? "").contains("@"), Comment(rawValue: "\(name): sender hides @"))
+            let sender = state["sender"]?.text ?? ""
+            #expect(sender == (expect["sender"]?.text ?? ""), Comment(rawValue: "\(name): sender"))
+            #expect(!sender.contains("@"), Comment(rawValue: "\(name): sender hides @"))
             #expect((state["subject"]?.text ?? "") == (expect["subject"]?.text ?? ""), Comment(rawValue: "\(name): subject"))
             #expect((state["forwarded"]?.flag ?? false) == (expect["forwarded"]?.flag ?? false), Comment(rawValue: "\(name): forwarded"))
             #expect((state["mailing_list"]?.flag ?? false) == (expect["mailing_list"]?.flag ?? false), Comment(rawValue: "\(name): mailing_list"))
@@ -1918,8 +1919,9 @@ import Testing
         #expect(decideReqs.count == 2)
         let adReq = try #require(decideReqs.first { $0.body.contains("Flash sale 30% off") })
         let parsed = try #require(JSON.parse(adReq.body))
-        #expect(parsed["state"]?["sender"]?.text == "MiniBox")
-        #expect(!(parsed["state"]?["sender"]?.text ?? "").contains("@"))
+        let sender = parsed["state"]?["sender"]?.text ?? ""
+        #expect(sender == "MiniBox")
+        #expect(!sender.contains("@"))
         #expect(parsed["state"]?["subject"]?.text == "Flash sale 30% off")
         #expect(parsed["state"]?["forwarded"]?.flag == true)
 
