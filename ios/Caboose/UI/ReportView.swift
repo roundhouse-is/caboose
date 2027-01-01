@@ -30,8 +30,15 @@ struct ReportPage: View {
     @State private var shown = false
     @State private var sharing = false
     @State private var after = ""
+    @State private var ownResidue = TemporaryResidueState()
+    @State private var pendingPictureShare: PendingPictureShare?
     @FocusState private var typing: Bool
     private static let fieldId = "report-field"
+    private struct PendingPictureShare: Identifiable {
+        let id = UUID()
+        let url: URL
+        let mail: String
+    }
 
     init(entry: Entry? = nil, store: Store? = nil) {
         self.entry = entry
@@ -124,6 +131,8 @@ struct ReportPage: View {
         // A pull that is meant for the keyboard would close the sheet, and the words with it.
         .interactiveDismissDisabled(!words.isEmpty)
         .sheetUnderLock(isPresented: $sharing, when: .closes) { SystemShare(items: [r.mail]) }
+        .background { Color.clear.sheetUnderLock(item: $pendingPictureShare, when: .closes) { item in SystemShare(items: [item.url, item.mail]).ignoresSafeArea() } }
+        .background { Color.clear.temporaryResidueAlert(ownResidue) }
     }
 
     private var kinds: some View {
@@ -213,7 +222,19 @@ struct ReportPage: View {
         // A mail of another app takes words only, and the picture is what the report is about.
         if let entry, entry.kind == .picture, let f = entry.file, let store, !wish, !onlyWords {
             let with = report(attached: 1)
-            ShareLink(item: SharedPicture(source: store.media.appending(path: f), temporary: store.temporary ? store.media : nil), subject: Text(with.subject), message: Text(with.mail), preview: SharePreview(with.subject)) { Text("Share with the picture") }.buttonStyle(OutlineButton()).padding(.top, top)
+            if store.temporary {
+                Button("Share with the picture") {
+                    ownResidue.request(.share, isTemporary: true) {
+                        if let clean = try? SharedPicture(source: store.media.appending(path: f), temporary: store.media).copy() {
+                            pendingPictureShare = PendingPictureShare(url: clean, mail: with.mail)
+                        }
+                    }
+                }
+                .buttonStyle(OutlineButton())
+                .padding(.top, top)
+            } else {
+                ShareLink(item: SharedPicture(source: store.media.appending(path: f), temporary: nil), subject: Text(with.subject), message: Text(with.mail), preview: SharePreview(with.subject)) { Text("Share with the picture") }.buttonStyle(OutlineButton()).padding(.top, top)
+            }
         }
     }
     private func buttons(_ r: Report) -> some View {

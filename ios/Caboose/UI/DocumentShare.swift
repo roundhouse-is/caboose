@@ -13,7 +13,6 @@ struct DocumentShare: View {
     @State private var saved = false
     @State private var ownResidue = TemporaryResidueState()
     @State private var pendingShare: IdentifiableShareURL?
-    private var activeResidue: TemporaryResidueState { residue ?? ownResidue }
 
     var body: some View {
         NavigationStack {
@@ -38,7 +37,7 @@ struct DocumentShare: View {
                     if let file {
                         if store.temporary {
                             Button("Share") {
-                                activeResidue.request(.share, isTemporary: true) {
+                                requestExport(.share) {
                                     pendingShare = IdentifiableShareURL(url: file.url)
                                 }
                             }
@@ -64,14 +63,18 @@ struct DocumentShare: View {
             }
         }
         .onDisappear { DocFile.clear(temporary: store.temporary ? store.media : nil) }
-        .sheet(item: $pendingShare) { item in SystemShare(items: [item.url]).ignoresSafeArea() }
-        .background { Color.clear.temporaryResidueAlert(activeResidue) }
+        .sheetUnderLock(item: $pendingShare, when: .closes) { item in SystemShare(items: [item.url]).ignoresSafeArea() }
+        .background { Color.clear.temporaryResidueAlert(ownResidue) }
     }
     @ViewBuilder private var others: some View {
-        Button("Save") { activeResidue.request(.saveFile, isTemporary: store.temporary) { saves = true } }.buttonStyle(OutlineButton()).disabled(file == nil)
+        Button("Save") { requestExport(.saveFile) { saves = true } }.buttonStyle(OutlineButton()).disabled(file == nil)
         if form == .pdf, UIPrintInteractionController.isPrintingAvailable {
-            Button("Print") { activeResidue.request(.print, isTemporary: store.temporary) { printed() } }.buttonStyle(OutlineButton()).disabled(file == nil)
+            Button("Print") { requestExport(.print) { printed() } }.buttonStyle(OutlineButton()).disabled(file == nil)
         }
+    }
+    private func requestExport(_ action: TemporaryExternalAction, perform: @escaping () -> Void) {
+        residue?.record(action, isTemporary: store.temporary)
+        ownResidue.request(action, isTemporary: store.temporary, perform: perform)
     }
     private func printed() {
         guard let file else { return }

@@ -141,6 +141,10 @@ import UIKit
         guard let i = all.firstIndex(where: { $0.id == id }) else { return }
         all[i].redact = on
     }
+    /// Clears the per-attachment Redact toggle on all waiting drafts.
+    func clearRedact() {
+        for i in all.indices where all[i].redact { all[i].redact = false }
+    }
     /// Replaces the waiting files with a restored draft.
     func replace(_ drafts: [Draft]) { all = drafts; problem = nil }
     /// The files for a message that goes out. Nothing stays.

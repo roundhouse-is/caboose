@@ -110,7 +110,7 @@ struct ChatScreen: View {
             .sheetUnderLock(item: $chat.reading) { _ in DocumentSheet(chat: chat, removal: chat.removal) }
             .sheet(isPresented: $settings, onDismiss: { settingsFocus = nil }) { SettingsView(focus: settingsFocus) }
             .sheet(isPresented: $readySheet) { ReadySheet { readySheet = false } }
-            .sheet(isPresented: $privacySheet, onDismiss: { privacyRoute = nil }) { TempPrivacySheet(chat: chat, initialRoute: privacyRoute) }
+            .sheetUnderLock(isPresented: $privacySheet, onDismiss: { privacyRoute = nil }, when: .closes) { TempPrivacySheet(chat: chat, initialRoute: privacyRoute) }
             .background { Color.clear.temporaryResidueAlert(chat.residue) }
             .sheet(isPresented: $choosing) {
                 NavigationStack { ModelPicker(job: .chat).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { choosing = false }.tint(Ink.text) } } }
@@ -796,7 +796,7 @@ private struct Composer: View {
         }
         .padding(.top, type.isAccessibilitySize ? 12 : 8)
         .sheetUnderLock(isPresented: Binding(get: { chat.pickingMails }, set: { chat.pickingMails = $0 })) { ChatMailPick(chat: chat) }
-        .sheet(item: $pendingRedaction) { pending in
+        .sheetUnderLock(item: $pendingRedaction, when: .hides) { pending in
             RedactionReviewSheet(
                 review: pending.review,
                 onSend: { reviewed in
@@ -806,6 +806,7 @@ private struct Composer: View {
                 },
                 onTurnOffForChat: {
                     chat.setTempRedactText(false)
+                    chat.files.clearRedact()
                     pendingRedaction = nil
                     AccessibilityNotification.Announcement("Hide personal details turned off for this chat.").post()
                 },
@@ -967,7 +968,7 @@ private struct Composer: View {
     private func handleSend() {
         guard chat.canSend, !checkingRedaction else { return }
         let needsReview = chat.isEphemeral
-            && !alone(chat.mode)
+            && !alone
             && (chat.effectiveTempPrivacy.redactText || chat.files.all.contains(where: \.redact))
         guard needsReview else {
             chat.send()
@@ -1129,7 +1130,6 @@ struct PictureSheet: View {
     @State private var privacy = Privacy()
     @State private var ownResidue = TemporaryResidueState()
     @State private var pendingShare: IdentifiableShareURL?
-    private var activeResidue: TemporaryResidueState { residue ?? ownResidue }
     @Environment(\.dismiss) private var dismiss
     @State private var zoom = 1.0
     @GestureState private var pinch = 1.0
@@ -1229,7 +1229,8 @@ struct PictureSheet: View {
                     ToolbarItem(placement: .primaryAction) {
                         if store.temporary {
                             Button("Share", systemImage: "square.and.arrow.up") {
-                                activeResidue.request(.share, isTemporary: true) {
+                                residue?.record(.share, isTemporary: true)
+                                ownResidue.request(.share, isTemporary: true) {
                                     if let clean = try? SharedPicture(source: store.media.appending(path: f), temporary: store.media).copy() {
                                         pendingShare = IdentifiableShareURL(url: clean)
                                     }
@@ -1245,8 +1246,8 @@ struct PictureSheet: View {
             .addsToFolder($adding) { dismiss() }
             .onChange(of: e, initial: true) { onShow?(e) }
         }
-        .sheet(item: $pendingShare) { item in SystemShare(items: [item.url]).ignoresSafeArea() }
-        .background { Color.clear.temporaryResidueAlert(activeResidue) }
+        .sheetUnderLock(item: $pendingShare, when: .closes) { item in SystemShare(items: [item.url]).ignoresSafeArea() }
+        .background { Color.clear.temporaryResidueAlert(ownResidue) }
         .asksForLock(privacy)
     }
 }

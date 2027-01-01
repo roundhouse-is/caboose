@@ -37,7 +37,7 @@ struct AudioCard: View {
         }
         .background(Ink.surface).clipShape(.rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Ink.edge, lineWidth: 2) }
         .accessibilityElement(children: .contain)
-        .sheet(item: $pendingShare) { item in SystemShare(items: [item.url]).ignoresSafeArea() }
+        .sheetUnderLock(item: $pendingShare, when: .closes) { item in SystemShare(items: [item.url]).ignoresSafeArea() }
     }
 
     private func gone(_ why: String) -> some View {

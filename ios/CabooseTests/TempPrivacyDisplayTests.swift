@@ -94,6 +94,11 @@ import Testing
 
         drafts.setRedact(firstId, false)
         #expect(drafts.all.allSatisfy { !$0.redact })
+
+        drafts.setRedact(firstId, true)
+        drafts.setRedact(drafts.all[1].id, true)
+        drafts.clearRedact()
+        #expect(drafts.all.allSatisfy { !$0.redact })
     }
 
     @Test func displayTextAndStreamingRestoreAssistantRepliesOnly() throws {
@@ -164,7 +169,17 @@ import Testing
         let remoteLines = TempPrivacyUI.canLeavePhone(card: remoteCard, localOnly: false)
         #expect(remoteLines.contains { $0.contains("home-gateway") })
         #expect(remoteLines.contains { $0.contains("visible without a proxy") })
-        #expect(remoteLines.contains { $0.contains("Page readers: off") })
+        #expect(remoteLines.contains { $0.contains("Free page readers: Off.") })
+
+        let readersOnCard = NetworkPrivacyCard.build(
+            webSearchOn: true,
+            searchKind: .searxng,
+            server: ModelServer(url: "https://gateway.example", name: "home-gateway"),
+            roundhouse: true,
+            readerFallbacksOn: true,
+            ephemeralHeadersEnabled: true
+        )
+        #expect(TempPrivacyUI.canLeavePhone(card: readersOnCard, localOnly: false).contains { $0.contains("Free page readers: On.") })
 
         let localLines = TempPrivacyUI.canLeavePhone(card: remoteCard, localOnly: true)
         #expect(localLines.contains { $0.contains("Local only is on") })
@@ -192,5 +207,64 @@ import Testing
             let low = line.lowercased()
             #expect(!low.contains("anonymous") && !low.contains("untraceable") && !low.contains("zero logs everywhere"))
         }
+    }
+
+    @Test func residuePresentationDefersConfirmAndCancelUntilDismissAndAvoidsSharedPendingCollision() {
+        let shared = TemporaryResidueState()
+        let own = TemporaryResidueState()
+        var presentation = TemporaryResiduePresentation()
+        var ran = 0
+
+        shared.record(.share, isTemporary: true)
+        own.request(.share, isTemporary: true) { ran += 1 }
+        #expect(shared.pendingWarning == nil)
+        #expect(shared.warningCount == 1)
+        #expect(shared.lastWarningAction == .share)
+
+        presentation.sync(pending: own.pendingWarning)
+        #expect(presentation.presenting)
+        #expect(presentation.activeWarning == .make(for: .share))
+
+        // Confirm waits until dismissal finishes before invoking the chained export action.
+        presentation.requestConfirm()
+        #expect(!presentation.presenting)
+        #expect(ran == 0)
+        #expect(own.pendingWarning != nil)
+        #expect(presentation.finishDismiss(currentPending: own.pendingWarning) == .confirm)
+        own.confirm()
+        #expect(ran == 1)
+        #expect(own.pendingWarning == nil)
+
+        // Cancel also waits until dismissal finishes.
+        own.request(.print, isTemporary: true) { ran += 1 }
+        presentation.sync(pending: own.pendingWarning)
+        presentation.requestCancel()
+        #expect(own.pendingWarning != nil)
+        #expect(presentation.finishDismiss(currentPending: own.pendingWarning) == .cancel)
+        own.cancel()
+        #expect(ran == 1)
+        #expect(own.pendingWarning == nil)
+
+        // Interactive swipe or lock dismissal without tapping Confirm cancels the pending action.
+        own.request(.saveFile, isTemporary: true) { ran += 1 }
+        presentation.sync(pending: own.pendingWarning)
+        presentation.presenting = false
+        #expect(presentation.finishDismiss(currentPending: own.pendingWarning) == .cancel)
+        own.cancel()
+        #expect(ran == 1)
+
+        // External cancel followed immediately by a new warning does not cancel the new warning.
+        own.request(.copy, isTemporary: true) { ran += 1 }
+        presentation.sync(pending: own.pendingWarning)
+        presentation.sync(pending: nil)
+        own.cancel()
+        own.request(.savePhoto, isTemporary: true) { ran += 1 }
+        #expect(presentation.finishDismiss(currentPending: own.pendingWarning) == .none)
+        #expect(own.pendingWarning == .make(for: .savePhoto))
+
+        // If a new warning already re-opened the sheet, stale dismissal does nothing.
+        presentation.sync(pending: own.pendingWarning)
+        #expect(presentation.presenting)
+        #expect(presentation.finishDismiss(currentPending: own.pendingWarning) == .none)
     }
 }

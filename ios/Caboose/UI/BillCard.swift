@@ -620,8 +620,10 @@ struct BillCopyButton: View {
     let title: String, value: String
     /// Beside the buttons of a page, as they are; on the card, a small pill in its row.
     var outline = false
+    var temporary = false
     @State private var copied = false
     @State private var taps = 0
+    @State private var ownResidue = TemporaryResidueState()
     private var noun: String { title == "CRN" ? "CRN" : title.lowercased() }
     var body: some View {
         Group {
@@ -643,12 +645,15 @@ struct BillCopyButton: View {
             guard taps > 0 else { return }
             if (try? await Task.sleep(for: .seconds(2))) != nil, !Task.isCancelled { copied = false }
         }
+        .background { if temporary { Color.clear.temporaryResidueAlert(ownResidue) } }
     }
     private func copy() {
-        UIPasteboard.general.string = value
-        copied = true
-        taps += 1
-        AccessibilityNotification.Announcement("\(title) copied").post()
+        ownResidue.request(.copy, isTemporary: temporary) {
+            UIPasteboard.general.string = value
+            copied = true
+            taps += 1
+            AccessibilityNotification.Announcement("\(title) copied").post()
+        }
     }
 }
 
@@ -702,7 +707,7 @@ struct BillFields: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
-            if let copy { BillCopyButton(title: copy.title, value: copy.value) }
+            if let copy { BillCopyButton(title: copy.title, value: copy.value, temporary: store.temporary) }
         }
         .padding(look ? 10 : 0)
         .background(look ? Ink.amberFill : .clear, in: .rect(cornerRadius: 10))

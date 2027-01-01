@@ -67,8 +67,7 @@ nonisolated enum TempPrivacyUI {
             : "AI server: \(serverName) sees what you send. \(card.server.retentionSummary)"
         let searchState = card.webSearchOn ? "on" : "off now"
         let searchLine = "Search (\(searchState)): \(card.search.label). \(card.search.retentionLine)"
-        let readerState = card.readerFallbacksOn ? "on" : "off"
-        let readersLine = "Page readers: \(readerState). Visited sites see URLs when opened."
+        let readersLine = "\(card.readersSummary) Visited sites see URLs when opened."
         let ipLine = "IP address and app version: \(card.proxy.ipNote)"
         return [serverLine, searchLine, readersLine, ipLine]
     }
@@ -427,7 +426,7 @@ struct TempPrivacyToggleRow: View {
             if type.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 8) {
                     labelText
-                    Toggle(title, isOn: $isOn)
+                    Toggle("", isOn: $isOn)
                         .labelsHidden()
                         .tint(Ink.green)
                         .disabled(disabled)
@@ -1318,23 +1317,72 @@ struct IdentifiableShareText: Identifiable {
     let text: String
 }
 
+/// Defers confirm and cancel until the warning sheet finishes dismissing so chained modals are not dropped.
+nonisolated struct TemporaryResiduePresentation: Equatable, Sendable {
+    enum DismissOutcome: Equatable, Sendable { case none, confirm, cancel }
+
+    var presenting = false
+    var confirmed = false
+    var activeWarning: TemporaryResidueWarning?
+
+    mutating func sync(pending: TemporaryResidueWarning?) {
+        if let pending {
+            activeWarning = pending
+            confirmed = false
+            presenting = true
+        } else {
+            confirmed = false
+            presenting = false
+        }
+    }
+
+    mutating func requestConfirm() {
+        confirmed = true
+        presenting = false
+    }
+
+    mutating func requestCancel() {
+        confirmed = false
+        presenting = false
+    }
+
+    mutating func finishDismiss(currentPending: TemporaryResidueWarning?) -> DismissOutcome {
+        guard !presenting else { return .none }
+        let shouldConfirm = confirmed
+        let dismissed = activeWarning
+        confirmed = false
+        activeWarning = nil
+        if shouldConfirm { return .confirm }
+        if let dismissed, currentPending == dismissed { return .cancel }
+        return .none
+    }
+}
+
 private struct TemporaryResidueAlertModifier: ViewModifier {
     let residue: TemporaryResidueState
+    @State private var presentation = TemporaryResiduePresentation()
 
     func body(content: Content) -> some View {
-        content.sheet(
-            isPresented: Binding(
-                get: { residue.pendingWarning != nil },
-                set: { if !$0 { residue.cancel() } }
-            )
-        ) {
-            if let warning = residue.pendingWarning {
-                TemporaryResidueSheet(
-                    warning: warning,
-                    onCancel: { residue.cancel() },
-                    onConfirm: { residue.confirm() }
-                )
+        content
+            .onChange(of: residue.pendingWarning, initial: true) { _, next in
+                presentation.sync(pending: next)
             }
+            .sheetUnderLock(isPresented: $presentation.presenting, onDismiss: handleDismiss, when: .closes) {
+                if let warning = presentation.activeWarning ?? residue.pendingWarning {
+                    TemporaryResidueSheet(
+                        warning: warning,
+                        onCancel: { presentation.requestCancel() },
+                        onConfirm: { presentation.requestConfirm() }
+                    )
+                }
+            }
+    }
+
+    private func handleDismiss() {
+        switch presentation.finishDismiss(currentPending: residue.pendingWarning) {
+        case .confirm: residue.confirm()
+        case .cancel: residue.cancel()
+        case .none: break
         }
     }
 }

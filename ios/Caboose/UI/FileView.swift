@@ -157,7 +157,6 @@ struct FileSheet: View {
     @State private var privacy = Privacy()
     @State private var ownResidue = TemporaryResidueState()
     @State private var pendingShare: IdentifiableShareText?
-    private var activeResidue: TemporaryResidueState { residue ?? ownResidue }
     private enum Line { case head(String), words(String), none }
     @State private var lines: [Line] = []
     @State private var text: FileText?
@@ -215,7 +214,8 @@ struct FileSheet: View {
                     ToolbarItem(placement: .primaryAction) {
                         if temporary {
                             Button("Share", systemImage: "square.and.arrow.up") {
-                                activeResidue.request(.share, isTemporary: true) {
+                                residue?.record(.share, isTemporary: true)
+                                ownResidue.request(.share, isTemporary: true) {
                                     pendingShare = IdentifiableShareText(text: text.parts.joined(separator: "\n\n"))
                                 }
                             }
@@ -227,8 +227,8 @@ struct FileSheet: View {
                 }
             }
         }
-        .sheet(item: $pendingShare) { item in SystemShare(items: [item.text]).ignoresSafeArea() }
-        .background { Color.clear.temporaryResidueAlert(activeResidue) }
+        .sheetUnderLock(item: $pendingShare, when: .closes) { item in SystemShare(items: [item.text]).ignoresSafeArea() }
+        .background { Color.clear.temporaryResidueAlert(ownResidue) }
         .addsToFolder($adding) { dismiss() }
         .asksForLock(privacy)
         .onAppear(perform: load)
