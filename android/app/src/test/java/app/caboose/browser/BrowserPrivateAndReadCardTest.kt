@@ -253,7 +253,7 @@ class BrowserPrivateAndReadCardTest {
         val flushAt = wipe.indexOf("profile.cookieManager.flush()")
         val deleteDataAt = wipe.indexOf("deleteBrowsingData(profile)")
         val deleteWebStorageAt = wipe.indexOf("profile.webStorage.deleteAllData()")
-        val throwClearAt = wipe.lastIndexOf("""throw RhException("The private browser could not be cleared.")""")
+        val throwClearAt = wipe.indexOf("""throw RhException("The private browser could not be cleared.")""")
         assertTrue("wipe must await removeAllCookies before flush", removeAt in 0 until flushAt)
         assertTrue("wipe must still clear browsing data after flush", flushAt in 0 until deleteDataAt)
         assertTrue("wipe must still clear webStorage after flush", flushAt in 0 until deleteWebStorageAt)

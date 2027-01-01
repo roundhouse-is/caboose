@@ -577,13 +577,16 @@ class PageBrowserTest {
         assertTrue(said!!, "The second page has the answer." in said)
     }
 
+    /** Closing during openJar deletes the profile without allocating, attaching or clearing a WebView. */
     @Test fun aClosedPrivatePageAttachesBeforeItIsCleared() = runBlocking {
+        val prefs = ctx.getSharedPreferences("browser_sites", Context.MODE_PRIVATE)
+        prefs.edit().remove("private_active").commit()
         val oldBackend = PrivateJar.backend
         val entered = CountDownLatch(1)
         val go = CountDownLatch(1)
         var attachCalled = false
-        var clearSawAttach = false
         var cleared = false
+        val deleted = java.util.concurrent.CopyOnWriteArrayList<String>()
         val fake = object : ProfileJar {
             override fun supported(): Boolean = true
             override suspend fun open(name: String): JarHandle {
@@ -592,29 +595,34 @@ class PageBrowserTest {
                 return object : JarHandle {
                     override val name = name
                     override fun attach(w: WebView) { attachCalled = true }
-                    override suspend fun clear(w: WebView) { cleared = true; clearSawAttach = attachCalled }
+                    override suspend fun clear(w: WebView) { cleared = true }
                 }
             }
-            override fun delete(name: String): Boolean = true
+            override fun delete(name: String): Boolean { deleted.add(name); return true }
             override fun names(): List<String> = emptyList()
         }
         val task = BrowserTask(ctx, "closed-attach", temporary = false, attended = true, privateTask = true)
+        val pname = PrivateJar.profileName(task.id)
         try {
             PrivateJar.backend = fake
             app.caboose.browser.Browser.debugSetTask(task)
             app.caboose.browser.Browser.show(task)
             val job = launch(Dispatchers.Default) { runCatching { task.openAsUser(ctx, "https://example.org/closed") } }
             assertTrue("the open began", entered.await(10, TimeUnit.SECONDS))
+            assertTrue("the pending record was written before open returned", PrivateJar.hasPending(ctx))
             app.caboose.browser.Browser.hide()
             go.countDown()
             job.join()
-            assertTrue("the closed page was cleared", cleared)
-            assertTrue("the private profile was attached before the clear", clearSawAttach)
+            assertFalse("the closed page was not attached", attachCalled)
+            assertFalse("the closed page was not cleared", cleared)
+            assertEquals("the opened profile was deleted", listOf(pname), deleted.toList())
+            assertNull("no WebView was created for the closed page", task.page.value)
+            assertFalse("the pending record was cleared after delete", PrivateJar.hasPending(ctx))
         } finally {
             go.countDown()
             app.caboose.browser.Browser.debugSetTask(null)
             PrivateJar.backend = oldBackend
-            ctx.getSharedPreferences("browser_sites", Context.MODE_PRIVATE).edit().remove("private_active").commit()
+            prefs.edit().remove("private_active").commit()
         }
     }
 
