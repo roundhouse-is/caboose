@@ -70,6 +70,20 @@ nonisolated enum FolderBill {
         var paymentMethod = ""
         /// Optional transaction/payment reference printed on a settled receipt, separate from the invoice number.
         var txId = ""
+        /// Whole bill amount and currency when insurer share or refund fields apply; blank on legacy single-payer bills (fall back to `amount` / `currency`).
+        var totalAmount = "", totalCurrency = ""
+        /// Explicitly stated owner share (e.g. `"150.00"`, or `"0.00"` when insurer pays all), its currency, verbatim quote sentence and source `FolderMail.id`. Never reused for refunds.
+        var ownerShare = "", ownerShareCurrency = "", ownerShareQuote = "", ownerShareMail = 0
+        /// `true` only when `ownerShare` was explicitly stated and verified against `ownerShareQuote` (or entered by the person).
+        var shareStated = false
+        /// `true` when the mail or paper explicitly states insurer involvement (policy, deductible, excess, Selbstbeteiligung, co-pay or reimbursement).
+        var insurerInvolved = false
+        /// Insurer name, verbatim quote and source `FolderMail.id` proving involvement (preserved even when share is unstated).
+        var insurerName = "", insurerQuote = "", insurerMail = 0
+        /// Kind of stated share: `deductible`, `excess`, `co_pay`, `insurer_all`, `owner_all`, `part`, or blank.
+        var shareKind = ""
+        /// Separate full-payment-then-refund state (cash paid, expected refund amount/currency/source/state). Never reuses `ownerShare`.
+        var refundExpected: BillInsurer.Refund?
         /// Whom the bill is from, as it is shown.
         var from: String { named.isEmpty ? payee : named }
         /// All the ways to pay that stand on it, the best first: `account`, `code`, `link`, and always `paper`.
@@ -113,8 +127,17 @@ nonisolated enum FolderBill {
             alone = try c.decodeIfPresent(Bool.self, forKey: .alone) ?? false; money = try text(.money); named = try text(.named); beside = try c.decodeIfPresent(Bool.self, forKey: .beside) ?? false
             part = try c.decodeIfPresent(Int.self, forKey: .part) ?? 0; parts = try c.decodeIfPresent([Part].self, forKey: .parts) ?? []
             pdfHash = try text(.pdfHash); paymentMethod = try text(.paymentMethod); txId = try text(.txId)
+            totalAmount = try text(.totalAmount); totalCurrency = try text(.totalCurrency)
+            ownerShare = try text(.ownerShare); ownerShareCurrency = try text(.ownerShareCurrency); ownerShareQuote = try text(.ownerShareQuote)
+            ownerShareMail = try c.decodeIfPresent(Int.self, forKey: .ownerShareMail) ?? 0
+            shareStated = try c.decodeIfPresent(Bool.self, forKey: .shareStated) ?? false
+            insurerInvolved = try c.decodeIfPresent(Bool.self, forKey: .insurerInvolved) ?? false
+            insurerName = try text(.insurerName); insurerQuote = try text(.insurerQuote)
+            insurerMail = try c.decodeIfPresent(Int.self, forKey: .insurerMail) ?? 0
+            shareKind = try text(.shareKind)
+            refundExpected = try c.decodeIfPresent(BillInsurer.Refund.self, forKey: .refundExpected)
         }
-        private enum Keys: String, CodingKey { case named, beside, part, parts, told, follows, was, alone, money, marked, direct, lock, refused, payee, amount, currency, due, counted, account, reference, section, how, check, why, creditor, doctor, treated, kind, word, number, names, collector, lines, join, into, ask, rule, sub, paper, paperWord, paid, codes, link, owed, typed, noDay, held, noPay, chosen, apart, billedTo, side, looked, pdfHash, paymentMethod, txId }
+        private enum Keys: String, CodingKey { case named, beside, part, parts, told, follows, was, alone, money, marked, direct, lock, refused, payee, amount, currency, due, counted, account, reference, section, how, check, why, creditor, doctor, treated, kind, word, number, names, collector, lines, join, into, ask, rule, sub, paper, paperWord, paid, codes, link, owed, typed, noDay, held, noPay, chosen, apart, billedTo, side, looked, pdfHash, paymentMethod, txId, totalAmount, totalCurrency, ownerShare, ownerShareCurrency, ownerShareQuote, ownerShareMail, shareStated, insurerInvolved, insurerName, insurerQuote, insurerMail, shareKind, refundExpected }
     }
     /// A part of a bill: its `amount`, the `day` it was paid and when the person said so, in ms.
     struct Part: Codable, Hashable, Sendable {
@@ -327,7 +350,26 @@ nonisolated enum FolderBill {
         if old.how == BillSections.person { i.section = old.section; i.how = old.how }
         i.named = old.named; i.beside = old.beside
         if old.typed.contains(currency), i.currency.isEmpty { i.currency = old.currency; i.typed.append(currency) }
+        if !i.insurerInvolved, old.insurerInvolved {
+            i.insurerInvolved = true
+            if i.insurerName.isEmpty { i.insurerName = old.insurerName }
+            if i.insurerQuote.isEmpty { i.insurerQuote = old.insurerQuote; i.insurerMail = old.insurerMail }
+            if i.totalAmount.isEmpty { i.totalAmount = i.amount }
+            if i.totalCurrency.isEmpty { i.totalCurrency = i.currency }
+        }
+        if i.refundExpected == nil, let r = old.refundExpected {
+            i.refundExpected = r
+            if i.totalAmount.isEmpty { i.totalAmount = old.totalAmount.isEmpty ? i.amount : old.totalAmount }
+            if i.totalCurrency.isEmpty { i.totalCurrency = old.totalCurrency.isEmpty ? i.currency : old.totalCurrency }
+        }
         if BillPaper.settled.contains(new.paper) { return i }
+        if !i.shareStated, i.refundExpected == nil, old.shareStated {
+            i.ownerShare = old.ownerShare; i.ownerShareCurrency = old.ownerShareCurrency
+            i.ownerShareQuote = old.ownerShareQuote; i.ownerShareMail = old.ownerShareMail
+            i.shareStated = true; i.shareKind = old.shareKind
+            if i.totalAmount.isEmpty { i.totalAmount = old.totalAmount.isEmpty ? i.amount : old.totalAmount }
+            if i.totalCurrency.isEmpty { i.totalCurrency = old.totalCurrency.isEmpty ? i.currency : old.totalCurrency }
+        }
         if old.typed.contains(amount) { i.amount = old.amount; i.currency = old.currency; i.check = false; i.why = "" }
         if old.typed.contains(day) { i.due = old.due; i.counted = false } else if old.noDay, old.follows.isEmpty, i.due.isEmpty { i.noDay = true }
         i.typed = old.typed; i.owed = old.owed; i.apart = old.apart; i.parts = old.parts
@@ -382,6 +424,20 @@ nonisolated enum FolderBill {
         o.noDay = i.noDay && b.due.isEmpty; o.check = i.check && b.check; o.why = b.check ? i.why : ""; o.codes += b.codes.filter { !i.codes.contains($0) }
         if let h = i.held, h.due.isEmpty { o.held?.due = b.due; o.held?.counted = b.counted }
         if o.parts.isEmpty { o.parts = b.parts }
+        if !o.insurerInvolved, b.insurerInvolved {
+            o.insurerInvolved = true
+            if o.totalAmount.isEmpty { o.totalAmount = b.totalAmount.isEmpty ? o.amount : b.totalAmount }
+            if o.totalCurrency.isEmpty { o.totalCurrency = b.totalCurrency.isEmpty ? o.currency : b.totalCurrency }
+        }
+        if o.insurerName.isEmpty { o.insurerName = b.insurerName }
+        if o.insurerQuote.isEmpty { o.insurerQuote = b.insurerQuote; o.insurerMail = b.insurerMail }
+        if o.refundExpected == nil, let r = b.refundExpected {
+            o.refundExpected = r
+        } else if !o.shareStated, o.refundExpected == nil, b.shareStated {
+            o.ownerShare = b.ownerShare; o.ownerShareCurrency = b.ownerShareCurrency
+            o.ownerShareQuote = b.ownerShareQuote; o.ownerShareMail = b.ownerShareMail
+            o.shareStated = true; o.shareKind = b.shareKind
+        }
         return o
     }
     /// The place in `bills`, all that came with one mail, of the one that is the bill `of` of that mail: the only one with its number, else the
@@ -487,6 +543,7 @@ nonisolated enum FolderBill {
                         codes: settled ? [] : codes(paper), link: settled ? "" : own.isEmpty ? link : own,
                         noPay: settled ? "" : doubted ? paid : BillRead.noPay(paper.text)?.rawValue ?? "", billedTo: who(saidPaper?.billedTo.value ?? ""))
         info.marked = true
+        info = BillInsurer.apply(info, from: saidPaper?.insurer, totalAmount: info.amount, totalCurrency: info.currency)
         func entry(_ kind: FolderEntry.Kind, _ label: String, _ words: String, _ quote: String) -> FolderEntry {
             FolderEntry(kind: kind, label: label, words: words, quote: quote, mail: paper.id, at: paper.at)
         }

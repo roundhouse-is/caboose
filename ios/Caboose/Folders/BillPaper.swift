@@ -37,6 +37,8 @@ nonisolated enum BillPaper {
         var billedTo = Field()
         /// The model called it paid, and the paper speaks against that, see `BillUnpaid`. So it is one to pay, and the person is asked.
         var doubted = false
+        /// Verified insurer, partial-share and refund-expected fields read from the paper (and linked covering mail, when present).
+        var insurer = BillInsurer.Read()
         /// The day the paper gives for what it is: taken for a direct debit, paid for a receipt or a paid invoice, else the pay-by day.
         var day: String {
             switch kind {
@@ -98,7 +100,7 @@ nonisolated enum BillPaper {
     /// checks as any other entry. One that stands nowhere on the page is left out.
     private static func keys(_ o: JSON, _ text: String, _ sent: Day) -> [JSON] {
         let label = (o["label"]?.word ?? "").lowercased()
-        guard !fields.contains(label), !BillJoin.amounts.contains(label), label != "earlier", let mail = o["mail"] else { return [] }
+        guard !fields.contains(label), !BillInsurer.labels.contains(label), !BillJoin.amounts.contains(label), label != "earlier", let mail = o["mail"] else { return [] }
         return fields.filter { $0 != "currency" }.compactMap { k in
             guard let v = o[k]?.word?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty, let line = place(k, v, text, sent) else { return nil }
             return .obj(("mail", mail), ("kind", .string(kind.rawValue)), ("label", .string(k)), ("value", .string(v)), ("quote", .string(line)))
@@ -126,7 +128,7 @@ nonisolated enum BillPaper {
     }
 
     /// The entries of kind `bill` of the paper `paper` that the checks of the reading kept.
-    static func read(_ entries: [FolderEntry], paper: Int, text: String = "", mail: Bool = false) -> Read {
+    static func read(_ entries: [FolderEntry], paper: Int, text: String = "", mail: Bool = false, related: Set<Int> = []) -> Read {
         let mine = entries.filter { $0.kind == .bill && $0.mail == paper && $0.doubt == nil && !$0.gone }
         let what = mine.first { kinds.contains($0.label) }
         func field(_ label: String) -> Field { mine.first { $0.label == label && !$0.value.isBlank }.map { Field(value: $0.value.trimmingCharacters(in: .whitespaces), quote: $0.quote) } ?? Field() }
@@ -134,7 +136,8 @@ nonisolated enum BillPaper {
         let quote = what?.quote ?? "", words = receipt || BillUnpaid.speaks(quote) ? quote : ""
         let doubted = (receipt || kind == BillJoin.paid) && BillUnpaid.against(text, words, amount: BillMail.splitMoney(field("amount").value).amount, number: field("number").value, receipt: receipt, mail: mail)
         return Read(kind: doubted ? pay : kind, word: what?.value.trimmingCharacters(in: .whitespaces) ?? "", payee: field("payee"), amount: field("amount"), currency: field("currency"),
-                    due: field("due"), paid: field("paid_day"), account: field("account"), number: field("number"), reference: field("reference"), link: field("pay_url"), billedTo: field("billed_to"), doubted: doubted)
+                    due: field("due"), paid: field("paid_day"), account: field("account"), number: field("number"), reference: field("reference"), link: field("pay_url"), billedTo: field("billed_to"), doubted: doubted,
+                    insurer: BillInsurer.read(entries, paper: paper, related: related))
     }
 
     /// True when `e`, a field of a paper, agrees with the sentence it quotes: its amount is one of the amounts there, its day one of the days
@@ -148,6 +151,7 @@ nonisolated enum BillPaper {
         case "account":
             let a = e.value.filter { $0.isLetter || $0.isNumber }.uppercased()
             return !a.isEmpty && BillRead.accounts(e.quote).good.contains(a)
+        case let l where BillInsurer.labels.contains(l): return BillInsurer.right(e)
         default: return FolderCheck.has(e.quote, e.value) || (!e.value.isEmpty && e.quote.range(of: e.value, options: .caseInsensitive) != nil)
         }
     }
