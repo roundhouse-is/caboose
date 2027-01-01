@@ -95,12 +95,12 @@ struct WhoPaysSheet: View {
         let who = BillMail.cleanWho(m.name, fallback: insurer.insurerName)
         let subj = MailText.header(m.subject)
         let day = FolderBill.day(Day(m.at, .current), today)
-        let parts = [
+        let parts: [String?] = [
             who.isEmpty ? nil : "From \(who)",
             subj.isBlank ? nil : "\"\(subj)\"",
             day,
-        ].compactMap(\.self)
-        return parts.joined(separator: " · ")
+        ]
+        return parts.compactMap(\.self).joined(separator: " · ")
     }
 
     var body: some View {
