@@ -218,7 +218,7 @@ struct LiveView: View {
         case .picture(_, let entryIds, let startId):
             let ready = entryIds.compactMap { id in live.chat.entries.first { $0.id == id } }
             if let start = ready.first(where: { $0.id == startId }) ?? ready.first {
-                PictureSheet(store: live.chat.store, entry: start, removal: live.chat.removal, all: ready, marks: !health)
+                PictureSheet(store: live.chat.store, entry: start, removal: live.chat.removal, all: ready, marks: !health, residue: live.chat.residue)
             } else {
                 Ink.coal.onAppear { live.rich.closeViewer(); live.refreshRichFiles() }
             }

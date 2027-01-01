@@ -117,7 +117,7 @@ struct DocumentSheet: View {
                 .addsToFolder($adding) { dismiss() }
         }
         // An earlier version that is open is the one that goes out.
-        .sheetUnderLock(isPresented: $shares, covered: takes, paper: takes && !chat.app.onHealth(chat.chat), when: takes ? .closes : .hides) { if let page { DocumentShare(name: page.name, kind: page.kind, text: page.text, store: chat.store) } }
+        .sheetUnderLock(isPresented: $shares, covered: takes, paper: takes && !chat.app.onHealth(chat.chat), when: takes ? .closes : .hides) { if let page { DocumentShare(name: page.name, kind: page.kind, text: page.text, store: chat.store, residue: chat.residue) } }
         .onChange(of: page == nil) { if page == nil { dismiss() } }
     }
     private var takes: Bool { page.map(takesPrivate) == true }

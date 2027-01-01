@@ -582,8 +582,22 @@ struct EntryView: View {
                 }
                 .padding(.horizontal, type.isAccessibilitySize ? 10 : 16).padding(.vertical, type.isAccessibilitySize ? 9 : 11)
                     .background(Ink.text, in: .rect(topLeadingRadius: 18, bottomLeadingRadius: 18, bottomTrailingRadius: 3, topTrailingRadius: 18))
-                    .onLongPressGesture { asks = true }.accessibilityAction(named: "Copy") { chat.residue.record(.copy, isTemporary: chat.temporary); UIPasteboard.general.string = LiveLook.shown(entry.text) }
-                    .choices($asks, "Your message") { [Choice(label: "Copy", icon: "doc.on.doc") { chat.residue.record(.copy, isTemporary: chat.temporary); UIPasteboard.general.string = LiveLook.shown(entry.text) }] }
+                    .onLongPressGesture { asks = true }
+                    .accessibilityAction(named: "Copy") {
+                        chat.residue.request(.copy, isTemporary: chat.temporary) { UIPasteboard.general.string = LiveLook.shown(entry.text) }
+                    }
+                    .choices($asks, "Your message") {
+                        [Choice(label: "Copy", icon: "doc.on.doc") {
+                            chat.residue.request(.copy, isTemporary: chat.temporary) { UIPasteboard.general.string = LiveLook.shown(entry.text) }
+                        }]
+                    }
+            }
+            if chat.temporary {
+                let hiddenCount = TempPrivacyUI.placeholderCount(in: entry.text, vault: chat.redactionVault)
+                if hiddenCount > 0 {
+                    Text(TempPrivacyUI.hiddenSentLine(count: hiddenCount))
+                        .voice(.small, Ink.faint)
+                }
             }
         }
         .padding(.leading, type.isAccessibilitySize ? 0 : 48).frame(maxWidth: .infinity, alignment: .trailing)
@@ -626,12 +640,13 @@ struct EntryView: View {
         return chat.entries[idx].id == entry.id
     }
     @ViewBuilder private func answerText(_ explain: ExplainRef?) -> some View {
+        let restoredText = chat.displayText(for: entry)
         if let explain {
             let targetFolder = explain.leads ? chat.app.store.folder(explain.folder) : nil
             let meta = HealthHub.explainPaperMeta(ref: explain, mails: targetFolder?.mails ?? [], entries: targetFolder?.entries ?? [])
             let savedAlready = targetFolder?.told.savedExplains["\(explain.mail)"] != nil
             ExplainReportCard(
-                text: CalendarText.shown(entry.text),
+                text: CalendarText.shown(restoredText),
                 ref: explain,
                 paperMeta: meta,
                 region: HealthRegion.current,
@@ -641,8 +656,8 @@ struct EntryView: View {
                 } }
             )
             .id(entry.id)
-        } else if !entry.text.isEmpty {
-            let shown = IdWords.plain(entry.text, IdWords.names(entry.text, entry.steps, chat.app.store.folders))
+        } else if !restoredText.isEmpty {
+            let shown = IdWords.plain(restoredText, IdWords.names(restoredText, entry.steps, chat.app.store.folders))
             WithAnswerPlaces(answer: shown, steps: entry.steps) { MarkdownView(text: CalendarText.shown(shown), charts: true) }
         }
     }
@@ -667,9 +682,21 @@ struct EntryView: View {
             if chat.unsearched(entry) { Text(SearchCheck.note).voice(.small, Ink.soft) }
             if !chat.temporary { FromAboutMe(end: chat.entries.prefix { $0.id != entry.id }.last { $0.role == .user }?.tail ?? "", chat: chat) }
             if !entry.foot.isEmpty, !entry.text.isEmpty || entry.cost != nil { Text(entry.foot).voice(.small, Ink.faint) }
+            if chat.temporary, chat.redactionVault.hasPlaceholder(entry.text) {
+                Text("Restored on this phone · Mapping cleared on close")
+                    .voice(.small, Ink.faint)
+            }
             if !entry.text.isEmpty {
                 HStack(spacing: 0) {
-                    CopyButton(text: { CardsAside.with(PastChats.plain(entry.text), CardsAside.lines(entry.steps, entry.text, locked: chat.app.lock.isShut)) }, onCopy: { chat.residue.record(.copy, isTemporary: chat.temporary) })
+                    CopyButton(
+                        text: {
+                            let restored = chat.displayText(for: entry)
+                            return CardsAside.with(PastChats.plain(restored), CardsAside.lines(entry.steps, restored, locked: chat.app.lock.isShut))
+                        },
+                        guardCopy: { perform in
+                            chat.residue.request(.copy, isTemporary: chat.temporary, perform: perform)
+                        }
+                    )
                     if chat.app.caps.aloud { icon(aloud.reading == entry.id ? "Stop reading" : "Read aloud", aloud.reading == entry.id ? "stop.fill" : "speaker.wave.2") { aloud.toggle(entry, chat) }.disabled(mute) }
                     if newest, !chat.busy { icon("Regenerate", "arrow.clockwise") { chat.regenerate() } }
                     if !chat.temporary { PinButton(entry: entry, chat: chat) }
@@ -833,14 +860,16 @@ private struct CopyButton: View {
     /// How long the button says that it was copied.
     private static let told = Duration.seconds(1.5)
     let text: () -> String
-    var onCopy: (() -> Void)? = nil
+    var guardCopy: ((@escaping () -> Void) -> Void)? = nil
     @State private var done = false
     var body: some View {
         Button(done ? "Copied" : "Copy", systemImage: done ? "checkmark" : "doc.on.doc") {
-            UIPasteboard.general.string = text()
-            onCopy?()
-            done = true
-            Task { try? await Task.sleep(for: Self.told); done = false }
+            let run = {
+                UIPasteboard.general.string = text()
+                done = true
+                Task { try? await Task.sleep(for: Self.told); done = false }
+            }
+            if let guardCopy { guardCopy(run) } else { run() }
         }
         .labelStyle(.iconOnly).foregroundStyle(done ? Ink.green : Ink.soft).target().sensoryFeedback(.success, trigger: done) { $1 }
     }

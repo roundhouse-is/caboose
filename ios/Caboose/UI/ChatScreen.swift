@@ -14,6 +14,8 @@ struct ChatScreen: View {
     @State private var settingsFocus: ConnectionsFocus? = nil
     @State private var choosing = false
     @State private var readySheet = false
+    @State private var privacySheet = false
+    @State private var privacyRoute: TempPrivacyRoute? = nil
     @State private var showNoticeOffer = false
     @State private var chatMenu = false
     @State private var parts = PartPicker()
@@ -108,6 +110,8 @@ struct ChatScreen: View {
             .sheetUnderLock(item: $chat.reading) { _ in DocumentSheet(chat: chat, removal: chat.removal) }
             .sheet(isPresented: $settings, onDismiss: { settingsFocus = nil }) { SettingsView(focus: settingsFocus) }
             .sheet(isPresented: $readySheet) { ReadySheet { readySheet = false } }
+            .sheet(isPresented: $privacySheet, onDismiss: { privacyRoute = nil }) { TempPrivacySheet(chat: chat, initialRoute: privacyRoute) }
+            .background { Color.clear.temporaryResidueAlert(chat.residue) }
             .sheet(isPresented: $choosing) {
                 NavigationStack { ModelPicker(job: .chat).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { choosing = false }.tint(Ink.text) } } }
             }
@@ -163,7 +167,7 @@ struct ChatScreen: View {
                 // What was made to be heard plays already.
                 if app.settings.readAnswers, app.caps.aloud, router.live == nil, phase == .active, !app.audio.player.playing, let e = chat.answer { aloud.toggle(e, chat); return }
                 if let hint = chat.hint { AccessibilityNotification.Announcement(hint).post() }
-                else if let said = chat.entries.last(where: { $0.role == .assistant }) { AccessibilityNotification.Announcement("Caboose: \(said.text.prefix(600))").post() }
+                else if let said = chat.entries.last(where: { $0.role == .assistant }) { AccessibilityNotification.Announcement("Caboose: \(chat.displayText(for: said).prefix(600))").post() }
             }
             .environment(\.underLock, healthFolder != nil)
     }
@@ -214,7 +218,7 @@ struct ChatScreen: View {
         let fill: (() -> Void)? = e.role == .user && e.file != nil ? { [chat] in
             if let f = e.file, let data = chat.store.data(f) { chat.fillForm([data]) }
         } : nil
-        return PictureSheet(store: chat.store, entry: e, removal: chat.removal, change: can ? { chat.change(e) } : nil, fillForm: fill, marks: healthFolder == nil)
+        return PictureSheet(store: chat.store, entry: e, removal: chat.removal, change: can ? { chat.change(e) } : nil, fillForm: fill, marks: healthFolder == nil, residue: chat.residue)
     }
     /// What holds until it is turned off, in the menu of the chat.
     private var chatMenuChoices: [Choice] {
@@ -256,7 +260,12 @@ struct ChatScreen: View {
             if sheet != nil, chat.busy, chat.approval == nil {
                 Text(Exchanges.keepsGoing).voice(.small, Ink.soft).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 6).background(Ink.ground)
             }
-            if chat.temporary { notice(Ink.amber, "Temporary chat. Nothing is saved, and it is gone when you close the app or start another chat.") }
+            if chat.temporary {
+                TempPrivacyHeaderBar(statusLine: chat.tempStatusLine) {
+                    privacyRoute = nil
+                    privacySheet = true
+                }
+            }
             if showNoticeOffer, !chat.temporary {
                 let answerId = chat.entries.last(where: { $0.role == .assistant })?.id
                 SuggestionCardView(line: NoticeTiming.reason, button: "Tell me", onAccept: {
@@ -394,7 +403,23 @@ struct ChatScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 if !type.isAccessibilitySize { ArchMark(width: 54) }
-                if !(type.isAccessibilitySize && chat.temporary) { Display("What are we working on?", 44) }
+                if chat.temporary {
+                    Display(TempPrivacyCopy.emptyHeadline, type.isAccessibilitySize ? 32 : 40)
+                    TempChatEmptyCard(
+                        card: chat.networkPrivacyCard,
+                        localOnly: chat.effectiveTempPrivacy.localOnly,
+                        openSearchProvider: {
+                            privacyRoute = .searchProvider
+                            privacySheet = true
+                        },
+                        openPrivacy: {
+                            privacyRoute = nil
+                            privacySheet = true
+                        }
+                    )
+                } else {
+                    Display("What are we working on?", 44)
+                }
                 if !typing, !chat.temporary, app.settings.mem.active { MemCardView() }
                 let board = router.actionsBoard()
                 if !typing, !chat.temporary, board.count > 0 {
@@ -421,11 +446,11 @@ struct ChatScreen: View {
     /// Only a search that is there is offered on a held chip.
     private var searches: Bool {
         let cal = app.calendarOffer
-        return Tools.offered(app.caps, app.settings.level, temporary: chat.temporary, calendar: cal.read, calendarWrite: cal.write, contacts: app.contactsOffer).contains { $0.name == Need.search.tool }
+        return Tools.offered(app.caps, app.settings.level, temporary: chat.temporary, calendar: cal.read, calendarWrite: cal.write, contacts: app.contactsOffer, privacy: chat.temporary ? chat.effectiveTempPrivacy : nil, localModelAvailable: app.onDeviceModelAvailable()).contains { $0.name == Need.search.tool }
     }
     private var ideas: [String] {
         let cal = app.calendarOffer
-        let tools = Tools.offered(app.caps, app.settings.level, temporary: chat.temporary, calendar: cal.read, calendarWrite: cal.write, contacts: app.contactsOffer).map(\.name)
+        let tools = Tools.offered(app.caps, app.settings.level, temporary: chat.temporary, calendar: cal.read, calendarWrite: cal.write, contacts: app.contactsOffer, privacy: chat.temporary ? chat.effectiveTempPrivacy : nil, localModelAvailable: app.onDeviceModelAvailable()).map(\.name)
         return Starters.list(Starters.State(
             listLoaded: app.list != nil || app.unlisted,
             fromBackup: app.settings.fromBackup,
@@ -623,14 +648,14 @@ struct ChatScreen: View {
             let targetFolder = explainRef.leads ? app.store.folder(explainRef.folder) : nil
             let meta = HealthHub.explainPaperMeta(ref: explainRef, mails: targetFolder?.mails ?? [], entries: targetFolder?.entries ?? [])
             ExplainReportCard(
-                text: CalendarText.shown(chat.streaming),
+                text: CalendarText.shown(chat.displayStreaming),
                 ref: explainRef,
                 paperMeta: meta,
                 region: HealthRegion.current,
                 streaming: true
             )
         } else {
-            MarkdownView(text: CalendarText.shown(chat.streaming), written: true, ended: chat.streaming == chat.atStep)
+            MarkdownView(text: CalendarText.shown(chat.displayStreaming), written: true, ended: chat.streaming == chat.atStep)
         }
     }
     @ViewBuilder private var quietLine: some View {
@@ -677,6 +702,8 @@ private struct Composer: View {
     @State private var pickingFormPages = false
     @State private var openingFormPdf = false
     @State private var formPages: [PhotosPickerItem] = []
+    @State private var pendingRedaction: PendingRedaction?
+    @State private var checkingRedaction = false
     @Environment(\.dynamicTypeSize) private var type
     @ScaledMetric(relativeTo: .body) private var line = 24
     @ScaledMetric(relativeTo: .body) private var scaled = 44
@@ -687,7 +714,7 @@ private struct Composer: View {
     private var thumb: CGFloat { type.isAccessibilitySize ? 80 : 64 }
     private func has(_ tool: String) -> Bool {
         let cal = app.calendarOffer
-        return Tools.offered(caps, app.settings.level, temporary: chat.temporary, calendar: cal.read, calendarWrite: cal.write, contacts: app.contactsOffer).contains { $0.name == tool }
+        return Tools.offered(caps, app.settings.level, temporary: chat.temporary, calendar: cal.read, calendarWrite: cal.write, contacts: app.contactsOffer, privacy: chat.temporary ? chat.effectiveTempPrivacy : nil, localModelAvailable: app.onDeviceModelAvailable()).contains { $0.name == tool }
     }
     /// What is made from the words in the box alone.
     private var alone: Bool { chat.mode == .image || chat.mode == .research }
@@ -735,7 +762,14 @@ private struct Composer: View {
                     }
                     .padding(6)
                 }
-                FileDraftsRow(files: chat.files)
+                FileDraftsRow(files: chat.files, showRedact: chat.isEphemeral)
+                if chat.isEphemeral && chat.files.own.isEmpty && !chat.photos.isEmpty && !PictureRoles.shows(chat) {
+                    Text(TempPrivacyCopy.attachmentRedactOffNote)
+                        .voice(.small, Ink.soft)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 4)
+                }
                 HStack(alignment: .bottom, spacing: 0) {
                     if !additions.isEmpty {
                         plus
@@ -762,6 +796,24 @@ private struct Composer: View {
         }
         .padding(.top, type.isAccessibilitySize ? 12 : 8)
         .sheetUnderLock(isPresented: Binding(get: { chat.pickingMails }, set: { chat.pickingMails = $0 })) { ChatMailPick(chat: chat) }
+        .sheet(item: $pendingRedaction) { pending in
+            RedactionReviewSheet(
+                review: pending.review,
+                onSend: { reviewed in
+                    pendingRedaction = nil
+                    chat.send(reviewed: reviewed)
+                    Task { typing.wrappedValue = false }
+                },
+                onTurnOffForChat: {
+                    chat.setTempRedactText(false)
+                    pendingRedaction = nil
+                    AccessibilityNotification.Announcement("Hide personal details turned off for this chat.").post()
+                },
+                onEditMessage: {
+                    pendingRedaction = nil
+                }
+            )
+        }
         .onChange(of: rowed, initial: true) { row = rowed }
         .onChange(of: chat.part) { if !chat.part.isEmpty { typing.wrappedValue = true } }
         .onChange(of: chat.tapped) { if chat.tapped != nil { typing.wrappedValue = true } }
@@ -908,7 +960,33 @@ private struct Composer: View {
         } else {
             // The keyboard goes down after the update that puts the thread in place of the start. In the same update its animation took
             // views that were then dropped, and in about one launch of four the app never came to rest for UI tests.
-            RoundButton(label: "Send", icon: "arrow.up", side: side, on: chat.canSend) { chat.send(); Task { typing.wrappedValue = false } }
+            RoundButton(label: "Send", icon: "arrow.up", side: side, on: chat.canSend && !checkingRedaction) { handleSend() }
+        }
+    }
+
+    private func handleSend() {
+        guard chat.canSend, !checkingRedaction else { return }
+        let needsReview = chat.isEphemeral
+            && !alone(chat.mode)
+            && (chat.effectiveTempPrivacy.redactText || chat.files.all.contains(where: \.redact))
+        guard needsReview else {
+            chat.send()
+            Task { typing.wrappedValue = false }
+            return
+        }
+        checkingRedaction = true
+        let draftAtStart = chat.draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        Task {
+            let review = await chat.prepareRedactionReview()
+            checkingRedaction = false
+            guard draftAtStart == chat.draft.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
+            if review.hasFindings {
+                typing.wrappedValue = false
+                pendingRedaction = PendingRedaction(review: review)
+            } else {
+                chat.send()
+                Task { typing.wrappedValue = false }
+            }
         }
     }
 }
@@ -1047,7 +1125,11 @@ struct PictureSheet: View {
     var all: [Entry] = []
     /// Offers to make a photo private. Not in Your health, which is locked as a whole.
     var marks = true
+    var residue: TemporaryResidueState? = nil
     @State private var privacy = Privacy()
+    @State private var ownResidue = TemporaryResidueState()
+    @State private var pendingShare: IdentifiableShareURL?
+    private var activeResidue: TemporaryResidueState { residue ?? ownResidue }
     @Environment(\.dismiss) private var dismiss
     @State private var zoom = 1.0
     @GestureState private var pinch = 1.0
@@ -1143,11 +1225,28 @@ struct PictureSheet: View {
                 if let f = e.file { ToolbarItem { Button("Turn", systemImage: "rotate.right") { turn(f) }.tint(Ink.text) } }
                 if e.file != nil { ToolbarItem { Button("Add to a folder", systemImage: "folder.badge.plus") { adding = .picture(e) }.tint(Ink.text) } }
                 ToolbarItem { Button("Delete", systemImage: "trash") { removal.start(.picture(e)); dismiss() }.tint(Ink.text) }
-                if let f = e.file { ToolbarItem(placement: .primaryAction) { ShareLink(item: SharedPicture(source: store.media.appending(path: f), temporary: store.temporary ? store.media : nil), preview: SharePreview("Picture")).tint(Ink.text) } }
+                if let f = e.file {
+                    ToolbarItem(placement: .primaryAction) {
+                        if store.temporary {
+                            Button("Share", systemImage: "square.and.arrow.up") {
+                                activeResidue.request(.share, isTemporary: true) {
+                                    if let clean = try? SharedPicture(source: store.media.appending(path: f), temporary: store.media).copy() {
+                                        pendingShare = IdentifiableShareURL(url: clean)
+                                    }
+                                }
+                            }
+                            .tint(Ink.text)
+                        } else {
+                            ShareLink(item: SharedPicture(source: store.media.appending(path: f), temporary: nil), preview: SharePreview("Picture")).tint(Ink.text)
+                        }
+                    }
+                }
             }
             .addsToFolder($adding) { dismiss() }
             .onChange(of: e, initial: true) { onShow?(e) }
         }
+        .sheet(item: $pendingShare) { item in SystemShare(items: [item.url]).ignoresSafeArea() }
+        .background { Color.clear.temporaryResidueAlert(activeResidue) }
         .asksForLock(privacy)
     }
 }

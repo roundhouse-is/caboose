@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct AudioCard: View {
     let entry: Entry, note: AudioNote, chat: ChatModel
     @Environment(AppModel.self) private var app
+    @State private var pendingShare: IdentifiableShareURL?
     private var desk: AudioDesk { app.audio }
     private var player: AudioPlayer { desk.player }
     private var loaded: Bool { player.entry == entry.id }
@@ -36,6 +37,7 @@ struct AudioCard: View {
         }
         .background(Ink.surface).clipShape(.rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Ink.edge, lineWidth: 2) }
         .accessibilityElement(children: .contain)
+        .sheet(item: $pendingShare) { item in SystemShare(items: [item.url]).ignoresSafeArea() }
     }
 
     private func gone(_ why: String) -> some View {
@@ -71,7 +73,18 @@ struct AudioCard: View {
                 .buttonStyle(AudioButton()).accessibilityLabel("Speed").accessibilityValue(SpeechSpeed.name(player.speed)).accessibilityHint("Changes to \(SpeechSpeed.name(next))")
             // Shared once it is whole, so it sends the m4a and not the WAV that still grows.
             if making == nil, let url = AudioDesk.url(note, chat.store), seconds > 0 {
-                ShareLink(item: SharedAudio(file: url, name: AudioDesk.shareName(note, url), temporary: chat.store.temporary ? chat.store.media : nil), preview: SharePreview(note.title)) { Label("Share", systemImage: "square.and.arrow.up") }.buttonStyle(AudioButton())
+                if chat.store.temporary {
+                    Button {
+                        chat.residue.request(.share, isTemporary: true) {
+                            if let clean = try? SharedAudio(file: url, name: AudioDesk.shareName(note, url), temporary: chat.store.media).named() {
+                                pendingShare = IdentifiableShareURL(url: clean)
+                            }
+                        }
+                    } label: { Label("Share", systemImage: "square.and.arrow.up") }
+                    .buttonStyle(AudioButton())
+                } else {
+                    ShareLink(item: SharedAudio(file: url, name: AudioDesk.shareName(note, url), temporary: nil), preview: SharePreview(note.title)) { Label("Share", systemImage: "square.and.arrow.up") }.buttonStyle(AudioButton())
+                }
             }
         }
     }

@@ -16,7 +16,7 @@ struct AboutMeView: View {
     @State private var page: Page?
     @Environment(\.dynamicTypeSize) private var type
     /// Opened by a button, so that every row has the same arrow. The one of a link is fainter.
-    private enum Page: Hashable, Identifiable { case topic(String), notForMe, payees, pack; var id: Self { self } }
+    private enum Page: Hashable, Identifiable { case topic(String), notForMe, payees, pack, memorySummary; var id: Self { self } }
     private enum Sheet: String, Identifiable { case add, menu, backup, words; var id: String { rawValue } }
     /// So many things of a topic stand on the page. The others are behind Show all.
     private static let shown = 3
@@ -52,11 +52,12 @@ struct AboutMeView: View {
                 let payees = BillBook.payees(bills.compactMap { e in e.chat == nil ? nil : e.bill.map { (e, $0) } })
                 if !payees.isEmpty { Button { page = .payees } label: { AboutWay(title: "Payees from your bills", line: "\(payees.count) kept, for a warning when an account changes", chevron: true) }.buttonStyle(.plain).plainRow() }
                 Button { sheet = .backup } label: { AboutWay(title: "Stored on this\u{00A0}phone", line: backupLine, chevron: true) }.buttonStyle(.plain).plainRow()
+                Button { page = .memorySummary } label: { AboutWay(title: "Memory summary and reset", line: app.memorySummary().aboutMeStatusLine, chevron: true) }.buttonStyle(.plain).plainRow()
             } header: { PlainSectionHeader("Also here") }
         }
         .aboutList("About me", $back).aboutThing($open, $back)
         .navigationDestination(item: $page) { p in
-            switch p { case .topic(let t): AboutPart(topic: t); case .notForMe: NotForMePage(); case .payees: PayeesPage(); case .pack: AlwaysPackPage() }
+            switch p { case .topic(let t): AboutPart(topic: t); case .notForMe: NotForMePage(); case .payees: PayeesPage(); case .pack: AlwaysPackPage(); case .memorySummary: MemorySummaryPage() }
         }
         .toolbar {
             if !parts.isEmpty || top != nil || !packing.isEmpty, !app.settings.aboutOff { ToolbarItem(placement: .topBarTrailing) { Button("Add") { sheet = .add }.tint(Ink.text).accessibilityLabel("Add something about you") } }

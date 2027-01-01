@@ -27,6 +27,7 @@ struct FileChip: View {
 /// The files of the next message, in one row however many they are, so that in large text the words still have room.
 struct FileDraftsRow: View {
     let files: FileDrafts
+    var showRedact = false
     @Environment(AppModel.self) private var app
     @State private var open: FileDrafts.Draft?
     @State private var reading: FileDrafts.Draft?
@@ -40,20 +41,57 @@ struct FileDraftsRow: View {
                 .sheetUnderLock(item: $reading) { d in MailTextSheet(name: d.name, text: d.text) }
         }
         if !files.own.isEmpty || files.reading != nil {
-            ScrollView(.horizontal) {
-                HStack(spacing: 4) {
-                    ForEach(files.own) { f in
-                        one("Remove \(f.name)") { files.remove(f) } chip: {
-                            let chip = FileChip(name: f.name, line: f.seen(app.caps.vision).text.status, width: width)
-                            if f.text.pasted { Button { open = f } label: { chip }.buttonStyle(.plain) } else { chip }
+            VStack(alignment: .leading, spacing: 4) {
+                ScrollView(.horizontal) {
+                    HStack(alignment: .top, spacing: 4) {
+                        ForEach(files.own) { f in
+                            VStack(alignment: .leading, spacing: 4) {
+                                one("Remove \(f.name)") { files.remove(f) } chip: {
+                                    let chip = FileChip(name: f.name, line: f.seen(app.caps.vision).text.status, width: width)
+                                    if f.text.pasted { Button { open = f } label: { chip }.buttonStyle(.plain) } else { chip }
+                                }
+                                if showRedact {
+                                    Button {
+                                        files.setRedact(f.id, !f.redact)
+                                    } label: {
+                                        HStack(spacing: 6) {
+                                            Image(systemName: f.redact ? "checkmark.shield.fill" : "shield")
+                                                .imageScale(.small)
+                                                .accessibilityHidden(true)
+                                            Text(f.redact ? "Redact on" : "Redact off")
+                                                .voice(.smallStrong, f.redact ? Ink.text : Ink.soft)
+                                        }
+                                        .padding(.horizontal, 12)
+                                        .frame(minWidth: 44, minHeight: 44)
+                                        .background(f.redact ? Ink.greenFill : Ink.surface, in: .rect(cornerRadius: 12))
+                                        .overlay {
+                                            RoundedRectangle(cornerRadius: 12)
+                                                .strokeBorder(f.redact ? Ink.green : Ink.edge, lineWidth: 1.5)
+                                        }
+                                        .contentShape(.rect)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Redact \(f.name)")
+                                    .accessibilityValue(f.redact ? "On" : "Off")
+                                    .accessibilityHint("Scans extracted words before sending")
+                                    .accessibilityAddTraits(f.redact ? [.isToggle, .isSelected] : .isToggle)
+                                }
+                            }
                         }
+                        if let r = files.reading { one("Stop reading") { files.stop() } chip: { FileChip(name: r, line: "", busy: true, width: width) } }
                     }
-                    if let r = files.reading { one("Stop reading") { files.stop() } chip: { FileChip(name: r, line: "", busy: true, width: width) } }
+                    .padding(.horizontal, 8).padding(.vertical, 6)
                 }
-                .padding(.horizontal, 8).padding(.vertical, 6)
+                .scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                .defaultScrollAnchor(.trailing, for: .sizeChanges)
+                if showRedact && !files.own.isEmpty {
+                    Text(TempPrivacyCopy.attachmentRedactOffNote)
+                        .voice(.small, Ink.soft)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 4)
+                }
             }
-            .scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-            .defaultScrollAnchor(.trailing, for: .sizeChanges)
             .sheetUnderLock(item: $open) { d in PasteSheet(text: Paste.text(d.text)) { files.change(d, to: $0) } }
         }
     }
@@ -94,7 +132,7 @@ struct FileChips: View {
             if f.gone || removed { DeletedLine(what: "File", undo: removed ? { chat.removal.undo() } : nil) }
             else { Covered(covered: chat.app.store.privates.asks(f)) { chip(f) } shut: { chip(f, locked: true) } }
         }
-        .sheetUnderLock(item: $open, covered: { chat.app.store.privates.asks($0) }, paper: true, when: health ? .hides : .closes) { FileSheet(file: $0, removal: chat.removal, marks: !health && !chat.temporary) }
+        .sheetUnderLock(item: $open, covered: { chat.app.store.privates.asks($0) }, paper: true, when: health ? .hides : .closes) { FileSheet(file: $0, removal: chat.removal, marks: !health && !chat.temporary, temporary: chat.temporary, residue: chat.residue) }
     }
     private static func cards(_ l: [Attached]) -> [ChatMail.Card] {
         ChatMail.cards(l.map { ($0.name, $0.status, $0.whole) }).map { c in var c = c; c.files += ChatMail.named(l[c.at].text).filter { !c.files.contains($0) }; return c }
@@ -112,9 +150,14 @@ struct FileSheet: View {
     let file: Attached, removal: Removal<Filed>
     /// Offers to make it private.
     var marks = true
+    var temporary = false
+    var residue: TemporaryResidueState? = nil
     /// The way to its chat, when it is not open under it. It is called before this closes.
     var toChat: (() -> Void)?
     @State private var privacy = Privacy()
+    @State private var ownResidue = TemporaryResidueState()
+    @State private var pendingShare: IdentifiableShareText?
+    private var activeResidue: TemporaryResidueState { residue ?? ownResidue }
     private enum Line { case head(String), words(String), none }
     @State private var lines: [Line] = []
     @State private var text: FileText?
@@ -168,9 +211,24 @@ struct FileSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) }
                 if text != nil { ToolbarItem { Button("Add to a folder", systemImage: "folder.badge.plus") { adding = .file(file) }.tint(Ink.text) } }
                 ToolbarItem { Button("Delete", systemImage: "trash") { removal.start(.file(file)); dismiss() }.tint(Ink.text) }
-                if let text { ToolbarItem(placement: .primaryAction) { ShareLink(item: text.parts.joined(separator: "\n\n"), subject: Text(file.name)).tint(Ink.text) } }
+                if let text {
+                    ToolbarItem(placement: .primaryAction) {
+                        if temporary {
+                            Button("Share", systemImage: "square.and.arrow.up") {
+                                activeResidue.request(.share, isTemporary: true) {
+                                    pendingShare = IdentifiableShareText(text: text.parts.joined(separator: "\n\n"))
+                                }
+                            }
+                            .tint(Ink.text)
+                        } else {
+                            ShareLink(item: text.parts.joined(separator: "\n\n"), subject: Text(file.name)).tint(Ink.text)
+                        }
+                    }
+                }
             }
         }
+        .sheet(item: $pendingShare) { item in SystemShare(items: [item.text]).ignoresSafeArea() }
+        .background { Color.clear.temporaryResidueAlert(activeResidue) }
         .addsToFolder($adding) { dismiss() }
         .asksForLock(privacy)
         .onAppear(perform: load)

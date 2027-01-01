@@ -454,25 +454,42 @@ struct BillCard: View {
     }
     private func share(_ make: () async -> Data?) async {
         guard let d = await make(), let u = BillFile.write(d, "Payment.png", temporary: chat.store.temporary ? chat.store.media : nil) else { fault = "The payment picture could not be made. Copy the details instead."; return }
-        chat.residue.record(.share, isTemporary: chat.store.temporary)
-        sheet = .share(u)
+        chat.residue.request(.share, isTemporary: chat.store.temporary) { sheet = .share(u) }
     }
     private func handed() { sheet = nil; chat.handed(entry) }
     /// Copy all details in order and show the sheet for one field at a time.
-    private func copyAll() { chat.residue.record(.copy, isTemporary: chat.store.temporary); UIPasteboard.general.string = BillCopy.all(bill); copied = true; sheet = .copy }
+    private func copyAll() {
+        chat.residue.request(.copy, isTemporary: chat.store.temporary) {
+            UIPasteboard.general.string = BillCopy.all(bill)
+            copied = true
+            sheet = .copy
+        }
+    }
     /// After copying, the person was in the bank app too.
     private func closed() { if copied { copied = false; chat.handed(entry) } }
     private func ways() -> [Choice] {
         var all = [Choice(label: "Save picture", detail: "Open it in your bank app from Photos", icon: "square.and.arrow.down", act: save), Choice(label: "Copy details", icon: "doc.on.doc", act: copyAll)]
-        if let f = bill.original, let d = chat.store.data(f) { all.insert(Choice(label: "Send the original bill", icon: "doc") { app.unlocked(app.asks(bill, in: chat.store)) { if let u = BillFile.write(d, BillFile.original, temporary: chat.store.temporary ? chat.store.media : nil) { chat.residue.record(.share, isTemporary: chat.store.temporary); sheet = .share(u) } } }, at: 0) }
+        if let f = bill.original, let d = chat.store.data(f) {
+            all.insert(Choice(label: "Send the original bill", icon: "doc") {
+                app.unlocked(app.asks(bill, in: chat.store)) {
+                    if let u = BillFile.write(d, BillFile.original, temporary: chat.store.temporary ? chat.store.media : nil) {
+                        chat.residue.request(.share, isTemporary: chat.store.temporary) { sheet = .share(u) }
+                    }
+                }
+            }, at: 0)
+        }
         return all
     }
     private func save() {
         fault = nil
         Task {
             guard let d = await PaymentPicture.draw(bill) else { fault = "The payment picture could not be made. Copy the details instead."; return }
-            fault = await BillFile.photo(d)
-            if fault == nil { chat.residue.record(.savePhoto, isTemporary: chat.store.temporary); AccessibilityNotification.Announcement("Saved to Photos").post(); handed() }
+            chat.residue.request(.savePhoto, isTemporary: chat.store.temporary) {
+                Task {
+                    fault = await BillFile.photo(d)
+                    if fault == nil { AccessibilityNotification.Announcement("Saved to Photos").post(); handed() }
+                }
+            }
         }
     }
 

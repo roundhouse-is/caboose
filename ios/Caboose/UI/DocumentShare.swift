@@ -4,12 +4,16 @@ import UniformTypeIdentifiers
 /// Takes the version that is read out of the app: what it should be, then where it goes. Saving asks for the place.
 struct DocumentShare: View {
     let name: String, kind: DocKind, text: String, store: Store
+    var residue: TemporaryResidueState? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var form = DocForm.pdf
     @State private var file: DocFile?
     @State private var fault = ""
     @State private var saves = false
     @State private var saved = false
+    @State private var ownResidue = TemporaryResidueState()
+    @State private var pendingShare: IdentifiableShareURL?
+    private var activeResidue: TemporaryResidueState { residue ?? ownResidue }
 
     var body: some View {
         NavigationStack {
@@ -31,7 +35,18 @@ struct DocumentShare: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) } }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 10) {
-                    if let file { ShareLink(item: file.url) { Text("Share") }.buttonStyle(MainButton()) } else { Button("Share") {}.buttonStyle(MainButton()).disabled(true) }
+                    if let file {
+                        if store.temporary {
+                            Button("Share") {
+                                activeResidue.request(.share, isTemporary: true) {
+                                    pendingShare = IdentifiableShareURL(url: file.url)
+                                }
+                            }
+                            .buttonStyle(MainButton())
+                        } else {
+                            ShareLink(item: file.url) { Text("Share") }.buttonStyle(MainButton())
+                        }
+                    } else { Button("Share") {}.buttonStyle(MainButton()).disabled(true) }
                     // Side by side where the words fit.
                     ViewThatFits(in: .horizontal) { HStack(spacing: 10) { others }; VStack(spacing: 10) { others } }
                 }
@@ -49,10 +64,14 @@ struct DocumentShare: View {
             }
         }
         .onDisappear { DocFile.clear(temporary: store.temporary ? store.media : nil) }
+        .sheet(item: $pendingShare) { item in SystemShare(items: [item.url]).ignoresSafeArea() }
+        .background { Color.clear.temporaryResidueAlert(activeResidue) }
     }
     @ViewBuilder private var others: some View {
-        Button("Save") { saves = true }.buttonStyle(OutlineButton()).disabled(file == nil)
-        if form == .pdf, UIPrintInteractionController.isPrintingAvailable { Button("Print", action: printed).buttonStyle(OutlineButton()).disabled(file == nil) }
+        Button("Save") { activeResidue.request(.saveFile, isTemporary: store.temporary) { saves = true } }.buttonStyle(OutlineButton()).disabled(file == nil)
+        if form == .pdf, UIPrintInteractionController.isPrintingAvailable {
+            Button("Print") { activeResidue.request(.print, isTemporary: store.temporary) { printed() } }.buttonStyle(OutlineButton()).disabled(file == nil)
+        }
     }
     private func printed() {
         guard let file else { return }
