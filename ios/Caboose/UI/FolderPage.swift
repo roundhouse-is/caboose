@@ -337,7 +337,18 @@ struct FolderPage: View {
     }
 
     var body: some View {
-        let base = Group {
+        healthSubLock(
+            applyActivity(
+                applyLifecycle(
+                    applyChrome(
+                        folderWorkHost(folderContent)
+                    )
+                )
+            )
+        )
+    }
+    @ViewBuilder private var pageContent: some View {
+        Group {
             if let healthDest {
                 healthDestination(healthDest)
             } else if isHealthLocked, let folder {
@@ -346,225 +357,320 @@ struct FolderPage: View {
                 list.listStyle(.plain).scrollContentBackground(.hidden).cutAbove(box: boxed).grounded(over: boxed)
             }
         }
-        .choices($missing, "This letter is not on this iPhone any more.")
-        .refreshable { if folder?.state == .kept && !isHealthLocked { desk.look(id, asked: true) } }
-        // Your bills is worked out again by itself, see `showBills`.
-        .onChange(of: app.store.privates.turn) { if let folder, !folder.isBills { medical = app.store.privates.covered(folder) } }
-        // The rows of private papers and of medical bills hide again when the five minutes end while the page is open.
-        .task(id: [app.lock.revision, medical.isEmpty ? 0 : 1]) {
-            guard !medical.isEmpty, let left = app.lock.left, (try? await Task.sleep(for: .seconds(left))) != nil else { return }
-            app.lock.look()
-        }
-        .background { Color.clear.choices($more, "Folder options") { folder.map(choices) ?? [] } }
-        .background { Color.clear.choices($asks, row.map(rowTitle) ?? "") { row.map(choices) ?? [] } }
-        .environment(\.chipState, numberChips)
-        .environment(\.numberHold) { numberHeld = $0 }
-        .overlay(alignment: .bottom) { CopiedNote(state: numberChips).dynamicTypeSize(...DynamicTypeSize.accessibility1) }
-        .sheetUnderLock(item: $numberHeld, onDismiss: { numberChips.held = nil; let next = numberThen; numberThen = nil; next?() }) { h in
-            ChipSheet(held: ChipHeld(words: h.words, parts: Parts.of(lines: [h.words]), part: 0, found: Chips.detect(h.words)), ask: nil, searches: false, kind: h.kind, more: h.rows) { act in
-                switch act {
-                case .copy: numberThen = { numberChips.copy(h.words) }
-                case .open(let u): numberThen = { UIApplication.shared.open(u) }
-                case .select: numberThen = { numberPick = .init(parts: Parts.of(lines: [h.words]), part: 0) }
-                case .run(let f): numberThen = f
-                case .search, .ask, .notForMe: break
-                }
-            }
-        }
-        .sheetUnderLock(item: $numberPick) { PartSheet(held: $0, label: "") { _ in } }
-        .sheetUnderLock(item: $changing) { p in StopSheet(stop: p.stop, days: span(p.stop.day), more: plannedChoices(p)) { change(p, $0, $1, $2, $3) } }
-        .task(id: PlacesKey(asked: stopAddresses, news: app.leave.news)) { [asked = stopAddresses] in
-            await app.leave.locate(asked, tried) { k in
-                // What the iPhone keeps no more is still known to this page.
-                let before = places
-                places = k; places.spots.merge(before.spots) { new, _ in new }; places.zones.merge(before.zones) { new, _ in new }
-            }
-        }
-        .sheetUnderLock(item: $timing) { t in TimeSheet(ask: t.ask) { writeTime(t, $0) } }
-        .sheetUnderLock(item: $adding) { TripCalendar(stops: $0.stops) }
-        .sheetUnderLock(item: $returning, onDismiss: { let next = returned; returned = nil; next?() }) { e in returnSheet(e) }
-        .onChange(of: askedMedicine, initial: true) { _, asked in
-            guard let asked, let folder else { return }
-            router.spot = nil
-            switch asked {
-            case .medicine(let n): if let e = folder.entries.first(where: { $0.id == n }) { editingMedicine = MedicineSheetTarget(entry: e) }
-            case .order(let n): orderingMedicine = folder.entries.first { $0.id == n }
-            default: break
-            }
-        }
-        .packs(folder, pack)
-        .onChange(of: askedTicket, initial: true) { _, asked in
-            guard let asked, let folder else { return }
-            router.spot = nil
-            if ticketDesk(folder).deck.passes.contains(where: { $0.id == asked }) { ticket = nil; openPass = OpenPass(ticket: asked) }
-        }
-        .viewerUnderLock(item: $openPass) { target in
-            if let folder {
-                BoardingPassFullView(passes: ticketDesk(folder).deck.passes, start: target.ticket) { paperId in
-                    if let p = folder.mails.first(where: { $0.id == paperId }) { ticket = p }
-                }
-            }
-        }
-        .sheetUnderLock(item: $walletPass) { AddToWalletSheet(pass: $0.pass) }
-        .sheetUnderLock(isPresented: $sharing, covered: !medical.isEmpty, paper: sharing && !ofHealth(), when: .closes) { if let folder { FolderShare(folder: folder, state: state) } }
-        .sheetUnderLock(isPresented: $renaming) { if let folder { FolderRenameSheet(folder: folder) { said, old in back = Back(said: said) { app.folders.restoreGiven(folder, old) } } } }
-        .paperOpen($ticket, covered: { medical[$0.id] != nil }, words: read)
-        .sheetUnderLock(item: $fixing) { e in FolderFix(entry: e, mail: state.mail(e), covered: under(e), booked: booked(e), out: { takeOut(e, "Taken out") }) { new in if let folder { Task { let old = await desk.act(folder) { await $0.correct(folder, new) }; back = Back(said: "Saved") { Task { await desk.act(folder) { await $0.undo(folder, entries: old) } } } } } } }
-        .sheetUnderLock(item: $addRequest, onDismiss: { let next = addNext; addNext = nil; next?() }) { req in
-            if let folder {
-                FolderAddSheet(folder: folder, initialChoice: req.choice, dayPrefill: req.day,
-                               expenseDay: FolderExpenses.formDay(folder, state, today: Day(.now, .current)),
-                               timePrefill: req.missing.map { String(format: "%02d:%02d", $0.time.hour, $0.time.minute) } ?? "",
-                               titlePrefill: req.missing.map { $0.kind.prefix(1).uppercased() + $0.kind.dropFirst() } ?? "", bookingForm: req.missing != nil,
-                               bookingType: req.missing?.kind ?? Leg.train,
-                               rows: adds, way: { goesOn($0, folder) },
-                               notes: addNotes(folder)) { msg, undoId in
-                    if let undoId {
-                        back = Back(said: msg) { desk.word(folder) { $0.dropTyped(folder, [undoId]) } }
-                    } else {
-                        back = Back(said: msg, undo: nil)
-                    }
-                }
-            }
-        }
-        .sheetUnderLock(isPresented: $pickingMails) {
-            if let folder {
-                MailPickView(purpose: folder.isBills ? .bills : shopPage?.isShopping == true ? .shopping : .folder, known: senders(folder), here: { isHere($0, folder) }) { l, _, alive in try await putMails(l, folder, alive) }
-            }
-        }
-        .sheetUnderLock(item: $writes) { n in if let folder { FolderMailSheet(folder: folder, about: n) { back = Back(said: $0, undo: nil) } } }
-        .sheetUnderLock(isPresented: $addReceipt) {
-            ShopReceiptSheet(onAdded: { said, undo in back = Back(said: said, undo: undo) }, onOpen: { id in
-                addReceipt = false
-                router.path.append(.folder(id))
-            })
-        }
-        .sheetUnderLock(isPresented: $whereOpen) { if let folder { if let bills, folder.isBills { BillsWhere(folder: folder, view: bills, state: state, noBill: { router.path.append(.bills(BillsPlace(folder: folder.id, what: .noBill))) }, missing: { addRequest = AddRequest(choice: .menu) }) } else { FolderWhereToLook(folder: folder) } } }
-        .sheetUnderLock(isPresented: $connecting) { AddMailView() }
-        .sheetUnderLock(item: $statementState) { st in
-            BillStatementSheet(state: st) { chosen in
-                statementState = nil
-                guard let folder else { return }
-                let ids = desk.work.applyStatementMatches(folder.id, matches: chosen)
-                let msg = ids.count == 1 ? "Marked 1 bill paid" : "Marked \(ids.count) bills paid"
-                back = Back(said: msg) { desk.word(folder) { $0.dropTyped(folder, ids) } }
-            }
-        }
-        .fileImporter(isPresented: $statementPick, allowedContentTypes: [.pdf, .image, .plainText, .commaSeparatedText]) { result in
-            if case .success(let url) = result, let folder {
-                statementState = .reading
-                Task {
-                    let res = await desk.checkStatement(folder.id, url: url)
-                    statementState = res.serverError ? .serverError : .ready(res.matches)
-                }
-            }
-        }
-        .sheetUnderLock(item: $moving) { t in
-            if let folder {
-                FolderMoveSheet(from: folder, target: t) { to in performMove(t, to) } onNew: { name in performMoveNew(t, name) }
-            }
-        }
-        .sheetUnderLock(isPresented: $joinPick) { if let folder { FolderJoinSheet(from: folder) { other, name in performJoin(other, name) } } }
-        .sheetUnderLock(item: $replying) { e in if let folder { FolderReplySheet(folder: folder, entry: e) { back = Back(said: $0, undo: nil) } } }
-        .sheetUnderLock(item: $termSource, covered: { under($0.row.line.entry) }, paper: !ofHealth(), when: folder?.isHealth == true ? .hides : .closes) { t in
-            let mail = folder?.mails.first { $0.id == t.row.line.entry.mail }
-            let canOpen = t.row.line.entry.mail > 0 && mail != nil && !t.row.line.mine && !t.row.line.entry.posted
-            TermsSourceSheet(target: t, openLabel: mail?.isPaper == true ? "Open the paper" : "Open the mail",
-                             onOpen: canOpen ? { read(t.row.line.entry) } : nil)
-        }
-        .sheetUnderLock(item: $termAll) { t in
-            TermsAllSheet(target: t, today: tripToday,
-                          onRow: { row in
-                              DispatchQueue.main.async {
-                                  if let c = row.conflict { compare(c) } else { source(row, t.agreement.kind) }
-                              }
-                          },
-                          onCompare: { c in DispatchQueue.main.async { compare(c) } },
-                          onAsk: folder.map { f in { DispatchQueue.main.async { ask(f) } } },
-                          onRetry: { mid in Task { if let f = folder { await desk.work.retryTerms(f.id, mailId: mid); show() } } })
-        }
-        .sheetUnderLock(item: $termCompare, covered: { under($0.conflict.first.entry) || under($0.conflict.second.entry) }, paper: !ofHealth(), when: folder?.isHealth == true ? .hides : .closes) { t in
-            let c = t.conflict
-            TermsCompareSheet(target: t,
-                onUse: { keep in
-                    guard let f = folder else { return }
-                    let drop = [c.first, c.second].first { $0.entry.id != keep.entry.id }?.entry.id ?? keep.entry.id
-                    desk.word(f) { $0.chooseTerm(f, keep: keep.entry.id, drop: drop) }
-                },
-                onKeepBoth: { if let f = folder { desk.word(f) { $0.keepBothTerms(f, c.first.entry.id, c.second.entry.id) } } })
-        }
-        healthSubLock(
-            folderWorkHost(
-                VStack(spacing: 0) {
-                    healthSheets(shopSheets(base)).modifier(PeopleSheets(folder: folder, book: people ?? People.Book([], today: Day(.now, .current)), ask: $peopleAsk, say: { said, undo in back = Back(said: said, undo: undo) },
-                                                                        added: { router.path.append(.people(PeoplePlace(folder: id, what: .person($0)))) })).passing {
-                        if picking || healthDest != nil {} else if let back {
-                            UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }, open: back.open.map { open in { open(); self.back = nil } }, gone: { self.back = nil })
-                        } else if let relookLine {
-                            UndoBar(said: relookLine, undo: undoRelook, gone: { relookSeen = true })
-                        }
-                    }
-                    if picking {
-                        FolderPickBar(count: picked.count, onMove: { if !picked.isEmpty { moving = FolderMoveTarget.of(mails: pickedMails()) } }, onOut: { let l = pickedMails(); picking = false; picked = []; if !l.isEmpty { notThese(l) } }, onCancel: { picking = false; picked = [] })
-                    }
-                }
+    }
+    private var folderSheets: some View {
+        applyTermsSheets(
+            applyActionSheets(
+                applyPassAndEditSheets(
+                    applyItemSheets(
+                        applyCoreModifiers(pageContent)
+                    )
+                )
             )
+        )
+    }
+    private func applyCoreModifiers<V: View>(_ content: V) -> some View {
+        content
+            .choices($missing, "This letter is not on this iPhone any more.")
+            .refreshable { if folder?.state == .kept && !isHealthLocked { desk.look(id, asked: true) } }
+            // Your bills is worked out again by itself, see `showBills`.
+            .onChange(of: app.store.privates.turn) { if let folder, !folder.isBills { medical = app.store.privates.covered(folder) } }
+            // The rows of private papers and of medical bills hide again when the five minutes end while the page is open.
+            .task(id: [app.lock.revision, medical.isEmpty ? 0 : 1]) {
+                guard !medical.isEmpty, let left = app.lock.left, (try? await Task.sleep(for: .seconds(left))) != nil else { return }
+                app.lock.look()
+            }
+            .background { Color.clear.choices($more, "Folder options") { folder.map(choices) ?? [] } }
+            .background { Color.clear.choices($asks, row.map(rowTitle) ?? "") { row.map(choices) ?? [] } }
+            .environment(\.chipState, numberChips)
+            .environment(\.numberHold) { numberHeld = $0 }
+            .overlay(alignment: .bottom) { CopiedNote(state: numberChips).dynamicTypeSize(...DynamicTypeSize.accessibility1) }
+    }
+    private func applyItemSheets<V: View>(_ content: V) -> some View {
+        content
+            .sheetUnderLock(item: $numberHeld, onDismiss: { numberChips.held = nil; let next = numberThen; numberThen = nil; next?() }) { numberHeldSheet($0) }
+            .sheetUnderLock(item: $numberPick) { PartSheet(held: $0, label: "") { _ in } }
+            .sheetUnderLock(item: $changing) { p in StopSheet(stop: p.stop, days: span(p.stop.day), more: plannedChoices(p)) { change(p, $0, $1, $2, $3) } }
+            .task(id: PlacesKey(asked: stopAddresses, news: app.leave.news)) { [asked = stopAddresses] in
+                await app.leave.locate(asked, tried) { k in
+                    // What the iPhone keeps no more is still known to this page.
+                    let before = places
+                    places = k; places.spots.merge(before.spots) { new, _ in new }; places.zones.merge(before.zones) { new, _ in new }
+                }
+            }
+            .sheetUnderLock(item: $timing) { t in TimeSheet(ask: t.ask) { writeTime(t, $0) } }
+            .sheetUnderLock(item: $adding) { TripCalendar(stops: $0.stops) }
+            .sheetUnderLock(item: $returning, onDismiss: { let next = returned; returned = nil; next?() }) { e in returnSheet(e) }
+    }
+    private func applyPassAndEditSheets<V: View>(_ content: V) -> some View {
+        content
+            .onChange(of: askedMedicine, initial: true) { _, asked in handleAskedMedicine(asked) }
+            .packs(folder, pack)
+            .onChange(of: askedTicket, initial: true) { _, asked in handleAskedTicket(asked) }
+            .viewerUnderLock(item: $openPass) { openPassViewer($0) }
+            .sheetUnderLock(item: $walletPass) { AddToWalletSheet(pass: $0.pass) }
+            .sheetUnderLock(isPresented: $sharing, covered: !medical.isEmpty, paper: sharing && !ofHealth(), when: .closes) { if let folder { FolderShare(folder: folder, state: state) } }
+            .sheetUnderLock(isPresented: $renaming) { if let folder { FolderRenameSheet(folder: folder) { said, old in back = Back(said: said) { app.folders.restoreGiven(folder, old) } } } }
+            .paperOpen($ticket, covered: { medical[$0.id] != nil }, words: read)
+            .sheetUnderLock(item: $fixing) { fixingSheet($0) }
+    }
+    private func applyActionSheets<V: View>(_ content: V) -> some View {
+        content
+            .sheetUnderLock(item: $addRequest, onDismiss: { let next = addNext; addNext = nil; next?() }) { addRequestSheet($0) }
+            .sheetUnderLock(isPresented: $pickingMails) { pickingMailsSheet }
+            .sheetUnderLock(item: $writes) { n in if let folder { FolderMailSheet(folder: folder, about: n) { back = Back(said: $0, undo: nil) } } }
+            .sheetUnderLock(isPresented: $addReceipt) { addReceiptSheet }
+            .sheetUnderLock(isPresented: $whereOpen) { whereOpenSheet }
+            .sheetUnderLock(isPresented: $connecting) { AddMailView() }
+            .sheetUnderLock(item: $statementState) { statementSheet($0) }
+            .fileImporter(isPresented: $statementPick, allowedContentTypes: [.pdf, .image, .plainText, .commaSeparatedText]) { handleStatementPick($0) }
+            .sheetUnderLock(item: $moving) { t in
+                if let folder {
+                    FolderMoveSheet(from: folder, target: t) { to in performMove(t, to) } onNew: { name in performMoveNew(t, name) }
+                }
+            }
+            .sheetUnderLock(isPresented: $joinPick) { if let folder { FolderJoinSheet(from: folder) { other, name in performJoin(other, name) } } }
+            .sheetUnderLock(item: $replying) { e in if let folder { FolderReplySheet(folder: folder, entry: e) { back = Back(said: $0, undo: nil) } } }
+    }
+    private func applyTermsSheets<V: View>(_ content: V) -> some View {
+        content
+            .sheetUnderLock(item: $termSource, covered: { under($0.row.line.entry) }, paper: !ofHealth(), when: folder?.isHealth == true ? .hides : .closes) { termSourceSheet($0) }
+            .sheetUnderLock(item: $termAll) { termAllSheet($0) }
+            .sheetUnderLock(item: $termCompare, covered: { under($0.conflict.first.entry) || under($0.conflict.second.entry) }, paper: !ofHealth(), when: folder?.isHealth == true ? .hides : .closes) { termCompareSheet($0) }
+    }
+    private var folderContent: some View {
+        VStack(spacing: 0) {
+            healthSheets(shopSheets(folderSheets))
+                .modifier(peopleSheetsModifier)
+                .passing { undoOverlay }
+            if picking {
+                pickBar
+            }
+        }
+    }
+    private var peopleSheetsModifier: PeopleSheets {
+        PeopleSheets(
+            folder: folder,
+            book: people ?? People.Book([], today: Day(.now, .current)),
+            ask: $peopleAsk,
+            say: { said, undo in back = Back(said: said, undo: undo) },
+            added: { router.path.append(.people(PeoplePlace(folder: id, what: .person($0)))) }
+        )
+    }
+    @ViewBuilder private var undoOverlay: some View {
+        if picking || healthDest != nil {} else if let back {
+            UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }, open: back.open.map { open in { open(); self.back = nil } }, gone: { self.back = nil })
+        } else if let relookLine {
+            UndoBar(said: relookLine, undo: undoRelook, gone: { relookSeen = true })
+        }
+    }
+    private var pickBar: some View {
+        FolderPickBar(
+            count: picked.count,
+            onMove: { if !picked.isEmpty { moving = FolderMoveTarget.of(mails: pickedMails()) } },
+            onOut: { let l = pickedMails(); picking = false; picked = []; if !l.isEmpty { notThese(l) } },
+            onCancel: { picking = false; picked = [] }
+        )
+    }
+    private func applyChrome<V: View>(_ content: V) -> some View {
+        content
             .modifier(RetakesPaper(folder: folder, state: $retake) { swap in
                 guard let folder else { return }
                 back = Back(said: "The new picture is in, and the poor one is out") { Task { await desk.act(folder) { await $0.undo(folder, mails: swap.undo) } } }
             })
-            .navigationTitle(healthDest.map(healthDestTitle) ?? (folder.map(pageTitle) ?? "Folder")).toolbarTitleDisplayMode(.inline).toolbar { bar }
-            .toolbarBackground(Ink.ground, for: .navigationBar).toolbarBackgroundVisibility(.visible, for: .navigationBar)
+            .navigationTitle(healthDest.map(healthDestTitle) ?? (folder.map(pageTitle) ?? "Folder"))
+            .toolbarTitleDisplayMode(.inline)
+            .toolbar { bar }
+            .toolbarBackground(Ink.ground, for: .navigationBar)
+            .toolbarBackgroundVisibility(.visible, for: .navigationBar)
             .background(Ink.ground.ignoresSafeArea(edges: .bottom))
+    }
+    private func applyLifecycle<V: View>(_ content: V) -> some View {
+        content
             .onAppear(perform: appeared)
-            .onChange(of: desk.notes[id]) { _, n in
-                if let n {
-                    desk.notes.removeValue(forKey: id)
-                    back = Back(said: n, undo: nil)
-                }
-            }
-            .onDisappear {
-                onScreen = false
-                if healthDest == nil, let folder, folder.isHealth { app.lock.screenLeft(screenToken) }
-            }
+            .onChange(of: desk.notes[id]) { _, n in handleNotesChange(n) }
+            .onDisappear(perform: handleDisappear)
             .onChange(of: folder?.turns, initial: true) { show() }
             // A ticket that is cancelled, or stands after all, takes its train along.
             // So does the turn of the others when they owe nothing.
             .onChange(of: Said(cancels: folder?.told.cancels, owed: folder?.told.owed)) { show() }
             .task(id: BillsView.stamp(app, folder?.isBills == true ? folder : nil)) { await showBills() }
-            .onChange(of: folderGone) { _, gone in
-                if gone {
-                    var now = Transaction(); now.disablesAnimations = true
-                    withTransaction(now) { closeFolderSheets() }
-                }
-            }
+            .onChange(of: folderGone) { _, gone in handleFolderGone(gone) }
             .onChange(of: isHealthLocked) { _, locked in
                 // The sheets stay with what was typed, under the lock. A question of iOS cannot be hidden.
                 if locked { instead = nil; openPass = nil }
             }
-            .onChange(of: phase, initial: true) {
-                if phase == .active {
-                    if healthDest == nil {
-                        if let folder, folder.isHealth { app.lock.screenShowed(onScreen ? screenToken : nil); desk.readPracticeIfDue(folder) }
-                        desk.look(id)
-                    }
-                    Task { await ask() }
-                }
-            }
+    }
+    private func applyActivity<V: View>(_ content: V) -> some View {
+        content
+            .onChange(of: phase, initial: true) { _, newPhase in handlePhaseChange(newPhase) }
             .onChange(of: Moves(told: folder?.toldText, state: folder?.state, checked: folder?.checked, runs: desk.busy[id]?.runs, phase: phase, card: onScreen ? cardNow : nil), initial: true) { look() }
-            .task(id: bringLines.joined(separator: "\u{1f}")) {
-                let lines = bringLines
-                for i in lines.indices { for j in (i + 1)..<lines.count {
-                    let k = BringLines.key(lines[i], lines[j])
-                    if bringAnswers[k] == nil, let answer = await desk.sameBring(lines[i], lines[j]) {
-                        if Task.isCancelled { return }
-                        bringAnswers[k] = answer
-                    }
-                } }
-            }
+            .task(id: bringLines.joined(separator: "\u{1f}")) { await handleBringLines() }
             .task(id: back?.id) { if back != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { back = nil } }
             .environment(\.underLock, folder?.isHealth == true)
-        )
+    }
+    private func handleAskedMedicine(_ asked: FolderSpot.Part?) {
+        guard let asked, let folder else { return }
+        router.spot = nil
+        switch asked {
+        case .medicine(let n): if let e = folder.entries.first(where: { $0.id == n }) { editingMedicine = MedicineSheetTarget(entry: e) }
+        case .order(let n): orderingMedicine = folder.entries.first { $0.id == n }
+        default: break
+        }
+    }
+    private func handleAskedTicket(_ asked: String?) {
+        guard let asked, let folder else { return }
+        router.spot = nil
+        if ticketDesk(folder).deck.passes.contains(where: { $0.id == asked }) { ticket = nil; openPass = OpenPass(ticket: asked) }
+    }
+    private func handleNotesChange(_ note: String?) {
+        if let note {
+            desk.notes.removeValue(forKey: id)
+            back = Back(said: note, undo: nil)
+        }
+    }
+    private func handleDisappear() {
+        onScreen = false
+        if healthDest == nil, let folder, folder.isHealth { app.lock.screenLeft(screenToken) }
+    }
+    private func handleFolderGone(_ gone: Bool) {
+        if gone {
+            var now = Transaction(); now.disablesAnimations = true
+            withTransaction(now) { closeFolderSheets() }
+        }
+    }
+    private func handlePhaseChange(_ newPhase: ScenePhase) {
+        guard newPhase == .active else { return }
+        if healthDest == nil {
+            if let folder, folder.isHealth {
+                app.lock.screenShowed(onScreen ? screenToken : nil)
+                desk.readPracticeIfDue(folder)
+            }
+            desk.look(id)
+        }
+        Task { await ask() }
+    }
+    private func handleBringLines() async {
+        let lines = bringLines
+        for i in lines.indices {
+            for j in (i + 1)..<lines.count {
+                let k = BringLines.key(lines[i], lines[j])
+                if bringAnswers[k] == nil, let answer = await desk.sameBring(lines[i], lines[j]) {
+                    if Task.isCancelled { return }
+                    bringAnswers[k] = answer
+                }
+            }
+        }
+    }
+    private func handleStatementPick(_ result: Result<URL, any Error>) {
+        if case .success(let url) = result, let folder {
+            statementState = .reading
+            Task {
+                let res = await desk.checkStatement(folder.id, url: url)
+                statementState = res.serverError ? .serverError : .ready(res.matches)
+            }
+        }
+    }
+    private func numberHeldSheet(_ h: NumberHeld) -> some View {
+        ChipSheet(held: ChipHeld(words: h.words, parts: Parts.of(lines: [h.words]), part: 0, found: Chips.detect(h.words)), ask: nil, searches: false, kind: h.kind, more: h.rows) { act in
+            switch act {
+            case .copy: numberThen = { numberChips.copy(h.words) }
+            case .open(let u): numberThen = { UIApplication.shared.open(u) }
+            case .select: numberThen = { numberPick = .init(parts: Parts.of(lines: [h.words]), part: 0) }
+            case .run(let f): numberThen = f
+            case .search, .ask, .notForMe: break
+            }
+        }
+    }
+    @ViewBuilder private func openPassViewer(_ target: OpenPass) -> some View {
+        if let folder {
+            BoardingPassFullView(passes: ticketDesk(folder).deck.passes, start: target.ticket) { paperId in
+                if let p = folder.mails.first(where: { $0.id == paperId }) { ticket = p }
+            }
+        }
+    }
+    private func fixingSheet(_ e: FolderEntry) -> some View {
+        FolderFix(entry: e, mail: state.mail(e), covered: under(e), booked: booked(e), out: { takeOut(e, "Taken out") }) { new in
+            if let folder {
+                Task {
+                    let old = await desk.act(folder) { await $0.correct(folder, new) }
+                    back = Back(said: "Saved") { Task { await desk.act(folder) { await $0.undo(folder, entries: old) } } }
+                }
+            }
+        }
+    }
+    @ViewBuilder private func addRequestSheet(_ req: AddRequest) -> some View {
+        if let folder {
+            FolderAddSheet(folder: folder, initialChoice: req.choice, dayPrefill: req.day,
+                           expenseDay: FolderExpenses.formDay(folder, state, today: Day(.now, .current)),
+                           timePrefill: req.missing.map { String(format: "%02d:%02d", $0.time.hour, $0.time.minute) } ?? "",
+                           titlePrefill: req.missing.map { $0.kind.prefix(1).uppercased() + $0.kind.dropFirst() } ?? "", bookingForm: req.missing != nil,
+                           bookingType: req.missing?.kind ?? Leg.train,
+                           rows: adds, way: { goesOn($0, folder) },
+                           notes: addNotes(folder)) { msg, undoId in
+                if let undoId {
+                    back = Back(said: msg) { desk.word(folder) { $0.dropTyped(folder, [undoId]) } }
+                } else {
+                    back = Back(said: msg, undo: nil)
+                }
+            }
+        }
+    }
+    @ViewBuilder private var pickingMailsSheet: some View {
+        if let folder {
+            MailPickView(purpose: folder.isBills ? .bills : shopPage?.isShopping == true ? .shopping : .folder, known: senders(folder), here: { isHere($0, folder) }) { l, _, alive in try await putMails(l, folder, alive) }
+        }
+    }
+    private var addReceiptSheet: some View {
+        ShopReceiptSheet(onAdded: { said, undo in back = Back(said: said, undo: undo) }, onOpen: { id in
+            addReceipt = false
+            router.path.append(.folder(id))
+        })
+    }
+    @ViewBuilder private var whereOpenSheet: some View {
+        if let folder {
+            if let bills, folder.isBills {
+                BillsWhere(folder: folder, view: bills, state: state, noBill: { router.path.append(.bills(BillsPlace(folder: folder.id, what: .noBill))) }, missing: { addRequest = AddRequest(choice: .menu) })
+            } else {
+                FolderWhereToLook(folder: folder)
+            }
+        }
+    }
+    private func statementSheet(_ st: StatementUi) -> some View {
+        BillStatementSheet(state: st) { chosen in
+            statementState = nil
+            guard let folder else { return }
+            let ids = desk.work.applyStatementMatches(folder.id, matches: chosen)
+            let msg = ids.count == 1 ? "Marked 1 bill paid" : "Marked \(ids.count) bills paid"
+            back = Back(said: msg) { desk.word(folder) { $0.dropTyped(folder, ids) } }
+        }
+    }
+    private func termSourceSheet(_ t: TermSourceTarget) -> some View {
+        let mail = folder?.mails.first { $0.id == t.row.line.entry.mail }
+        let canOpen = t.row.line.entry.mail > 0 && mail != nil && !t.row.line.mine && !t.row.line.entry.posted
+        return TermsSourceSheet(target: t, openLabel: mail?.isPaper == true ? "Open the paper" : "Open the mail",
+                                onOpen: canOpen ? { read(t.row.line.entry) } : nil)
+    }
+    private func termAllSheet(_ t: TermAllTarget) -> some View {
+        TermsAllSheet(target: t, today: tripToday,
+                      onRow: { row in
+                          DispatchQueue.main.async {
+                              if let c = row.conflict { compare(c) } else { source(row, t.agreement.kind) }
+                          }
+                      },
+                      onCompare: { c in DispatchQueue.main.async { compare(c) } },
+                      onAsk: folder.map { f in { DispatchQueue.main.async { ask(f) } } },
+                      onRetry: { mid in Task { if let f = folder { await desk.work.retryTerms(f.id, mailId: mid); show() } } })
+    }
+    private func termCompareSheet(_ t: TermCompareTarget) -> some View {
+        let c = t.conflict
+        return TermsCompareSheet(target: t,
+            onUse: { keep in
+                guard let f = folder else { return }
+                let drop = [c.first, c.second].first { $0.entry.id != keep.entry.id }?.entry.id ?? keep.entry.id
+                desk.word(f) { $0.chooseTerm(f, keep: keep.entry.id, drop: drop) }
+            },
+            onKeepBoth: { if let f = folder { desk.word(f) { $0.keepBothTerms(f, c.first.entry.id, c.second.entry.id) } } })
     }
     @ViewBuilder private func folderWorkHost<V: View>(_ content: V) -> some View {
         if healthDest == nil {
@@ -618,110 +724,127 @@ struct FolderPage: View {
             }
     }
     private func healthSheets<V: View>(_ content: V) -> some View {
+        healthCareSheets(healthMedicineSheets(content))
+    }
+    private func healthMedicineSheets<V: View>(_ content: V) -> some View {
         content
             .sheetUnderLock(item: $editingMedicine) { medicineSheet($0) }
-            .sheetUnderLock(item: $reviewEditingMedicine) { e in
-                if let folder {
-                    ReviewCourseEditSheet(entry: e) { course, days, end in
-                        let old = desk.work.setHealthEntryCourse(folder, entryId: e.id, course: course, durationDays: days, endDate: end)
-                        if !old.isEmpty {
-                            back = Back(said: "Saved") { Task { await desk.act(folder) { await $0.undo(folder, entries: old) } } }
-                        }
-                    }
-                }
-            }
+            .sheetUnderLock(item: $reviewEditingMedicine) { reviewCourseSheet($0) }
             .choices($addingMedicine, HealthWords.addMedicine) { medicineWays }
             .modifier(PageCamera(open: $medCamera, take: medicineShot, failed: { back = Back(said: "The camera did not work. Try again.", undo: nil) }, refused: $medCameraOff))
             .fileImporter(isPresented: $medFiles, allowedContentTypes: [.pdf, .image], onCompletion: medicineFile)
             .onChange(of: medCameraOff) { if medCameraOff { back = Back(said: HealthWords.medCameraOff, undo: nil) } }
-            .sheetUnderLock(isPresented: $reviewingMedicine) {
-                if let folder {
-                    MedicineReviewSheet(folder: folder, onType: { editingMedicine = MedicineSheetTarget(entry: nil) }) { keep, leave in
-                        for (e, info) in keep {
-                            var e = e
-                            e.plan = HealthOrders.encode(info)
-                            Task {
-                                _ = await desk.act(folder) { await $0.correct(folder, e) }
-                                await desk.work.confirm(folder, e.id)
-                            }
-                        }
-                        Task { for e in leave { _ = await desk.work.takeOut(folder, e.id) } }
-                        back = Back(said: "Saved", undo: nil)
-                    }
-                }
-            }
+            .sheetUnderLock(isPresented: $reviewingMedicine) { medicineReviewSheet }
             .sheetUnderLock(item: $linkingMedicine) { linkSheet($0) }
+    }
+    private func healthCareSheets<V: View>(_ content: V) -> some View {
+        content
             .sheetUnderLock(item: $selectedDiagnosis) { diagnosisSheet($0) }
             .sheetUnderLock(item: $orderingMedicine) { orderSheet($0) }
             .sheetUnderLock(isPresented: $editingPractice) { practiceSheet }
-            .sheetUnderLock(isPresented: $addingPerson) {
-                if let folder { AddPersonSheet { name, what, phone in
-                    _ = desk.work.addPerson(folder, name: name, what: what, phone: phone)
-                    addingPerson = false
-                    back = Back(said: "Saved", undo: nil)
-                } }
-            }
-            .sheetUnderLock(item: $doctorTarget) { t in
-                if let folder {
-                    DoctorSheet(current: t.entry, paste: { try await desk.work.pasteDoctor($0) },
-                                onTakeOut: t.entry.map { e in { takeOut(e, "Taken out") } }) { d in
-                        let was = desk.word(folder) { $0.saveDoctor(folder, entryId: t.entry?.id, kind: d.kind, name: d.name, words: d.words, address: d.address, phone: d.phone, site: d.site) }
-                        back = Back(said: t.entry == nil ? HealthWords.addedToHealth : "Saved") { desk.word(folder) { $0.undoWas(folder, was) } }
-                    }
-                }
-            }
+            .sheetUnderLock(isPresented: $addingPerson) { addPersonSheet }
+            .sheetUnderLock(item: $doctorTarget) { doctorSheet($0) }
             .alert(instead.map { HealthWords.insteadOf($0.name) } ?? "", isPresented: Binding(get: { instead != nil }, set: { if !$0 { instead = nil } }), presenting: instead) { i in
                 Button(HealthWords.keepBoth) { myDoctor(i.entry, replace: false) }
                 Button(HealthWords.replace) { myDoctor(i.entry, replace: true) }
                 Button(HealthWords.cancel, role: .cancel) {}
             }
-            .sheetUnderLock(item: $rolePerson) { person in
-                if let folder { PersonRoleSheet(person: person) { role in
-                    let old = desk.word(folder) { $0.setPersonRole(folder, entryId: person.id, role: role) }
-                    rolePerson = nil
-                    back = Back(said: "Saved") { Task { await desk.act(folder) { await $0.undo(folder, entries: old) } } }
-                } }
-            }
-            .sheetUnderLock(item: $bookingEntry) { e in
-                if let folder {
-                    let info = DoctorFind.decodeCandidate(e.plan ?? "")
-                    let ref = state.given.first { $0.kind == .person && $0.label == "referral" && !$0.gone }
-                    #if DEBUG
-                    let seed = Debug.healthSeed
-                    #else
-                    let seed: String? = nil
-                    #endif
-                    BookSheet(
-                        info: info,
-                        region: HealthRegion.current,
-                        referralReason: ref?.words ?? "",
-                        referralCode: ref.map { HealthPeople.referralCode($0) } ?? "",
-                        hasMailbox: app.mail.all.contains(where: app.mail.works) || seed == "book-mail",
-                        initialDraftOpen: seed == "book-mail",
-                        initialStep: seed == "book-when" || seed == "book-when-time" ? "when" : "ways",
-                        initialAddReason: seed == "book-reason",
-                        initialTime: seed == "book-when-time" ? "10:30" : nil
-                    ) { value in
-                        bookingEntry = nil
-                        _ = desk.work.bookCandidate(folder, entryId: e.id, value: value)
-                        back = Back(said: HealthWords.appointmentAdded, undo: nil)
-                    }
-                }
-            }
-            .sheetUnderLock(item: $findDoctorTarget) { target in
-                if let folder {
-                    let info = state.given.first { $0.kind == .person && $0.label == "practice" && !$0.gone }.map { HealthOrders.parsePractice($0) }
-                    FindDoctorSheet(region: HealthRegion.current, initialKind: target.kind, initialInsurance: info?.insurance ?? "") { spec in
-                        app.folders.findDoctors(folder, spec: spec)
-                    }
-                }
-            }
+            .sheetUnderLock(item: $rolePerson) { rolePersonSheet($0) }
+            .sheetUnderLock(item: $bookingEntry) { bookSheet($0) }
+            .sheetUnderLock(item: $findDoctorTarget) { findDoctorSheet($0) }
             .sheetUnderLock(isPresented: $bringingNotice) { bringNoticeSheet }
             .fileImporter(isPresented: $bringingFiles, allowedContentTypes: [.pdf, .image], allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result, let folder {
                     desk.bringPapers(folder.id, urls: urls)
                 }
             }
+    }
+    @ViewBuilder private func reviewCourseSheet(_ e: FolderEntry) -> some View {
+        if let folder {
+            ReviewCourseEditSheet(entry: e) { course, days, end in
+                let old = desk.work.setHealthEntryCourse(folder, entryId: e.id, course: course, durationDays: days, endDate: end)
+                if !old.isEmpty {
+                    back = Back(said: "Saved") { Task { await desk.act(folder) { await $0.undo(folder, entries: old) } } }
+                }
+            }
+        }
+    }
+    @ViewBuilder private var medicineReviewSheet: some View {
+        if let folder {
+            MedicineReviewSheet(folder: folder, onType: { editingMedicine = MedicineSheetTarget(entry: nil) }) { keep, leave in
+                for (e, info) in keep {
+                    var e = e
+                    e.plan = HealthOrders.encode(info)
+                    Task {
+                        _ = await desk.act(folder) { await $0.correct(folder, e) }
+                        await desk.work.confirm(folder, e.id)
+                    }
+                }
+                Task { for e in leave { _ = await desk.work.takeOut(folder, e.id) } }
+                back = Back(said: "Saved", undo: nil)
+            }
+        }
+    }
+    @ViewBuilder private var addPersonSheet: some View {
+        if let folder {
+            AddPersonSheet { name, what, phone in
+                _ = desk.work.addPerson(folder, name: name, what: what, phone: phone)
+                addingPerson = false
+                back = Back(said: "Saved", undo: nil)
+            }
+        }
+    }
+    @ViewBuilder private func doctorSheet(_ t: DoctorTarget) -> some View {
+        if let folder {
+            DoctorSheet(current: t.entry, paste: { try await desk.work.pasteDoctor($0) },
+                        onTakeOut: t.entry.map { e in { takeOut(e, "Taken out") } }) { d in
+                let was = desk.word(folder) { $0.saveDoctor(folder, entryId: t.entry?.id, kind: d.kind, name: d.name, words: d.words, address: d.address, phone: d.phone, site: d.site) }
+                back = Back(said: t.entry == nil ? HealthWords.addedToHealth : "Saved") { desk.word(folder) { $0.undoWas(folder, was) } }
+            }
+        }
+    }
+    @ViewBuilder private func rolePersonSheet(_ person: FolderEntry) -> some View {
+        if let folder {
+            PersonRoleSheet(person: person) { role in
+                let old = desk.word(folder) { $0.setPersonRole(folder, entryId: person.id, role: role) }
+                rolePerson = nil
+                back = Back(said: "Saved") { Task { await desk.act(folder) { await $0.undo(folder, entries: old) } } }
+            }
+        }
+    }
+    @ViewBuilder private func bookSheet(_ e: FolderEntry) -> some View {
+        if let folder {
+            let info = DoctorFind.decodeCandidate(e.plan ?? "")
+            let ref = state.given.first { $0.kind == .person && $0.label == "referral" && !$0.gone }
+            #if DEBUG
+            let seed = Debug.healthSeed
+            #else
+            let seed: String? = nil
+            #endif
+            BookSheet(
+                info: info,
+                region: HealthRegion.current,
+                referralReason: ref?.words ?? "",
+                referralCode: ref.map { HealthPeople.referralCode($0) } ?? "",
+                hasMailbox: app.mail.all.contains(where: app.mail.works) || seed == "book-mail",
+                initialDraftOpen: seed == "book-mail",
+                initialStep: seed == "book-when" || seed == "book-when-time" ? "when" : "ways",
+                initialAddReason: seed == "book-reason",
+                initialTime: seed == "book-when-time" ? "10:30" : nil
+            ) { value in
+                bookingEntry = nil
+                _ = desk.work.bookCandidate(folder, entryId: e.id, value: value)
+                back = Back(said: HealthWords.appointmentAdded, undo: nil)
+            }
+        }
+    }
+    @ViewBuilder private func findDoctorSheet(_ target: FindDoctorTarget) -> some View {
+        if let folder {
+            let info = state.given.first { $0.kind == .person && $0.label == "practice" && !$0.gone }.map { HealthOrders.parsePractice($0) }
+            FindDoctorSheet(region: HealthRegion.current, initialKind: target.kind, initialInsurance: info?.insurance ?? "") { spec in
+                app.folders.findDoctors(folder, spec: spec)
+            }
+        }
     }
     private var healthServerName: String {
         let s = app.settings.of(.chat).name
@@ -2147,168 +2270,182 @@ struct FolderPage: View {
             let open = f.state == .kept
             let canSearch = app.caps.tools && Tools.named("web_search").map { app.settings.level($0) != .off } == true
             switch dest {
-            case .review:
-                HealthReviewPage(
-                    folder: f,
-                    state: state,
-                    open: open,
-                    canExplain: { canExplain($0) },
-                    onOpenPaper: { read($0) },
-                    onExplain: { explainPaper(f, $0) },
-                    onAddSelected: { ids in
-                        let old = desk.work.keepWaitingBatch(f, entryIds: ids)
-                        if !old.isEmpty {
-                            back = Back(said: HealthWords.addedCount(ids.count)) { Task { await desk.act(f) { await $0.undo(f, entries: old) } } }
-                        }
-                    },
-                    onSkip: { ids in
-                        let old = desk.work.skipWaitingBatch(f, entryIds: ids)
-                        if !old.isEmpty {
-                            back = Back(said: HealthWords.skippedCount(old.count)) { Task { await desk.act(f) { await $0.undo(f, entries: old) } } }
-                        }
-                    },
-                    onEditMedicine: { reviewEditingMedicine = $0 },
-                    onChangeCategory: { entry, target in
-                        let old = desk.work.recategorizeHealthEntry(f, entryId: entry.id, to: target)
-                        if !old.isEmpty {
-                            back = Back(said: HealthWords.categoryChanged) { Task { await desk.act(f) { await $0.undo(f, entries: old) } } }
-                        }
-                    },
-                    undoBar: healthUndoBar
-                )
-            case .medicines:
-                HealthMedicinesPage(
-                    folder: f,
-                    state: state,
-                    open: open,
-                    region: HealthRegion.current,
-                    trips: desk.work.away(f, state),
-                    onAdd: addMedicine,
-                    onEdit: { editingMedicine = MedicineSheetTarget(entry: $0) },
-                    onOrder: { orderingMedicine = $0 },
-                    onOrdered: { markMedicineOrdered(f, $0) },
-                    onCollected: { markMedicineCollected(f, $0) },
-                    onFinish: { markMedicineEnded(f, $0, said: HealthWords.finished) },
-                    onStop: { markMedicineEnded(f, $0, said: HealthWords.stopped) },
-                    onRemove: { takeOut($0, HealthWords.removedEntry) },
-                    onRestore: { restoreMedicineEntry(f, $0) },
-                    onPractice: { editingPractice = true },
-                    onLink: { linkingMedicine = $0 },
-                    undoBar: healthUndoBar
-                )
-            case .conditions:
-                HealthConditionsPage(
-                    state: state,
-                    open: open,
-                    canExplain: { canExplain($0) },
-                    onTapDiagnosis: { selectedDiagnosis = $0 },
-                    onChangeCategory: { entry, target in
-                        let old = desk.work.recategorizeHealthEntry(f, entryId: entry.id, to: target)
-                        if !old.isEmpty {
-                            back = Back(said: HealthWords.categoryChanged) { Task { await desk.act(f) { await $0.undo(f, entries: old) } } }
-                        }
-                    },
-                    onOpenPaper: { read($0) },
-                    onExplain: { explainPaper(f, $0) },
-                    onRemove: { takeOut($0, HealthWords.removedEntry) },
-                    undoBar: healthUndoBar
-                )
-            case .careTeam:
-                HealthCareTeamPage(
-                    folder: f,
-                    state: state,
-                    open: open,
-                    region: HealthRegion.current,
-                    canSearch: canSearch,
-                    notForMe: notSuggested.map(\.place),
-                    onPractice: { editingPractice = true },
-                    onDoctor: { doctorTarget = DoctorTarget(entry: $0) },
-                    onAddDoctor: { doctorTarget = DoctorTarget(entry: nil) },
-                    onNotRightNotice: { takeOut($0, "Taken out") },
-                    onRemindNotice: { e in _ = desk.word(f) { $0.remindOffer(f, e) } },
-                    onAddPerson: { addingPerson = true },
-                    onRole: { rolePerson = $0 },
-                    onFind: { kind in findDoctorTarget = FindDoctorTarget(kind: kind) },
-                    onMyDoctor: { e in
-                        let info = DoctorFind.decodeCandidate(e.plan ?? "")
-                        let kind = info.searched.isBlank ? HealthWords.kindKey(info.kind) : info.searched
-                        if let own = desk.work.ownOfKind(f, kind.isBlank ? "doctor" : kind) {
-                            instead = Instead(entry: e, name: own.value)
-                        } else { myDoctor(e, replace: false) }
-                    },
-                    onBook: { bookingEntry = $0 },
-                    onNotForMe: { info in
-                        let p = DoctorFind.place(info)
-                        let undo = NotSuggestedStore(context: app.store.context).add(p)
-                        back = Back(said: NotForMe.note(p.name), undo: undo)
-                    },
-                    onSuggestAgain: { p in
-                        let undo = NotSuggestedStore(context: app.store.context).remove(p)
-                        back = Back(said: "\(NotForMe.suggestAgain): \(p.name)", undo: undo)
-                    },
-                    onSearchFurther: { any in
-                        if let spec = app.folders.doctorSpec(f.id) {
-                            let next = DoctorDesk.Spec(kind: spec.kind, custom: spec.custom, town: spec.town, region: spec.region,
-                                insurance: any ? "" : spec.insurance, languages: spec.languages, depth: min(spec.depth * 2, 20),
-                                language: spec.language, nearHere: spec.nearHere)
-                            app.folders.findDoctors(f, spec: next)
-                        }
-                    },
-                    onStopSearch: { app.folders.stopDoctors(f.id) },
-                    undoBar: healthUndoBar
-                )
-            case .documents:
-                HealthDocumentsPage(
-                    papers: { Rows(of: f) { paperPart(f) } },
-                    mails: { mailsPart(open) },
-                    extra: {
-                        if !state.timeline.isEmpty {
-                            let rowActs = acts(open)
-                            part("Timeline") { FirstFew(all: state.timeline, first: max(5, noticed(state.timeline)), whole: true) { FolderTimeRow(state: state, entry: $0, acts: rowActs).plainRow().id(FolderSpot.Part.entry($0.id)) } }
-                        }
-                        if open, !state.waiting.isEmpty { part("Not sure about") { FirstFew(all: state.waiting) { waits(f, $0).plainRow() } } }
-                        checked(f).padding(.top, 12).plainRow().listRowSeparator(.hidden)
-                        if open, let remind, let leave { FolderSwitch(folder: f, remind: remind, leave: leave).padding(.top, 24).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
-                    },
-                    undoBar: healthUndoBar
-                )
-            case .episode(let sourceId):
-                HealthEpisodePage(
-                    sourceId: sourceId,
-                    folder: f,
-                    state: state,
-                    open: open,
-                    canExplain: { canExplain($0) },
-                    onOpenPaper: { read($0) },
-                    onExplain: { explainPaper(f, $0) },
-                    onEditMedicine: { editingMedicine = MedicineSheetTarget(entry: $0) },
-                    onFinishMedicine: { markMedicineEnded(f, $0, said: HealthWords.finished) },
-                    onMarkBooked: { markCareStepBooked(f, $0) },
-                    onBook: { bookFollowUp(f, $0) },
-                    onHideCareStep: { hideCareStep(f, $0) },
-                    onChangeCategory: { entry, target in
-                        let old = desk.work.recategorizeHealthEntry(f, entryId: entry.id, to: target)
-                        if !old.isEmpty {
-                            back = Back(said: HealthWords.categoryChanged) { Task { await desk.act(f) { await $0.undo(f, entries: old) } } }
-                        }
-                    },
-                    onArchive: { archiveEpisode(f, sourceId) },
-                    onRestore: { restoreEpisode(f, sourceId) },
-                    undoBar: healthUndoBar
-                )
-            case .pastEpisodes:
-                HealthPastEpisodesPage(
-                    folder: f,
-                    state: state,
-                    open: open,
-                    onOpenEpisode: { router.path.append(.health(HealthPlace(folder: f.id, dest: .episode($0)))) },
-                    onRestore: { restoreEpisode(f, $0) },
-                    undoBar: healthUndoBar
-                )
+            case .review: healthReviewDestination(f, open: open)
+            case .medicines: healthMedicinesDestination(f, open: open)
+            case .conditions: healthConditionsDestination(f, open: open)
+            case .careTeam: healthCareTeamDestination(f, open: open, canSearch: canSearch)
+            case .documents: healthDocumentsDestination(f, open: open)
+            case .episode(let sourceId): healthEpisodeDestination(f, sourceId: sourceId, open: open)
+            case .pastEpisodes: healthPastEpisodesDestination(f, open: open)
             }
         } else if folder != nil, isHealthLocked {
             Ink.ground
         }
+    }
+    private func healthReviewDestination(_ f: Folder, open: Bool) -> some View {
+        HealthReviewPage(
+            folder: f,
+            state: state,
+            open: open,
+            canExplain: { canExplain($0) },
+            onOpenPaper: { read($0) },
+            onExplain: { explainPaper(f, $0) },
+            onAddSelected: { ids in
+                let old = desk.work.keepWaitingBatch(f, entryIds: ids)
+                if !old.isEmpty {
+                    back = Back(said: HealthWords.addedCount(ids.count)) { Task { await desk.act(f) { await $0.undo(f, entries: old) } } }
+                }
+            },
+            onSkip: { ids in
+                let old = desk.work.skipWaitingBatch(f, entryIds: ids)
+                if !old.isEmpty {
+                    back = Back(said: HealthWords.skippedCount(old.count)) { Task { await desk.act(f) { await $0.undo(f, entries: old) } } }
+                }
+            },
+            onEditMedicine: { reviewEditingMedicine = $0 },
+            onChangeCategory: { entry, target in
+                let old = desk.work.recategorizeHealthEntry(f, entryId: entry.id, to: target)
+                if !old.isEmpty {
+                    back = Back(said: HealthWords.categoryChanged) { Task { await desk.act(f) { await $0.undo(f, entries: old) } } }
+                }
+            },
+            undoBar: healthUndoBar
+        )
+    }
+    private func healthMedicinesDestination(_ f: Folder, open: Bool) -> some View {
+        HealthMedicinesPage(
+            folder: f,
+            state: state,
+            open: open,
+            region: HealthRegion.current,
+            trips: desk.work.away(f, state),
+            onAdd: addMedicine,
+            onEdit: { editingMedicine = MedicineSheetTarget(entry: $0) },
+            onOrder: { orderingMedicine = $0 },
+            onOrdered: { markMedicineOrdered(f, $0) },
+            onCollected: { markMedicineCollected(f, $0) },
+            onFinish: { markMedicineEnded(f, $0, said: HealthWords.finished) },
+            onStop: { markMedicineEnded(f, $0, said: HealthWords.stopped) },
+            onRemove: { takeOut($0, HealthWords.removedEntry) },
+            onRestore: { restoreMedicineEntry(f, $0) },
+            onPractice: { editingPractice = true },
+            onLink: { linkingMedicine = $0 },
+            undoBar: healthUndoBar
+        )
+    }
+    private func healthConditionsDestination(_ f: Folder, open: Bool) -> some View {
+        HealthConditionsPage(
+            state: state,
+            open: open,
+            canExplain: { canExplain($0) },
+            onTapDiagnosis: { selectedDiagnosis = $0 },
+            onChangeCategory: { entry, target in
+                let old = desk.work.recategorizeHealthEntry(f, entryId: entry.id, to: target)
+                if !old.isEmpty {
+                    back = Back(said: HealthWords.categoryChanged) { Task { await desk.act(f) { await $0.undo(f, entries: old) } } }
+                }
+            },
+            onOpenPaper: { read($0) },
+            onExplain: { explainPaper(f, $0) },
+            onRemove: { takeOut($0, HealthWords.removedEntry) },
+            undoBar: healthUndoBar
+        )
+    }
+    private func healthCareTeamDestination(_ f: Folder, open: Bool, canSearch: Bool) -> some View {
+        HealthCareTeamPage(
+            folder: f,
+            state: state,
+            open: open,
+            region: HealthRegion.current,
+            canSearch: canSearch,
+            notForMe: notSuggested.map(\.place),
+            onPractice: { editingPractice = true },
+            onDoctor: { doctorTarget = DoctorTarget(entry: $0) },
+            onAddDoctor: { doctorTarget = DoctorTarget(entry: nil) },
+            onNotRightNotice: { takeOut($0, "Taken out") },
+            onRemindNotice: { e in _ = desk.word(f) { $0.remindOffer(f, e) } },
+            onAddPerson: { addingPerson = true },
+            onRole: { rolePerson = $0 },
+            onFind: { kind in findDoctorTarget = FindDoctorTarget(kind: kind) },
+            onMyDoctor: { e in
+                let info = DoctorFind.decodeCandidate(e.plan ?? "")
+                let kind = info.searched.isBlank ? HealthWords.kindKey(info.kind) : info.searched
+                if let own = desk.work.ownOfKind(f, kind.isBlank ? "doctor" : kind) {
+                    instead = Instead(entry: e, name: own.value)
+                } else { myDoctor(e, replace: false) }
+            },
+            onBook: { bookingEntry = $0 },
+            onNotForMe: { info in
+                let p = DoctorFind.place(info)
+                let undo = NotSuggestedStore(context: app.store.context).add(p)
+                back = Back(said: NotForMe.note(p.name), undo: undo)
+            },
+            onSuggestAgain: { p in
+                let undo = NotSuggestedStore(context: app.store.context).remove(p)
+                back = Back(said: "\(NotForMe.suggestAgain): \(p.name)", undo: undo)
+            },
+            onSearchFurther: { any in
+                if let spec = app.folders.doctorSpec(f.id) {
+                    let next = DoctorDesk.Spec(kind: spec.kind, custom: spec.custom, town: spec.town, region: spec.region,
+                        insurance: any ? "" : spec.insurance, languages: spec.languages, depth: min(spec.depth * 2, 20),
+                        language: spec.language, nearHere: spec.nearHere)
+                    app.folders.findDoctors(f, spec: next)
+                }
+            },
+            onStopSearch: { app.folders.stopDoctors(f.id) },
+            undoBar: healthUndoBar
+        )
+    }
+    private func healthDocumentsDestination(_ f: Folder, open: Bool) -> some View {
+        HealthDocumentsPage(
+            papers: { Rows(of: f) { paperPart(f) } },
+            mails: { mailsPart(open) },
+            extra: {
+                if !state.timeline.isEmpty {
+                    let rowActs = acts(open)
+                    part("Timeline") { FirstFew(all: state.timeline, first: max(5, noticed(state.timeline)), whole: true) { FolderTimeRow(state: state, entry: $0, acts: rowActs).plainRow().id(FolderSpot.Part.entry($0.id)) } }
+                }
+                if open, !state.waiting.isEmpty { part("Not sure about") { FirstFew(all: state.waiting) { waits(f, $0).plainRow() } } }
+                checked(f).padding(.top, 12).plainRow().listRowSeparator(.hidden)
+                if open, let remind, let leave { FolderSwitch(folder: f, remind: remind, leave: leave).padding(.top, 24).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
+            },
+            undoBar: healthUndoBar
+        )
+    }
+    private func healthEpisodeDestination(_ f: Folder, sourceId: Int, open: Bool) -> some View {
+        HealthEpisodePage(
+            sourceId: sourceId,
+            folder: f,
+            state: state,
+            open: open,
+            canExplain: { canExplain($0) },
+            onOpenPaper: { read($0) },
+            onExplain: { explainPaper(f, $0) },
+            onEditMedicine: { editingMedicine = MedicineSheetTarget(entry: $0) },
+            onFinishMedicine: { markMedicineEnded(f, $0, said: HealthWords.finished) },
+            onMarkBooked: { markCareStepBooked(f, $0) },
+            onBook: { bookFollowUp(f, $0) },
+            onHideCareStep: { hideCareStep(f, $0) },
+            onChangeCategory: { entry, target in
+                let old = desk.work.recategorizeHealthEntry(f, entryId: entry.id, to: target)
+                if !old.isEmpty {
+                    back = Back(said: HealthWords.categoryChanged) { Task { await desk.act(f) { await $0.undo(f, entries: old) } } }
+                }
+            },
+            onArchive: { archiveEpisode(f, sourceId) },
+            onRestore: { restoreEpisode(f, sourceId) },
+            undoBar: healthUndoBar
+        )
+    }
+    private func healthPastEpisodesDestination(_ f: Folder, open: Bool) -> some View {
+        HealthPastEpisodesPage(
+            folder: f,
+            state: state,
+            open: open,
+            onOpenEpisode: { router.path.append(.health(HealthPlace(folder: f.id, dest: .episode($0)))) },
+            onRestore: { restoreEpisode(f, $0) },
+            undoBar: healthUndoBar
+        )
     }
     /// A new question about the folder, in the sheet over the page. Nothing is sent.
     private func ask(_ f: Folder) { asking.ask(app, router) }

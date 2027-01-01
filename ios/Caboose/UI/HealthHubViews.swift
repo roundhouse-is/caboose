@@ -64,72 +64,100 @@ struct HealthOverviewHub: View {
         let docCount = HealthHub.documentsCount(state: state)
 
         if open, pending.items > 0 {
-            Button { onNavigate(.review) } label: {
-                HStack(spacing: 12) {
-                    Lamp(color: Ink.amber)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(HealthWords.reviewFromPapers).voice(.strong)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text(HealthWords.reviewBanner(items: pending.items, papers: pending.papers))
-                            .voice(.small, Ink.soft)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: "chevron.right")
-                        .font(.caption.bold())
-                        .foregroundStyle(Ink.soft)
-                        .accessibilityHidden(true)
-                }
-                .padding(14)
-                .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-                .card(Ink.amber, fill: Ink.amberFill)
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .combine)
-            .padding(.top, 8)
-            .padding(.trailing, 8)
-            .plainRow()
-            .listRowSeparator(.hidden)
+            reviewBanner(pending)
         }
 
         if !actions.isEmpty {
-            let primaryActionId = open ? actions.first(where: { $0.due <= today })?.id : nil
-            Stencil(HealthWords.todayAndNext)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 20)
-                .accessibilityAddTraits(.isHeader)
-                .plainRow()
-                .listRowSeparator(.hidden)
-                .id(FolderSpot.Part.next)
+            actionsSection(actions, today: today)
+        }
 
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(actions) { item in
-                    actionCard(item, today: today, isPrimary: item.id == primaryActionId)
+        if let episode = activeEpisodes.first {
+            activeEpisodeSection(episode, told: told, today: today)
+        }
+
+        overviewLinksCard(
+            meds: meds,
+            condCount: condCount,
+            teamCount: teamCount,
+            docCount: docCount,
+            pastCount: pastEpisodes.count
+        )
+    }
+
+    private func reviewBanner(_ pending: (items: Int, papers: Int)) -> some View {
+        Button { onNavigate(.review) } label: {
+            HStack(spacing: 12) {
+                Lamp(color: Ink.amber)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(HealthWords.reviewFromPapers).voice(.strong)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(HealthWords.reviewBanner(items: pending.items, papers: pending.papers))
+                        .voice(.small, Ink.soft)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right")
+                    .font(.caption.bold())
+                    .foregroundStyle(Ink.soft)
+                    .accessibilityHidden(true)
             }
+            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            .card(Ink.amber, fill: Ink.amberFill)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .padding(.top, 8)
+        .padding(.trailing, 8)
+        .plainRow()
+        .listRowSeparator(.hidden)
+    }
+
+    @ViewBuilder private func actionsSection(_ actions: [HealthHub.ActionItem], today: Day) -> some View {
+        let primaryActionId = open ? actions.first(where: { $0.due <= today })?.id : nil
+        Stencil(HealthWords.todayAndNext)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 20)
+            .accessibilityAddTraits(.isHeader)
+            .plainRow()
+            .listRowSeparator(.hidden)
+            .id(FolderSpot.Part.next)
+
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(actions) { item in
+                actionCard(item, today: today, isPrimary: item.id == primaryActionId)
+            }
+        }
+        .padding(.top, 4)
+        .padding(.trailing, 8)
+        .plainRow()
+        .listRowSeparator(.hidden)
+    }
+
+    @ViewBuilder private func activeEpisodeSection(_ episode: HealthEpisodes.Episode, told: FolderTold, today: Day) -> some View {
+        Stencil(HealthWords.activeEpisode)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 20)
+            .accessibilityAddTraits(.isHeader)
+            .plainRow()
+            .listRowSeparator(.hidden)
+
+        activeEpisodeCard(episode, told: told, today: today)
             .padding(.top, 4)
             .padding(.trailing, 8)
             .plainRow()
             .listRowSeparator(.hidden)
-        }
+    }
 
-        if let episode = activeEpisodes.first {
-            Stencil(HealthWords.activeEpisode)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 20)
-                .accessibilityAddTraits(.isHeader)
-                .plainRow()
-                .listRowSeparator(.hidden)
-
-            activeEpisodeCard(episode, told: told, today: today)
-                .padding(.top, 4)
-                .padding(.trailing, 8)
-                .plainRow()
-                .listRowSeparator(.hidden)
-        }
-
+    private func overviewLinksCard(
+        meds: HealthHub.GroupedMedicines,
+        condCount: Int,
+        teamCount: Int,
+        docCount: Int,
+        pastCount: Int
+    ) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             GoRow(
                 title: HealthWords.medicinesTitle,
@@ -154,11 +182,11 @@ struct HealthOverviewHub: View {
                 line: docCount == 0 ? HealthWords.overviewDocsEmpty : countLabel(docCount, singular: "document", plural: "documents")
             ) { onNavigate(.documents) }
                 .inPanel()
-            if !pastEpisodes.isEmpty {
+            if pastCount > 0 {
                 Rule()
                 GoRow(
                     title: HealthWords.pastEpisodes,
-                    line: countLabel(pastEpisodes.count, singular: "episode", plural: "episodes")
+                    line: countLabel(pastCount, singular: "episode", plural: "episodes")
                 ) { onNavigate(.pastEpisodes) }
                     .inPanel()
             }
@@ -735,48 +763,11 @@ struct HealthMedicinesPage: View {
                     }
 
                     if !grouped.pastCourses.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Button {
-                                pastOpen.toggle()
-                            } label: {
-                                HStack(spacing: 8) {
-                                    Text("\(HealthWords.pastCourses) (\(grouped.pastCourses.count))")
-                                        .voice(.strong)
-                                    Spacer()
-                                    Image(systemName: "chevron.right")
-                                        .font(.caption.bold())
-                                        .foregroundStyle(Ink.soft)
-                                        .rotationEffect(.degrees(pastOpen ? 90 : 0))
-                                        .accessibilityHidden(true)
-                                }
-                                .frame(minHeight: 44)
-                                .contentShape(.rect)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityValue(pastOpen ? "Expanded" : "Collapsed")
-
-                            if pastOpen {
-                                VStack(alignment: .leading, spacing: 0) {
-                                    ForEach(Array(grouped.pastCourses.enumerated()), id: \.element.id) { idx, e in
-                                        if idx > 0 { Rule() }
-                                        medicineRow(e, closed: closed, today: today, isPast: true)
-                                    }
-                                }
-                                .card(Ink.edge)
-                            }
-                        }
+                        pastCoursesSection(grouped.pastCourses, closed: closed, today: today)
                     }
 
                     if open {
-                        ButtonPairView {
-                            Button(HealthWords.addMedicine, action: onAdd)
-                                .buttonStyle(OutlineButton(fill: true))
-                            if HealthOrders.practice(in: state.given) == nil {
-                                Button(HealthWords.addYourPractice, action: onPractice)
-                                    .buttonStyle(OutlineButton(fill: true))
-                            }
-                        }
-                        .padding(.top, 4)
+                        bottomButtons
                     }
                 }
                 .padding(16)
@@ -796,6 +787,51 @@ struct HealthMedicinesPage: View {
         .choices($showMenu, menuEntry.map { [$0.value, $0.words].filter { !$0.isEmpty }.joined(separator: " ") } ?? "") {
             menuChoices(menuEntry, told: told, today: today)
         }
+    }
+
+    private func pastCoursesSection(_ past: [FolderEntry], closed: [HealthOrders.Closed], today: Day) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                pastOpen.toggle()
+            } label: {
+                HStack(spacing: 8) {
+                    Text("\(HealthWords.pastCourses) (\(past.count))")
+                        .voice(.strong)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption.bold())
+                        .foregroundStyle(Ink.soft)
+                        .rotationEffect(.degrees(pastOpen ? 90 : 0))
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(pastOpen ? "Expanded" : "Collapsed")
+
+            if pastOpen {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(past.enumerated()), id: \.element.id) { idx, e in
+                        if idx > 0 { Rule() }
+                        medicineRow(e, closed: closed, today: today, isPast: true)
+                    }
+                }
+                .card(Ink.edge)
+            }
+        }
+    }
+
+    private var bottomButtons: some View {
+        ButtonPairView {
+            Button(HealthWords.addMedicine, action: onAdd)
+                .buttonStyle(OutlineButton(fill: true))
+            if HealthOrders.practice(in: state.given) == nil {
+                Button(HealthWords.addYourPractice, action: onPractice)
+                    .buttonStyle(OutlineButton(fill: true))
+            }
+        }
+        .padding(.top, 4)
     }
 
     private func section(_ title: String, _ entries: [FolderEntry], closed: [HealthOrders.Closed], today: Day, isPast: Bool) -> some View {
@@ -1029,48 +1065,8 @@ struct HealthConditionsPage: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Ink.raised, in: .rect(cornerRadius: 10))
 
-                    VStack(alignment: .leading, spacing: 8) {
-                        Stencil(HealthWords.diagnosesTitle)
-                            .accessibilityAddTraits(.isHeader)
-                        if diagRows.isEmpty {
-                            Text(HealthWords.diagnosesEmpty)
-                                .voice(.body, Ink.soft)
-                                .fixedSize(horizontal: false, vertical: true)
-                        } else {
-                            VStack(alignment: .leading, spacing: 0) {
-                                ForEach(Array(diagRows.enumerated()), id: \.element.id) { idx, row in
-                                    if idx > 0 { Rule() }
-                                    diagnosisRow(row)
-                                }
-                            }
-                            .card(Ink.edge)
-                        }
-                    }
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        Stencil(HealthWords.findingsFromReports)
-                            .accessibilityAddTraits(.isHeader)
-                        if findingGroups.isEmpty {
-                            Text(HealthWords.findingsEmpty)
-                                .voice(.body, Ink.soft)
-                                .fixedSize(horizontal: false, vertical: true)
-                        } else {
-                            ForEach(findingGroups) { group in
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text(group.title)
-                                        .voice(.smallStrong, Ink.soft)
-                                        .accessibilityAddTraits(.isHeader)
-                                    VStack(alignment: .leading, spacing: 0) {
-                                        ForEach(Array(group.entries.enumerated()), id: \.element.id) { idx, e in
-                                            if idx > 0 { Rule() }
-                                            findingRow(e)
-                                        }
-                                    }
-                                    .card(Ink.edge)
-                                }
-                            }
-                        }
-                    }
+                    diagnosesSection(diagRows)
+                    findingsSection(findingGroups)
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1088,6 +1084,53 @@ struct HealthConditionsPage: View {
         .toolbarTitleDisplayMode(.inline)
         .choices($showMenu, menuFinding?.value ?? "") {
             findingMenu(menuFinding)
+        }
+    }
+
+    private func diagnosesSection(_ diagRows: [HealthRead.DiagnosisRow]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Stencil(HealthWords.diagnosesTitle)
+                .accessibilityAddTraits(.isHeader)
+            if diagRows.isEmpty {
+                Text(HealthWords.diagnosesEmpty)
+                    .voice(.body, Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(diagRows.enumerated()), id: \.element.id) { idx, row in
+                        if idx > 0 { Rule() }
+                        diagnosisRow(row)
+                    }
+                }
+                .card(Ink.edge)
+            }
+        }
+    }
+
+    private func findingsSection(_ findingGroups: [HealthHub.FindingGroup]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Stencil(HealthWords.findingsFromReports)
+                .accessibilityAddTraits(.isHeader)
+            if findingGroups.isEmpty {
+                Text(HealthWords.findingsEmpty)
+                    .voice(.body, Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                ForEach(findingGroups) { group in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(group.title)
+                            .voice(.smallStrong, Ink.soft)
+                            .accessibilityAddTraits(.isHeader)
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(group.entries.enumerated()), id: \.element.id) { idx, e in
+                                if idx > 0 { Rule() }
+                                findingRow(e)
+                            }
+                        }
+                        .card(Ink.edge)
+                    }
+                }
+            }
         }
     }
 
@@ -1325,167 +1368,7 @@ struct HealthEpisodePage: View {
         VStack(spacing: 0) {
             ScrollView {
                 if let ep = episode {
-                    let hidden = Set(told.hiddenCareSteps)
-                    let booked = Set(told.bookedCareSteps)
-                    let followUps = ep.careSteps.filter {
-                        let k = HealthOrders.parseCareStep($0).kind
-                        return (k == "follow_up" || k == "appointment") && !hidden.contains($0.id)
-                    }
-                    let devicesAndSelfCare = ep.careSteps.filter {
-                        let k = HealthOrders.parseCareStep($0).kind
-                        return k != "follow_up" && k != "appointment" && !hidden.contains($0.id)
-                    }
-                    let visibleHelp = ep.safetyNets.filter { !hidden.contains($0.id) }
-                    let promptArchive = open && !archived && !dismissArchivePrompt && HealthHub.shouldPromptArchive(ep, told: told, today: today)
-
-                    VStack(alignment: .leading, spacing: 18) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(HealthHub.episodeSummaryTitle(ep))
-                                .voice(.title)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .accessibilityAddTraits(.isHeader)
-                            Text(HealthWords.episodeSources(1))
-                                .voice(.small, Ink.soft)
-                            if let paper = ep.paper {
-                                Wrap(gap: 8) {
-                                    Button(paper.file?.kind == PaperFile.pdf ? HealthWords.openPdf : HealthWords.openPaper) { onOpenPaper(paper) }
-                                        .buttonStyle(OutlineButton(inline: true))
-                                    if canExplain(paper) {
-                                        Button(HealthWords.explain) { onExplain(paper) }
-                                            .buttonStyle(OutlineButton(inline: true))
-                                    }
-                                }
-                            }
-                        }
-
-                        if promptArchive {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text(HealthWords.archivePrompt).voice(.strong)
-                                Text(HealthWords.archivePromptBody).voice(.small, Ink.soft)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                ActionPair {
-                                    Button(HealthWords.keepActive) { dismissArchivePrompt = true }
-                                        .buttonStyle(OutlineButton(fill: true))
-                                } main: {
-                                    Button(HealthWords.archiveEpisode) { onArchive() }
-                                        .buttonStyle(MainButton())
-                                }
-                            }
-                            .padding(14)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .card(Ink.edge)
-                        }
-
-                        if !ep.medicines.isEmpty {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Stencil(HealthWords.episodeMedicines)
-                                    .accessibilityAddTraits(.isHeader)
-                                VStack(alignment: .leading, spacing: 0) {
-                                    ForEach(Array(ep.medicines.enumerated()), id: \.element.id) { idx, e in
-                                        if idx > 0 { Rule() }
-                                        episodeMedicineRow(e, told: told, today: today)
-                                    }
-                                }
-                                .card(Ink.edge)
-                            }
-                        }
-
-                        if !followUps.isEmpty {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Stencil(HealthWords.followUp)
-                                    .accessibilityAddTraits(.isHeader)
-                                VStack(alignment: .leading, spacing: 0) {
-                                    ForEach(Array(followUps.enumerated()), id: \.element.id) { idx, e in
-                                        if idx > 0 { Rule() }
-                                        followUpRow(e, isBooked: booked.contains(e.id))
-                                    }
-                                }
-                                .card(Ink.edge)
-                            }
-                        }
-
-                        if !devicesAndSelfCare.isEmpty {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Stencil(HealthWords.careAndDevices)
-                                    .accessibilityAddTraits(.isHeader)
-                                VStack(alignment: .leading, spacing: 0) {
-                                    ForEach(Array(devicesAndSelfCare.enumerated()), id: \.element.id) { idx, e in
-                                        if idx > 0 { Rule() }
-                                        quietCareRow(e)
-                                    }
-                                }
-                                .card(Ink.edge)
-                            }
-                        }
-
-                        if !visibleHelp.isEmpty {
-                            VStack(alignment: .leading, spacing: 0) {
-                                Button {
-                                    helpOpen.toggle()
-                                } label: {
-                                    HStack(spacing: 8) {
-                                        Text(HealthWords.whenToGetHelp).voice(.strong)
-                                        Spacer()
-                                        Image(systemName: "chevron.right")
-                                            .font(.caption.bold())
-                                            .foregroundStyle(Ink.soft)
-                                            .rotationEffect(.degrees(helpOpen ? 90 : 0))
-                                            .accessibilityHidden(true)
-                                    }
-                                    .padding(14)
-                                    .frame(minHeight: 44)
-                                    .contentShape(.rect)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityValue(helpOpen ? "Expanded" : "Collapsed")
-
-                                if helpOpen {
-                                    Rule()
-                                    VStack(alignment: .leading, spacing: 10) {
-                                        Text(HealthWords.whenToGetHelpNote)
-                                            .voice(.small, Ink.soft)
-                                            .fixedSize(horizontal: false, vertical: true)
-                                        ForEach(visibleHelp) { e in
-                                            VStack(alignment: .leading, spacing: 3) {
-                                                Text(e.words.isBlank ? e.value : e.words).voice(.body)
-                                                    .fixedSize(horizontal: false, vertical: true)
-                                                if open {
-                                                    Button(HealthWords.hide) { onHideCareStep(e) }
-                                                        .buttonStyle(WordButton(color: Ink.soft))
-                                                }
-                                            }
-                                        }
-                                    }
-                                    .padding(14)
-                                }
-                            }
-                            .card(Ink.edge)
-                        }
-
-                        if !ep.diagnoses.isEmpty || !ep.findings.isEmpty {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Stencil(HealthWords.conditionsAndFindings)
-                                    .accessibilityAddTraits(.isHeader)
-                                VStack(alignment: .leading, spacing: 0) {
-                                    let all = ep.diagnoses + ep.findings
-                                    ForEach(Array(all.enumerated()), id: \.element.id) { idx, e in
-                                        if idx > 0 { Rule() }
-                                        conditionRow(e)
-                                    }
-                                }
-                                .card(Ink.edge)
-                            }
-                        }
-
-                        if open {
-                            Button(archived ? HealthWords.restoreEpisode : HealthWords.archiveEpisode) {
-                                if archived { onRestore() } else { onArchive() }
-                            }
-                            .buttonStyle(OutlineButton())
-                        }
-                    }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    episodeContent(ep, told: told, today: today, archived: archived)
                 } else {
                     Text(HealthWords.episodeNotFound)
                         .voice(.body, Ink.soft)
@@ -1503,6 +1386,198 @@ struct HealthEpisodePage: View {
         .grounded()
         .navigationTitle(episode?.title ?? HealthWords.activeEpisode)
         .toolbarTitleDisplayMode(.inline)
+    }
+
+    private func episodeContent(_ ep: HealthEpisodes.Episode, told: FolderTold, today: Day, archived: Bool) -> some View {
+        let hidden = Set(told.hiddenCareSteps)
+        let booked = Set(told.bookedCareSteps)
+        let followUps = ep.careSteps.filter {
+            let k = HealthOrders.parseCareStep($0).kind
+            return (k == "follow_up" || k == "appointment") && !hidden.contains($0.id)
+        }
+        let devicesAndSelfCare = ep.careSteps.filter {
+            let k = HealthOrders.parseCareStep($0).kind
+            return k != "follow_up" && k != "appointment" && !hidden.contains($0.id)
+        }
+        let visibleHelp = ep.safetyNets.filter { !hidden.contains($0.id) }
+        let promptArchive = open && !archived && !dismissArchivePrompt && HealthHub.shouldPromptArchive(ep, told: told, today: today)
+
+        return VStack(alignment: .leading, spacing: 18) {
+            episodeHeader(ep)
+
+            if promptArchive {
+                archivePromptCard
+            }
+
+            if !ep.medicines.isEmpty {
+                episodeMedicinesSection(ep.medicines, told: told, today: today)
+            }
+
+            if !followUps.isEmpty {
+                episodeFollowUpsSection(followUps, booked: booked)
+            }
+
+            if !devicesAndSelfCare.isEmpty {
+                episodeCareDevicesSection(devicesAndSelfCare)
+            }
+
+            if !visibleHelp.isEmpty {
+                episodeHelpSection(visibleHelp)
+            }
+
+            if !ep.diagnoses.isEmpty || !ep.findings.isEmpty {
+                episodeConditionsSection(ep)
+            }
+
+            if open {
+                Button(archived ? HealthWords.restoreEpisode : HealthWords.archiveEpisode) {
+                    if archived { onRestore() } else { onArchive() }
+                }
+                .buttonStyle(OutlineButton())
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func episodeHeader(_ ep: HealthEpisodes.Episode) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(HealthHub.episodeSummaryTitle(ep))
+                .voice(.title)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            Text(HealthWords.episodeSources(1))
+                .voice(.small, Ink.soft)
+            if let paper = ep.paper {
+                Wrap(gap: 8) {
+                    Button(paper.file?.kind == PaperFile.pdf ? HealthWords.openPdf : HealthWords.openPaper) { onOpenPaper(paper) }
+                        .buttonStyle(OutlineButton(inline: true))
+                    if canExplain(paper) {
+                        Button(HealthWords.explain) { onExplain(paper) }
+                            .buttonStyle(OutlineButton(inline: true))
+                    }
+                }
+            }
+        }
+    }
+
+    private var archivePromptCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(HealthWords.archivePrompt).voice(.strong)
+            Text(HealthWords.archivePromptBody).voice(.small, Ink.soft)
+                .fixedSize(horizontal: false, vertical: true)
+            ActionPair {
+                Button(HealthWords.keepActive) { dismissArchivePrompt = true }
+                    .buttonStyle(OutlineButton(fill: true))
+            } main: {
+                Button(HealthWords.archiveEpisode) { onArchive() }
+                    .buttonStyle(MainButton())
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(Ink.edge)
+    }
+
+    private func episodeMedicinesSection(_ medicines: [FolderEntry], told: FolderTold, today: Day) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Stencil(HealthWords.episodeMedicines)
+                .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(medicines.enumerated()), id: \.element.id) { idx, e in
+                    if idx > 0 { Rule() }
+                    episodeMedicineRow(e, told: told, today: today)
+                }
+            }
+            .card(Ink.edge)
+        }
+    }
+
+    private func episodeFollowUpsSection(_ followUps: [FolderEntry], booked: Set<Int>) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Stencil(HealthWords.followUp)
+                .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(followUps.enumerated()), id: \.element.id) { idx, e in
+                    if idx > 0 { Rule() }
+                    followUpRow(e, isBooked: booked.contains(e.id))
+                }
+            }
+            .card(Ink.edge)
+        }
+    }
+
+    private func episodeCareDevicesSection(_ items: [FolderEntry]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Stencil(HealthWords.careAndDevices)
+                .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { idx, e in
+                    if idx > 0 { Rule() }
+                    quietCareRow(e)
+                }
+            }
+            .card(Ink.edge)
+        }
+    }
+
+    private func episodeHelpSection(_ visibleHelp: [FolderEntry]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                helpOpen.toggle()
+            } label: {
+                HStack(spacing: 8) {
+                    Text(HealthWords.whenToGetHelp).voice(.strong)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption.bold())
+                        .foregroundStyle(Ink.soft)
+                        .rotationEffect(.degrees(helpOpen ? 90 : 0))
+                        .accessibilityHidden(true)
+                }
+                .padding(14)
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(helpOpen ? "Expanded" : "Collapsed")
+
+            if helpOpen {
+                Rule()
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(HealthWords.whenToGetHelpNote)
+                        .voice(.small, Ink.soft)
+                        .fixedSize(horizontal: false, vertical: true)
+                    ForEach(visibleHelp) { e in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(e.words.isBlank ? e.value : e.words).voice(.body)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if open {
+                                Button(HealthWords.hide) { onHideCareStep(e) }
+                                    .buttonStyle(WordButton(color: Ink.soft))
+                            }
+                        }
+                    }
+                }
+                .padding(14)
+            }
+        }
+        .card(Ink.edge)
+    }
+
+    private func episodeConditionsSection(_ ep: HealthEpisodes.Episode) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Stencil(HealthWords.conditionsAndFindings)
+                .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 0) {
+                let all = ep.diagnoses + ep.findings
+                ForEach(Array(all.enumerated()), id: \.element.id) { idx, e in
+                    if idx > 0 { Rule() }
+                    conditionRow(e)
+                }
+            }
+            .card(Ink.edge)
+        }
     }
 
     private func episodeMedicineRow(_ e: FolderEntry, told: FolderTold, today: Day) -> some View {

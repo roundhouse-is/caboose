@@ -625,6 +625,27 @@ struct EntryView: View {
         guard let idx else { return false }
         return chat.entries[idx].id == entry.id
     }
+    @ViewBuilder private func answerText(_ explain: ExplainRef?) -> some View {
+        if let explain {
+            let targetFolder = explain.leads ? chat.app.store.folder(explain.folder) : nil
+            let meta = HealthHub.explainPaperMeta(ref: explain, mails: targetFolder?.mails ?? [], entries: targetFolder?.entries ?? [])
+            let savedAlready = targetFolder?.told.savedExplains["\(explain.mail)"] != nil
+            ExplainReportCard(
+                text: CalendarText.shown(entry.text),
+                ref: explain,
+                paperMeta: meta,
+                region: HealthRegion.current,
+                alreadySaved: savedAlready,
+                onSaveToPaper: targetFolder.map { f in { summary in
+                    _ = chat.app.folders.work.saveExplainSummary(f, mailId: explain.mail, summary: summary)
+                } }
+            )
+            .id(entry.id)
+        } else if !entry.text.isEmpty {
+            let shown = IdWords.plain(entry.text, IdWords.names(entry.text, entry.steps, chat.app.store.folders))
+            WithAnswerPlaces(answer: shown, steps: entry.steps) { MarkdownView(text: CalendarText.shown(shown), charts: true) }
+        }
+    }
     private var answer: some View {
         let explain = isFirstExplainAnswer ? explainRef : nil
         return VStack(alignment: .leading, spacing: 8) {
@@ -632,22 +653,7 @@ struct EntryView: View {
             if !entry.steps.isEmpty, !WeatherTool.alone(entry.steps) { TrackView(steps: entry.steps, track: chat.tracks ? { chat.keepTrack(of: $0) } : nil, folders: chat.temporary ? [] : chat.app.store.folders, add: { chat.add($0, to: $1) }, temporary: chat.temporary, privateBrowser: chat.app.settings.privateBrowser, behind: behind.sorted().map { entry.steps[$0] }) { s in AnyView(AnswerCards(steps: [s], said: "", chat: chat) { _, _ in }) } }
             ForEach(results.filter { $0.home == entry.id.uuidString && !$0.events.isEmpty }) { result($0) }
             receipts(gone: false, Set(results.flatMap(\.rows).map(\.id)))
-            if let explain {
-                let targetFolder = explain.leads ? chat.app.store.folder(explain.folder) : nil
-                let meta = HealthHub.explainPaperMeta(ref: explain, mails: targetFolder?.mails ?? [], entries: targetFolder?.entries ?? [])
-                let savedAlready = targetFolder?.told.savedExplains["\(explain.mail)"] != nil
-                ExplainReportCard(
-                    text: CalendarText.shown(entry.text),
-                    ref: explain,
-                    paperMeta: meta,
-                    region: HealthRegion.current,
-                    alreadySaved: savedAlready,
-                    onSaveToPaper: targetFolder.map { f in { summary in
-                        _ = chat.app.folders.work.saveExplainSummary(f, mailId: explain.mail, summary: summary)
-                    } }
-                )
-                .id(entry.id)
-            } else if !entry.text.isEmpty { let shown = IdWords.plain(entry.text, IdWords.names(entry.text, entry.steps, chat.app.store.folders)); WithAnswerPlaces(answer: shown, steps: entry.steps) { MarkdownView(text: CalendarText.shown(shown), charts: true) } }
+            answerText(explain)
             AnswerCards(steps: entry.steps, said: entry.text, chat: chat) { chat.change(card: $1, at: $0, of: entry) }
             ForEach(SetUpLinkTool.offers(entry.steps)) { s in if let o = s.setUp { SetUpCardView(step: s, offer: o, chat: chat, entry: entry).padding(.vertical, 4) } }
             SearchSourceLine(steps: entry.steps, temporary: chat.temporary, privateBrowser: chat.app.settings.privateBrowser)

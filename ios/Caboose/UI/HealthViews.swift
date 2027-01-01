@@ -338,27 +338,7 @@ struct ExplainReportCard: View {
                 }
 
                 if let banner = p.checkBanner {
-                    Button {
-                        if ref.leads { openExactPaper() }
-                    } label: {
-                        HStack(alignment: .top, spacing: 8) {
-                            Image(systemName: "exclamationmark.circle.fill")
-                                .foregroundStyle(Ink.amberText)
-                                .accessibilityHidden(true)
-                            Text(banner)
-                                .voice(.smallStrong, Ink.amberText)
-                                .multilineTextAlignment(.leading)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .padding(10)
-                        .frame(minHeight: 44, alignment: .leading)
-                        .background(Ink.amberFill, in: .rect(cornerRadius: 10))
-                        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Ink.amber, lineWidth: 1.5) }
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!ref.leads)
+                    checkBannerButton(banner)
                 }
 
                 if let glance = p.atAGlance {
@@ -382,35 +362,63 @@ struct ExplainReportCard: View {
 
             if !streaming {
                 Rule()
-                Wrap(gap: 8) {
-                    Button(copiedSummary ? HealthWords.copied : HealthWords.explainCopySummary) {
-                        UIPasteboard.general.string = p.plainSummary
-                        copiedSummary = true
-                        AccessibilityNotification.Announcement(HealthWords.copied).post()
-                    }
-                    .buttonStyle(OutlineButton(inline: true))
-
-                    Button(HealthWords.explainOpenFull) {
-                        showFull = true
-                    }
-                    .buttonStyle(OutlineButton(inline: true))
-
-                    if ref.leads, ref.mail != 0, let onSaveToPaper {
-                        let isSaved = saved || alreadySaved
-                        Button(isSaved ? HealthWords.explainSavedToPaper : HealthWords.explainSaveToPaper) {
-                            onSaveToPaper(p.plainSummary)
-                            saved = true
-                            AccessibilityNotification.Announcement(HealthWords.explainSavedToPaper).post()
-                        }
-                        .buttonStyle(OutlineButton(inline: true))
-                        .disabled(isSaved)
-                    }
-                }
-                .padding(14)
+                summaryActions(p)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(Ink.edge)
+    }
+
+    private func checkBannerButton(_ banner: String) -> some View {
+        Button {
+            if ref.leads { openExactPaper() }
+        } label: {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "exclamationmark.circle.fill")
+                    .foregroundStyle(Ink.amberText)
+                    .accessibilityHidden(true)
+                Text(banner)
+                    .voice(.smallStrong, Ink.amberText)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(10)
+            .frame(minHeight: 44, alignment: .leading)
+            .background(Ink.amberFill, in: .rect(cornerRadius: 10))
+            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Ink.amber, lineWidth: 1.5) }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(!ref.leads)
+    }
+
+    private func summaryActions(_ p: ExplainParse.Parsed) -> some View {
+        Wrap(gap: 8) {
+            Button(copiedSummary ? HealthWords.copied : HealthWords.explainCopySummary) {
+                UIPasteboard.general.string = p.plainSummary
+                copiedSummary = true
+                AccessibilityNotification.Announcement(HealthWords.copied).post()
+            }
+            .buttonStyle(OutlineButton(inline: true))
+
+            Button(HealthWords.explainOpenFull) {
+                showFull = true
+            }
+            .buttonStyle(OutlineButton(inline: true))
+
+            if ref.leads, ref.mail != 0, let onSaveToPaper {
+                let isSaved = saved || alreadySaved
+                Button(isSaved ? HealthWords.explainSavedToPaper : HealthWords.explainSaveToPaper) {
+                    onSaveToPaper(p.plainSummary)
+                    saved = true
+                    AccessibilityNotification.Announcement(HealthWords.explainSavedToPaper).post()
+                }
+                .buttonStyle(OutlineButton(inline: true))
+                .disabled(isSaved)
+            }
+        }
+        .padding(14)
     }
 
     private func disclosureRow(_ section: ExplainParse.Section, parsed p: ExplainParse.Parsed) -> some View {
@@ -620,12 +628,7 @@ struct MedicineEditSheet: View {
             field(HealthWords.fieldStrength, HealthWords.hintStrength, $strength)
 
             Stencil(HealthWords.courseLabel, Ink.soft)
-            Wrap(gap: 8) {
-                Chip(text: HealthWords.ongoing, on: course == HealthOrders.courseOngoing) { course = HealthOrders.courseOngoing }
-                Chip(text: HealthWords.shortCourse, on: course == HealthOrders.courseShortTerm) { course = HealthOrders.courseShortTerm }
-                Chip(text: HealthWords.asNeeded, on: course == HealthOrders.courseAsNeeded) { course = HealthOrders.courseAsNeeded }
-                Chip(text: HealthWords.courseNotConfirmed, on: course == HealthOrders.courseUnknown) { course = HealthOrders.courseUnknown }
-            }
+            courseChips
 
             if course != HealthOrders.courseAsNeeded {
                 field(HealthWords.fieldPerDay, HealthWords.hintPerDay, $perDay)
@@ -633,54 +636,11 @@ struct MedicineEditSheet: View {
             }
 
             if course == HealthOrders.courseShortTerm {
-                field(HealthWords.durationDaysLabel, "Like: 7", $durationDays)
-                    .keyboardType(.numberPad)
-                Toggle(isOn: $hasEndDate) {
-                    Text(HealthWords.hasEndDate).voice(.body)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .tint(Ink.green)
-                .frame(minHeight: 48)
-                if hasEndDate {
-                    DatePicker(HealthWords.endDateLabel, selection: $endDate, displayedComponents: .date).datePickerStyle(.row)
-                        .tint(Ink.redText)
-                        .frame(minHeight: 48)
-                }
+                shortCourseFields
             }
 
             if course == HealthOrders.courseOngoing {
-                field(HealthWords.fieldPack, HealthWords.hintPack, $pack)
-                    .keyboardType(.numberPad)
-                DatePicker(HealthWords.fieldBegan, selection: $began, displayedComponents: .date).datePickerStyle(.row)
-                    .tint(Ink.redText)
-                    .frame(minHeight: 48)
-                field(HealthWords.fieldNeeds, HealthWords.hintNeeds, $needs)
-                    .keyboardType(.numberPad)
-
-                let shownWay = HealthOrders.effectiveWay(medicineWay: way, practice: practiceInfo)
-                Button(HealthWords.howYouOrder(HealthWords.wayLabel(shownWay))) { pickingWay = true }
-                    .buttonStyle(OutlineButton())
-                    .choices($pickingWay, HealthWords.howYouOrder) {
-                        let codes = ["phone", "form", "app"] + (practiceInfo.mail.isEmpty ? [] : ["mail"]) + ["in_person"]
-                        return codes.map { code in
-                            Choice(label: HealthWords.wayLabel(code)) { way = code }
-                        }
-                    }
-                if HealthRegion.current.uppercased() == "DE" {
-                    Button(HealthWords.howYouRedeem(HealthRedeem.choiceLabel(saved: app.settings.rxRedeem))) { pickingRedeem = true }
-                        .buttonStyle(OutlineButton())
-                        .choices($pickingRedeem, HealthWords.howYouRedeem) {
-                            [
-                                Choice(label: HealthWords.withYourCard) { app.settings.rxRedeem = "card" },
-                                Choice(label: HealthWords.inApp) { app.settings.rxRedeem = "app" },
-                            ]
-                        }
-                }
-
-                if existing != nil {
-                    field(HealthWords.fieldPillCount, HealthWords.hintPillCount, $leftToday)
-                        .keyboardType(.numberPad)
-                }
+                ongoingFields
             }
 
             if existing != nil {
@@ -707,6 +667,66 @@ struct MedicineEditSheet: View {
                 Button(existing == nil ? HealthWords.save : HealthWords.saveChanges) { saveAndClose() }.buttonStyle(MainButton()).disabled(!canSave)
             }
             .padding(.top, 4)
+        }
+    }
+
+    private var courseChips: some View {
+        Wrap(gap: 8) {
+            Chip(text: HealthWords.ongoing, on: course == HealthOrders.courseOngoing) { course = HealthOrders.courseOngoing }
+            Chip(text: HealthWords.shortCourse, on: course == HealthOrders.courseShortTerm) { course = HealthOrders.courseShortTerm }
+            Chip(text: HealthWords.asNeeded, on: course == HealthOrders.courseAsNeeded) { course = HealthOrders.courseAsNeeded }
+            Chip(text: HealthWords.courseNotConfirmed, on: course == HealthOrders.courseUnknown) { course = HealthOrders.courseUnknown }
+        }
+    }
+
+    @ViewBuilder private var shortCourseFields: some View {
+        field(HealthWords.durationDaysLabel, "Like: 7", $durationDays)
+            .keyboardType(.numberPad)
+        Toggle(isOn: $hasEndDate) {
+            Text(HealthWords.hasEndDate).voice(.body)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .tint(Ink.green)
+        .frame(minHeight: 48)
+        if hasEndDate {
+            DatePicker(HealthWords.endDateLabel, selection: $endDate, displayedComponents: .date).datePickerStyle(.row)
+                .tint(Ink.redText)
+                .frame(minHeight: 48)
+        }
+    }
+
+    @ViewBuilder private var ongoingFields: some View {
+        field(HealthWords.fieldPack, HealthWords.hintPack, $pack)
+            .keyboardType(.numberPad)
+        DatePicker(HealthWords.fieldBegan, selection: $began, displayedComponents: .date).datePickerStyle(.row)
+            .tint(Ink.redText)
+            .frame(minHeight: 48)
+        field(HealthWords.fieldNeeds, HealthWords.hintNeeds, $needs)
+            .keyboardType(.numberPad)
+
+        let shownWay = HealthOrders.effectiveWay(medicineWay: way, practice: practiceInfo)
+        Button(HealthWords.howYouOrder(HealthWords.wayLabel(shownWay))) { pickingWay = true }
+            .buttonStyle(OutlineButton())
+            .choices($pickingWay, HealthWords.howYouOrder) {
+                let codes = ["phone", "form", "app"] + (practiceInfo.mail.isEmpty ? [] : ["mail"]) + ["in_person"]
+                return codes.map { code in
+                    Choice(label: HealthWords.wayLabel(code)) { way = code }
+                }
+            }
+        if HealthRegion.current.uppercased() == "DE" {
+            Button(HealthWords.howYouRedeem(HealthRedeem.choiceLabel(saved: app.settings.rxRedeem))) { pickingRedeem = true }
+                .buttonStyle(OutlineButton())
+                .choices($pickingRedeem, HealthWords.howYouRedeem) {
+                    [
+                        Choice(label: HealthWords.withYourCard) { app.settings.rxRedeem = "card" },
+                        Choice(label: HealthWords.inApp) { app.settings.rxRedeem = "app" },
+                    ]
+                }
+        }
+
+        if existing != nil {
+            field(HealthWords.fieldPillCount, HealthWords.hintPillCount, $leftToday)
+                .keyboardType(.numberPad)
         }
     }
 
@@ -811,7 +831,20 @@ struct HealthPracticePart: View {
                 .accessibilityAddTraits(.isHeader)
                 .plainRow()
                 .listRowSeparator(.hidden)
-            if info.fault == HealthPage.robots || !info.fault.isEmpty || info.checked > 0 {
+            practiceStatusRow(info)
+            if info.fault != HealthPage.robots {
+                ForEach(current) { e in
+                    noticeRow(e, info: info, isPast: false)
+                }
+                if !past.isEmpty {
+                    pastNoticesSection(past, info: info)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func practiceStatusRow(_ info: PracticeInfo) -> some View {
+        if info.fault == HealthPage.robots || !info.fault.isEmpty || info.checked > 0 {
             VStack(alignment: .leading, spacing: 4) {
                 if info.fault == HealthPage.robots {
                     Text(HealthWords.robotsRefused).voice(.body, Ink.amberText)
@@ -828,62 +861,48 @@ struct HealthPracticePart: View {
             .padding(.trailing, 8)
             .plainRow()
             .listRowSeparator(.hidden)
+        }
+    }
+
+    private func noticeRow(_ e: FolderEntry, info: PracticeInfo, isPast: Bool) -> some View {
+        let n = HealthOrders.parseNotice(e)
+        let seen = dayMonth(n.seen)
+        return VStack(alignment: .leading, spacing: isPast ? 6 : 8) {
+            Text(HealthPage.noticeTitle(e))
+                .voice(.strong)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(HealthWords.noticeSeen(seen)).voice(.small, Ink.soft)
+            if open {
+                Wrap(gap: 10) {
+                    if !isPast, n.kind == "offer" {
+                        Button(HealthWords.remindMe) { onRemind(e) }.buttonStyle(OutlineButton())
+                    }
+                    Button(HealthWords.notRight) { onNotRight(e) }.buttonStyle(OutlineButton())
+                    if !info.page.isEmpty {
+                        Button(HealthWords.openThePage) {
+                            if let u = URL(string: info.page) { openURL(u) }
+                        }.buttonStyle(OutlineButton())
+                    }
+                }
             }
-            if info.fault != HealthPage.robots {
-                ForEach(current) { e in
-                    let n = HealthOrders.parseNotice(e)
-                    let seen = dayMonth(n.seen)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(HealthPage.noticeTitle(e)).voice(.strong).fixedSize(horizontal: false, vertical: true)
-                        Text(HealthWords.noticeSeen(seen)).voice(.small, Ink.soft)
-                        if open {
-                            Wrap(gap: 10) {
-                                if n.kind == "offer" {
-                                    Button(HealthWords.remindMe) { onRemind(e) }.buttonStyle(OutlineButton())
-                                }
-                                Button(HealthWords.notRight) { onNotRight(e) }.buttonStyle(OutlineButton())
-                                if !info.page.isEmpty {
-                                    Button(HealthWords.openThePage) {
-                                        if let u = URL(string: info.page) { openURL(u) }
-                                    }.buttonStyle(OutlineButton())
-                                }
-                            }
-                        }
-                    }
-                    .padding(.vertical, 8).padding(.trailing, 8)
-                    .plainRow().listRowSeparator(.hidden)
-                }
-                if !past.isEmpty {
-                    Button {
-                        pastOpen.toggle()
-                    } label: {
-                        Text("\(HealthWords.past), \(past.count)").voice(.body).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .plainRow().listRowSeparator(.hidden)
-                    if pastOpen {
-                        ForEach(past) { e in
-                            let n = HealthOrders.parseNotice(e)
-                            let seen = dayMonth(n.seen)
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(HealthPage.noticeTitle(e)).voice(.strong)
-                                Text(HealthWords.noticeSeen(seen)).voice(.small, Ink.soft)
-                                if open {
-                                    Wrap(gap: 10) {
-                                        Button(HealthWords.notRight) { onNotRight(e) }.buttonStyle(OutlineButton())
-                                        if !info.page.isEmpty {
-                                            Button(HealthWords.openThePage) {
-                                                if let u = URL(string: info.page) { openURL(u) }
-                                            }.buttonStyle(OutlineButton())
-                                        }
-                                    }
-                                }
-                            }
-                            .padding(.vertical, 6).padding(.trailing, 8)
-                            .plainRow().listRowSeparator(.hidden)
-                        }
-                    }
-                }
+        }
+        .padding(.vertical, isPast ? 6 : 8)
+        .padding(.trailing, 8)
+        .plainRow()
+        .listRowSeparator(.hidden)
+    }
+
+    @ViewBuilder private func pastNoticesSection(_ past: [FolderEntry], info: PracticeInfo) -> some View {
+        Button {
+            pastOpen.toggle()
+        } label: {
+            Text("\(HealthWords.past), \(past.count)").voice(.body).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .plainRow().listRowSeparator(.hidden)
+        if pastOpen {
+            ForEach(past) { e in
+                noticeRow(e, info: info, isPast: true)
             }
         }
     }
@@ -1017,107 +1036,114 @@ struct PracticeEditSheet: View {
             }
             if !fault.isEmpty { Text(fault).voice(.body, Ink.amberText).fixedSize(horizontal: false, vertical: true) }
             if !hits.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(hits.enumerated()), id: \.offset) { i, h in
-                        if i > 0 { Rule() }
-                        Pair {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(h.name).voice(.strong).fixedSize(horizontal: false, vertical: true)
-                                if !h.address.isEmpty { Text(h.address).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
-                            }.frame(maxWidth: .infinity, alignment: .leading)
-                            Button(HealthWords.thisOne) { pick(h) }
-                                .buttonStyle(WordButton(color: Ink.text))
-                                .accessibilityLabel("\(HealthWords.thisOne) \(h.name)")
-                        }
-                        .padding(14)
-                    }
-                }
-                .card(Ink.edge)
-                Button(HealthWords.noneOfThese) { hits = [] }.buttonStyle(OutlineButton())
+                searchHitsSection
             }
             if let pv = preview {
-                VStack(alignment: .leading, spacing: 8) {
-                    Stencil(HealthWords.wouldReadPage)
-                    PageIdentity(site: pv.hit.name, title: pv.title, page: pv.page)
-                    if !pv.wayQuote.isEmpty || !pv.ways.isEmpty {
-                        Stencil(HealthWords.practicePageHow)
-                        if !pv.wayQuote.isEmpty { Text(pv.wayQuote).voice(.body).fixedSize(horizontal: false, vertical: true) }
-                        if !pv.ways.isEmpty { Text(pv.ways.map(HealthWords.wayLabel).joined(separator: ", ")).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
-                        Button(HealthWords.anotherWay) { anotherWay.toggle() }
-                            .buttonStyle(WordButton(color: Ink.text))
-                        if anotherWay {
-                            let codes = ["phone", "form", "app"] + (!pv.mail.isEmpty ? ["mail"] : []) + ["in_person"]
-                            VStack(alignment: .leading, spacing: 8) {
-                                ForEach(codes, id: \.self) { code in
-                                    Button(HealthWords.wayLabel(code)) {
-                                        preview?.ways = [code]
-                                        anotherWay = false
-                                    }
-                                    .buttonStyle(OutlineButton())
-                                }
-                            }
-                        }
-                    }
-                    Pair {
-                        Button(HealthWords.notThisPage) { preview = nil; anotherWay = false }.buttonStyle(OutlineButton())
-                        Button(HealthWords.useThisPage) { confirmPage() }.buttonStyle(MainButton())
-                    }
-                }
-                .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.edge)
+                previewPageSection(pv)
             } else if !info.page.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    Stencil(HealthWords.wouldReadPage)
-                    PageIdentity(site: name, title: info.title, page: info.page)
-                    if !info.wayQuote.isEmpty || !info.ways.isEmpty {
-                        Stencil(HealthWords.practicePageHow)
-                        if !info.wayQuote.isEmpty { Text(info.wayQuote).voice(.body).fixedSize(horizontal: false, vertical: true) }
-                        if !info.ways.isEmpty { Text(info.ways.map(HealthWords.wayLabel).joined(separator: ", ")).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
-                        Button(HealthWords.anotherWay) { anotherWay.toggle() }
-                            .buttonStyle(WordButton(color: Ink.text))
-                        if anotherWay {
-                            let codes = ["phone", "form", "app"] + (!info.mail.isEmpty ? ["mail"] : []) + ["in_person"]
-                            VStack(alignment: .leading, spacing: 8) {
-                                ForEach(codes, id: \.self) { code in
-                                    Button(HealthWords.wayLabel(code)) {
-                                        info.ways = [code]
-                                        anotherWay = false
-                                    }
-                                    .buttonStyle(OutlineButton())
-                                }
-                            }
-                        }
-                    }
-                }
-                .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.edge)
+                savedPageSection
             }
             field(HealthWords.fieldPracticePhone, "0221 5550100", $phone, label: HealthWords.fieldPracticePhone, phone: true)
             if info.phoneFromPage { Text(HealthWords.fromItsWebPage).voice(.small, Ink.soft) }
             field(HealthWords.address, HealthWords.addressHint, $address, label: HealthWords.address)
-            Pair {
-                Button(HealthWords.cancel) { dismiss() }.buttonStyle(OutlineButton())
-                Button(HealthWords.save) {
-                    var next = info
-                    next.phone = phone.trimmingCharacters(in: .whitespacesAndNewlines)
-                    next.address = address.replacingOccurrences(of: "\n", with: ", ").trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !canSearch {
-                        let raw = pageText.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let p = raw.isEmpty ? "" : (raw.hasPrefix("http://") || raw.hasPrefix("https://") ? raw : "https://\(raw)")
-                        if p != info.page { next.site = ""; next.title = "" }
-                        next.page = p
-                    }
-                    onSave(name.trimmingCharacters(in: .whitespacesAndNewlines), next)
-                    dismiss()
-                }
-                .buttonStyle(MainButton())
-                .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-            .padding(.top, 4)
+            practiceButtons
         }
         .onChange(of: existingInfo) { _, new in
             info = new
             if phone.isEmpty { phone = new.phone }
             if !new.page.isEmpty { pageText = new.page }
         }
+    }
+
+    @ViewBuilder private var searchHitsSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(hits.enumerated()), id: \.offset) { i, h in
+                if i > 0 { Rule() }
+                Pair {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(h.name).voice(.strong).fixedSize(horizontal: false, vertical: true)
+                        if !h.address.isEmpty { Text(h.address).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    Button(HealthWords.thisOne) { pick(h) }
+                        .buttonStyle(WordButton(color: Ink.text))
+                        .accessibilityLabel("\(HealthWords.thisOne) \(h.name)")
+                }
+                .padding(14)
+            }
+        }
+        .card(Ink.edge)
+        Button(HealthWords.noneOfThese) { hits = [] }.buttonStyle(OutlineButton())
+    }
+
+    private func previewPageSection(_ pv: HealthPage.Preview) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Stencil(HealthWords.wouldReadPage)
+            PageIdentity(site: pv.hit.name, title: pv.title, page: pv.page)
+            pageWaySection(wayQuote: pv.wayQuote, ways: pv.ways, mail: pv.mail) { code in
+                preview?.ways = [code]
+                anotherWay = false
+            }
+            Pair {
+                Button(HealthWords.notThisPage) { preview = nil; anotherWay = false }.buttonStyle(OutlineButton())
+                Button(HealthWords.useThisPage) { confirmPage() }.buttonStyle(MainButton())
+            }
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.edge)
+    }
+
+    private var savedPageSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Stencil(HealthWords.wouldReadPage)
+            PageIdentity(site: name, title: info.title, page: info.page)
+            pageWaySection(wayQuote: info.wayQuote, ways: info.ways, mail: info.mail) { code in
+                info.ways = [code]
+                anotherWay = false
+            }
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.edge)
+    }
+
+    @ViewBuilder private func pageWaySection(wayQuote: String, ways: [String], mail: String, onPick: @escaping (String) -> Void) -> some View {
+        if !wayQuote.isEmpty || !ways.isEmpty {
+            Stencil(HealthWords.practicePageHow)
+            if !wayQuote.isEmpty { Text(wayQuote).voice(.body).fixedSize(horizontal: false, vertical: true) }
+            if !ways.isEmpty { Text(ways.map(HealthWords.wayLabel).joined(separator: ", ")).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+            Button(HealthWords.anotherWay) { anotherWay.toggle() }
+                .buttonStyle(WordButton(color: Ink.text))
+            if anotherWay {
+                let codes = ["phone", "form", "app"] + (!mail.isEmpty ? ["mail"] : []) + ["in_person"]
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(codes, id: \.self) { code in
+                        Button(HealthWords.wayLabel(code)) { onPick(code) }
+                            .buttonStyle(OutlineButton())
+                    }
+                }
+            }
+        }
+    }
+
+    private var practiceButtons: some View {
+        Pair {
+            Button(HealthWords.cancel) { dismiss() }.buttonStyle(OutlineButton())
+            Button(HealthWords.save) { savePractice() }
+                .buttonStyle(MainButton())
+                .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        .padding(.top, 4)
+    }
+
+    private func savePractice() {
+        var next = info
+        next.phone = phone.trimmingCharacters(in: .whitespacesAndNewlines)
+        next.address = address.replacingOccurrences(of: "\n", with: ", ").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !canSearch {
+            let raw = pageText.trimmingCharacters(in: .whitespacesAndNewlines)
+            let p = raw.isEmpty ? "" : (raw.hasPrefix("http://") || raw.hasPrefix("https://") ? raw : "https://\(raw)")
+            if p != info.page { next.site = ""; next.title = "" }
+            next.page = p
+        }
+        onSave(name.trimmingCharacters(in: .whitespacesAndNewlines), next)
+        dismiss()
     }
 
     private func field(_ title: String, _ hint: String, _ text: Binding<String>, label: String, phone: Bool = false) -> some View {
@@ -1244,7 +1270,39 @@ struct OrderNowSheet: View {
         )
         let joined = orderWords.lines.joined(separator: "\n\n")
         let draft = HealthOrders.mailDraft(to: effectivePractice.mail, lines: orderWords.lines)
-        let orderButtons = VStack(spacing: 8) {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    if drafting && action.way == "mail" {
+                        mailDraftSection(draft: draft)
+                    } else {
+                        orderDetailsSection(orderWords: orderWords, joined: joined, action: action)
+                    }
+                }
+                .padding(20).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollIndicators(.visible)
+            .scrollDismissesKeyboard(.interactively).grounded()
+            .navigationTitle(HealthWords.orderTitle(entry.value, patient: patient)).toolbarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) } }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if !drafting && !type.isAccessibilitySize {
+                    orderButtons(joined: joined, action: action)
+                        .padding(.horizontal, 16).padding(.vertical, 12)
+                        .background(Ink.ground).overlay(alignment: .top) { Rule() }
+                }
+            }
+        }
+        .onAppear {
+            if initialDraftOpen && action.way == "mail" && hasMailbox { drafting = true }
+        }
+        .task(id: copied) {
+            if copied, (try? await Task.sleep(for: .seconds(2))) != nil { copied = false }
+        }
+    }
+
+    private func orderButtons(joined: String, action: HealthOrders.OrderMainAction) -> some View {
+        VStack(spacing: 8) {
             ButtonPairView {
                 Button(copied ? HealthWords.copied : HealthWords.copy) {
                     UIPasteboard.general.string = joined
@@ -1274,161 +1332,148 @@ struct OrderNowSheet: View {
                 .buttonStyle(MainButton())
             }
         }
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    if drafting && action.way == "mail" {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Stencil("Mail draft", Ink.soft)
-                            Text("To: \(MailBuilder.shown(draft.to).replacingOccurrences(of: "@", with: "@\u{200B}"))").voice(.small).fixedSize(horizontal: false, vertical: true)
-                            Text("Subject: \(draft.subject)").voice(.strong).fixedSize(horizontal: false, vertical: true)
-                            Rule()
-                            Text(draft.body).voice(.body).fixedSize(horizontal: false, vertical: true)
-                        }
-                        .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.edge)
+    }
 
-                        VStack(alignment: .leading, spacing: 8) {
-                            Stencil(HealthWords.sendThisMail, Ink.amberText)
-                            let who = practiceName.isEmpty ? draft.to : practiceName
-                            let fromText = sender.map { "To \(who), from \($0.address.replacingOccurrences(of: "@", with: "@\u{200B}"))." } ?? "To \(who)."
-                            Text(fromText).voice(.body).fixedSize(horizontal: false, vertical: true)
-                            if !canSend {
-                                Text(HealthWords.mailNoSender).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-                            }
-                            if !faultLine.isEmpty {
-                                Text(faultLine).voice(.small, Ink.amberText).fixedSize(horizontal: false, vertical: true)
-                            }
-                            ButtonPairView {
-                                Button(HealthWords.notNow) { drafting = false }
-                                    .buttonStyle(OutlineButton(fill: true)).disabled(busy)
-                                if canSend {
-                                    Button(HealthWords.send) { sendOrderMail(draft, saveOnly: false) }
-                                        .buttonStyle(MainButton()).disabled(busy)
-                                } else if canDraft {
-                                    Button(HealthWords.saveAsDraft) { sendOrderMail(draft, saveOnly: true) }
-                                        .buttonStyle(MainButton()).disabled(busy)
-                                }
-                            }
-                        }
-                        .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.amber, fill: Ink.amberFill)
-                    } else {
-                        if !patient.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            Text(HealthWords.sayWhoseRx)
-                                .voice(.body)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        VStack(alignment: .leading, spacing: 8) {
-                            if orderWords.lines.count == 2 {
-                                Stencil(HealthWords.germanToSend, Ink.soft)
-                                Text(orderWords.lines[0])
-                                    .voice(.strong)
-                                    .textSelection(.enabled)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                Rule()
-                                Stencil(HealthWords.englishForYou, Ink.soft)
-                                Text(orderWords.lines[1])
-                                    .voice(.body)
-                                    .textSelection(.enabled)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            } else {
-                                Text(joined)
-                                    .voice(.lead)
-                                    .textSelection(.enabled)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                        .padding(16)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .card(Ink.edge)
-                        if let card = orderWords.card {
-                            Text(card)
-                                .voice(.body, Ink.soft)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        if action.way == "form", let formURL {
-                            let label = (action.note ?? formURL.absoluteString).replacingOccurrences(of: "/", with: "/\u{200B}")
-                            Button { openURL(formURL) } label: {
-                                Text(label)
-                                    .voice(.body, Ink.redText)
-                                    .underline()
-                                    .multilineTextAlignment(.leading)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                    .contentShape(.rect)
-                            }
-                            .buttonStyle(.plain)
-                        } else if action.way == "mail", !effectivePractice.mail.isEmpty {
-                            let label = effectivePractice.mail.replacingOccurrences(of: "@", with: "@\u{200B}")
-                            Button {
-                                if hasMailbox { drafting = true }
-                                else {
-                                    UIPasteboard.general.string = effectivePractice.mail
-                                    copied = true
-                                    AccessibilityNotification.Announcement(HealthWords.copied).post()
-                                }
-                            } label: {
-                                Text(label)
-                                    .voice(.body, Ink.redText)
-                                    .underline()
-                                    .multilineTextAlignment(.leading)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                    .contentShape(.rect)
-                            }
-                            .buttonStyle(.plain)
-                        } else if action.way == "phone", !effectivePractice.phone.isEmpty {
-                            Button {
-                                if let telURL { openURL(telURL) }
-                                else {
-                                    UIPasteboard.general.string = effectivePractice.phone
-                                    copied = true
-                                    AccessibilityNotification.Announcement(HealthWords.copied).post()
-                                }
-                            } label: {
-                                Text(effectivePractice.phone)
-                                    .voice(.body, Ink.redText)
-                                    .underline()
-                                    .multilineTextAlignment(.leading)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                    .contentShape(.rect)
-                            }
-                            .buttonStyle(.plain)
-                        } else if let note = action.note {
-                            Text(note)
-                                .voice(.body, Ink.soft)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        if !statusLine.isEmpty {
-                            Text(statusLine).voice(.small, Ink.text).fixedSize(horizontal: false, vertical: true)
-                        }
-                        if !faultLine.isEmpty {
-                            Text(faultLine).voice(.small, Ink.amberText).fixedSize(horizontal: false, vertical: true)
-                        }
-                        if type.isAccessibilitySize {
-                            orderButtons.padding(.top, 8)
-                        }
-                    }
-                }
-                .padding(20).frame(maxWidth: .infinity, alignment: .leading)
+    @ViewBuilder private func mailDraftSection(draft: HealthOrders.OrderMailDraft) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Stencil("Mail draft", Ink.soft)
+            Text("To: \(MailBuilder.shown(draft.to).replacingOccurrences(of: "@", with: "@\u{200B}"))").voice(.small).fixedSize(horizontal: false, vertical: true)
+            Text("Subject: \(draft.subject)").voice(.strong).fixedSize(horizontal: false, vertical: true)
+            Rule()
+            Text(draft.body).voice(.body).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.edge)
+
+        VStack(alignment: .leading, spacing: 8) {
+            Stencil(HealthWords.sendThisMail, Ink.amberText)
+            let who = practiceName.isEmpty ? draft.to : practiceName
+            let fromText = sender.map { "To \(who), from \($0.address.replacingOccurrences(of: "@", with: "@\u{200B}"))." } ?? "To \(who)."
+            Text(fromText).voice(.body).fixedSize(horizontal: false, vertical: true)
+            if !canSend {
+                Text(HealthWords.mailNoSender).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
             }
-            .scrollIndicators(.visible)
-            .scrollDismissesKeyboard(.interactively).grounded()
-            .navigationTitle(HealthWords.orderTitle(entry.value, patient: patient)).toolbarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) } }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !drafting && !type.isAccessibilitySize {
-                    orderButtons
-                        .padding(.horizontal, 16).padding(.vertical, 12)
-                        .background(Ink.ground).overlay(alignment: .top) { Rule() }
+            if !faultLine.isEmpty {
+                Text(faultLine).voice(.small, Ink.amberText).fixedSize(horizontal: false, vertical: true)
+            }
+            ButtonPairView {
+                Button(HealthWords.notNow) { drafting = false }
+                    .buttonStyle(OutlineButton(fill: true)).disabled(busy)
+                if canSend {
+                    Button(HealthWords.send) { sendOrderMail(draft, saveOnly: false) }
+                        .buttonStyle(MainButton()).disabled(busy)
+                } else if canDraft {
+                    Button(HealthWords.saveAsDraft) { sendOrderMail(draft, saveOnly: true) }
+                        .buttonStyle(MainButton()).disabled(busy)
                 }
             }
         }
-        .onAppear {
-            if initialDraftOpen && action.way == "mail" && hasMailbox { drafting = true }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.amber, fill: Ink.amberFill)
+    }
+
+    @ViewBuilder private func orderDetailsSection(orderWords: HealthOrders.OrderWords, joined: String, action: HealthOrders.OrderMainAction) -> some View {
+        if !patient.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            Text(HealthWords.sayWhoseRx)
+                .voice(.body)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .task(id: copied) {
-            if copied, (try? await Task.sleep(for: .seconds(2))) != nil { copied = false }
+        orderWordsCard(orderWords: orderWords, joined: joined)
+        if let card = orderWords.card {
+            Text(card)
+                .voice(.body, Ink.soft)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        orderActionLink(action: action)
+        if !statusLine.isEmpty {
+            Text(statusLine).voice(.small, Ink.text).fixedSize(horizontal: false, vertical: true)
+        }
+        if !faultLine.isEmpty {
+            Text(faultLine).voice(.small, Ink.amberText).fixedSize(horizontal: false, vertical: true)
+        }
+        if type.isAccessibilitySize {
+            orderButtons(joined: joined, action: action).padding(.top, 8)
+        }
+    }
+
+    private func orderWordsCard(orderWords: HealthOrders.OrderWords, joined: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if orderWords.lines.count == 2 {
+                Stencil(HealthWords.germanToSend, Ink.soft)
+                Text(orderWords.lines[0])
+                    .voice(.strong)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                Rule()
+                Stencil(HealthWords.englishForYou, Ink.soft)
+                Text(orderWords.lines[1])
+                    .voice(.body)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text(joined)
+                    .voice(.lead)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(Ink.edge)
+    }
+
+    @ViewBuilder private func orderActionLink(action: HealthOrders.OrderMainAction) -> some View {
+        if action.way == "form", let formURL {
+            let label = (action.note ?? formURL.absoluteString).replacingOccurrences(of: "/", with: "/\u{200B}")
+            Button { openURL(formURL) } label: {
+                Text(label)
+                    .voice(.body, Ink.redText)
+                    .underline()
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+        } else if action.way == "mail", !effectivePractice.mail.isEmpty {
+            let label = effectivePractice.mail.replacingOccurrences(of: "@", with: "@\u{200B}")
+            Button {
+                if hasMailbox { drafting = true }
+                else {
+                    UIPasteboard.general.string = effectivePractice.mail
+                    copied = true
+                    AccessibilityNotification.Announcement(HealthWords.copied).post()
+                }
+            } label: {
+                Text(label)
+                    .voice(.body, Ink.redText)
+                    .underline()
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+        } else if action.way == "phone", !effectivePractice.phone.isEmpty {
+            Button {
+                if let telURL { openURL(telURL) }
+                else {
+                    UIPasteboard.general.string = effectivePractice.phone
+                    copied = true
+                    AccessibilityNotification.Announcement(HealthWords.copied).post()
+                }
+            } label: {
+                Text(effectivePractice.phone)
+                    .voice(.body, Ink.redText)
+                    .underline()
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+        } else if let note = action.note {
+            Text(note)
+                .voice(.body, Ink.soft)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
