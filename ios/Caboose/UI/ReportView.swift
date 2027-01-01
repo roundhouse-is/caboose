@@ -93,7 +93,7 @@ struct ReportPage: View {
                     }
                     if !whole { about }
                     if !fixed { buttons(r) }
-                    else if compactFoot { shareButton(r) }
+                    else if compactFoot { shareButton() }
                 }
                 .padding(16).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect).onTapGesture { typing = false }
             }
@@ -209,7 +209,7 @@ struct ReportPage: View {
     @ViewBuilder private func sendButton(_ r: Report) -> some View {
         Button("Send by mail") { send(r) }.buttonStyle(MainButton()).disabled(!r.ready)
     }
-    @ViewBuilder private func shareButton(_ r: Report, top: CGFloat = 0) -> some View {
+    @ViewBuilder private func shareButton(top: CGFloat = 0) -> some View {
         // A mail of another app takes words only, and the picture is what the report is about.
         if let entry, entry.kind == .picture, let f = entry.file, let store, !wish, !onlyWords {
             let with = report(attached: 1)
@@ -219,7 +219,7 @@ struct ReportPage: View {
     private func buttons(_ r: Report) -> some View {
         VStack(spacing: 0) {
             sendButton(r)
-            shareButton(r, top: 8)
+            shareButton(top: 8)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
