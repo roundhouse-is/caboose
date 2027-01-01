@@ -4273,6 +4273,81 @@
      "sender": "no_reply@appladen.example",
      "seller": "Appladen"
     }
+   },
+   {
+    "name": "a forwarded shop invoice is read by its original shop",
+    "subject": "Fwd: Invoice VW-418833",
+    "sender": "sam@mail.example",
+    "senderName": "Sam Example",
+    "text": "For our records.\n\n---------- Forwarded message ---------\nFrom: Voltwerk <billing@voltwerk.example>\nDate: Thu, 17 Dec 2026 09:12\nSubject: Invoice VW-418833\n\nThank you for your order at Voltwerk.\nOrder number: VW-418833\nHalden Arc 7700 16 GB graphics card, 1 x 549.00 EUR\nTotal paid: 549.00 EUR\n",
+    "answer": {
+     "kind": "order",
+     "booking": "none",
+     "order": "VW-418833",
+     "shop": "Voltwerk",
+     "step": "ordered",
+     "words": "Thank you for your order at Voltwerk.",
+     "items": [
+      {
+       "name": "Halden Arc 7700 16 GB graphics card",
+       "qty": 1,
+       "amount": "549.00 EUR"
+      }
+     ]
+    },
+    "expect": {
+     "rejected": false,
+     "delivery": false,
+     "forwarded": true,
+     "sender": "billing@voltwerk.example",
+     "seller": "Voltwerk",
+     "shop": "Voltwerk",
+     "shopDomain": "voltwerk.example"
+    }
+   },
+   {
+    "name": "a forwarded marketing newsletter is rejected",
+    "subject": "Fwd: Weekend sale 30% off",
+    "sender": "sam@mail.example",
+    "senderName": "Sam Example",
+    "text": "FYI.\n\n---------- Forwarded message ---------\nFrom: MiniBox <news@minibox.example>\nDate: Thu, 17 Dec 2026 11:00\nSubject: Weekend sale 30% off\n\nSave 30% on compact PCs this weekend.\n",
+    "answer": {
+     "kind": "none",
+     "booking": "none",
+     "order": "",
+     "shop": "",
+     "step": "none",
+     "words": ""
+    },
+    "expect": {
+     "rejected": true,
+     "delivery": false,
+     "forwarded": true,
+     "sender": "news@minibox.example",
+     "seller": "MiniBox"
+    }
+   },
+   {
+    "name": "a cloud hosting payment receipt is no shopping order",
+    "subject": "Payment receipt for December",
+    "sender": "billing@cloudhost.example",
+    "senderName": "CloudHost",
+    "text": "Thank you for your payment of 12.00 USD.\nTeam hosting invoice CH-2026-12\n",
+    "answer": {
+     "kind": "payment",
+     "booking": "subscription",
+     "order": "CH-2026-12",
+     "shop": "CloudHost",
+     "step": "paid",
+     "words": "Thank you for your payment of 12.00 USD."
+    },
+    "expect": {
+     "rejected": true,
+     "delivery": false,
+     "forwarded": false,
+     "sender": "billing@cloudhost.example",
+     "seller": "CloudHost"
+    }
    }
   ]
  },
@@ -7468,6 +7543,316 @@
     "n": 1,
     "expect": {
      "line": "1 moved to Food and rides"
+    }
+   }
+  ]
+ },
+ "purchaseGate": {
+  "about": "Shared rules for ShopPurchase: the decision-model choice gate before a mail waits or is kept in Your shopping. A mail is hidden only when purchase plus parcel probability is below hideBelow. Missing, empty, unrelated, or out-of-range odds return unknown. Without a decision model (unknown), numberless newsletter headers and plain payment receipts with no order number or item stay out of Not sure about while real numberless orders still ask. state uses ShopGate.view so forwarded mails are judged by their original sender and subject with no email address in sender.",
+  "hideBelow": 0.3,
+  "options": [
+   "purchase",
+   "parcel",
+   "billing",
+   "software",
+   "advert",
+   "other"
+  ],
+  "judgeCases": [
+   {
+    "name": "npm published package is hidden",
+    "odds": {
+     "purchase": 0.03,
+     "parcel": 0.0,
+     "billing": 0.02,
+     "software": 0.83,
+     "advert": 0.02,
+     "other": 0.1
+    },
+    "expect": "hide"
+   },
+   {
+    "name": "software build delivered to testers is hidden",
+    "odds": {
+     "purchase": 0.12,
+     "parcel": 0.0,
+     "billing": 0.0,
+     "software": 0.78,
+     "advert": 0.0,
+     "other": 0.1
+    },
+    "expect": "hide"
+   },
+   {
+    "name": "cloud hosting plain payment receipt is hidden",
+    "odds": {
+     "purchase": 0.08,
+     "parcel": 0.0,
+     "billing": 0.81,
+     "software": 0.02,
+     "advert": 0.0,
+     "other": 0.09
+    },
+    "expect": "hide"
+   },
+   {
+    "name": "marketing offer is hidden",
+    "odds": {
+     "purchase": 0.04,
+     "parcel": 0.0,
+     "billing": 0.0,
+     "software": 0.01,
+     "advert": 0.88,
+     "other": 0.07
+    },
+    "expect": "hide"
+   },
+   {
+    "name": "just below threshold is hidden",
+    "odds": {
+     "purchase": 0.2,
+     "parcel": 0.09,
+     "billing": 0.0,
+     "software": 0.0,
+     "advert": 0.71,
+     "other": 0.0
+    },
+    "expect": "hide"
+   },
+   {
+    "name": "at threshold is kept",
+    "odds": {
+     "purchase": 0.2,
+     "parcel": 0.1,
+     "billing": 0.0,
+     "software": 0.0,
+     "advert": 0.0,
+     "other": 0.7
+    },
+    "expect": "keep"
+   },
+   {
+    "name": "real numberless order is kept",
+    "odds": {
+     "purchase": 0.72,
+     "parcel": 0.0,
+     "billing": 0.0,
+     "software": 0.0,
+     "advert": 0.0,
+     "other": 0.28
+    },
+    "expect": "keep"
+   },
+   {
+    "name": "German numberless order is kept",
+    "odds": {
+     "purchase": 0.67,
+     "parcel": 0.0,
+     "billing": 0.0,
+     "software": 0.0,
+     "advert": 0.0,
+     "other": 0.33
+    },
+    "expect": "keep"
+   },
+   {
+    "name": "parcel update is kept",
+    "odds": {
+     "purchase": 0.0,
+     "parcel": 0.92,
+     "billing": 0.0,
+     "software": 0.0,
+     "advert": 0.0,
+     "other": 0.08
+    },
+    "expect": "keep"
+   },
+   {
+    "name": "partial odds still hide clear no",
+    "odds": {
+     "purchase": 0.05,
+     "software": 0.85
+    },
+    "expect": "hide"
+   },
+   {
+    "name": "missing odds return unknown",
+    "odds": null,
+    "expect": "unknown"
+   },
+   {
+    "name": "empty odds return unknown",
+    "odds": {},
+    "expect": "unknown"
+   },
+   {
+    "name": "unrelated keys return unknown",
+    "odds": {
+     "foo": 1.0
+    },
+    "expect": "unknown"
+   },
+   {
+    "name": "out of range probability returns unknown",
+    "odds": {
+     "purchase": 1.2,
+     "advert": 0.0
+    },
+    "expect": "unknown"
+   }
+  ],
+  "allowsUnsureCases": [
+   {
+    "name": "real numberless order asks without decision model",
+    "newsletter": false,
+    "kind": "order",
+    "order": "",
+    "item": "Ceramic mug",
+    "verdict": "unknown",
+    "expect": true
+   },
+   {
+    "name": "real numberless order asks with keep verdict",
+    "newsletter": false,
+    "kind": "order",
+    "order": "",
+    "item": "Ceramic mug",
+    "verdict": "keep",
+    "expect": true
+   },
+   {
+    "name": "numberless order stays out on hide verdict",
+    "newsletter": false,
+    "kind": "order",
+    "order": "",
+    "item": "Ceramic mug",
+    "verdict": "hide",
+    "expect": false
+   },
+   {
+    "name": "newsletter header stays out without decision model",
+    "newsletter": true,
+    "kind": "order",
+    "order": "",
+    "item": "Mini PC",
+    "verdict": "unknown",
+    "expect": false
+   },
+   {
+    "name": "newsletter header asks when decision model says keep",
+    "newsletter": true,
+    "kind": "order",
+    "order": "",
+    "item": "Ceramic mug",
+    "verdict": "keep",
+    "expect": true
+   },
+   {
+    "name": "plain empty payment receipt stays out without decision model",
+    "newsletter": false,
+    "kind": "payment",
+    "order": "",
+    "item": "",
+    "verdict": "unknown",
+    "expect": false
+   },
+   {
+    "name": "plain empty payment receipt asks when decision model says keep",
+    "newsletter": false,
+    "kind": "payment",
+    "order": "",
+    "item": "",
+    "verdict": "keep",
+    "expect": true
+   },
+   {
+    "name": "payment receipt with item asks without decision model",
+    "newsletter": false,
+    "kind": "payment",
+    "order": "",
+    "item": "Lumen Kettle K2",
+    "verdict": "unknown",
+    "expect": true
+   },
+   {
+    "name": "payment receipt with transaction id asks without decision model",
+    "newsletter": false,
+    "kind": "payment",
+    "order": "4KX123",
+    "item": "",
+    "verdict": "unknown",
+    "expect": true
+   }
+  ],
+  "stateCases": [
+   {
+    "name": "forwarded order uses original sender and subject",
+    "subject": "Fwd: Your invoice VW-418833",
+    "sender": "sam@mail.example",
+    "senderName": "Sam Example",
+    "text": "See below.\n\n---------- Forwarded message ---------\nFrom: Voltwerk <billing@voltwerk.example>\nDate: Thu, 17 Dec 2026 09:12\nSubject: Your invoice VW-418833\n\nThank you for your order.\n",
+    "newsletter": false,
+    "expect": {
+     "sender": "Voltwerk",
+     "subject": "Your invoice VW-418833",
+     "forwarded": true,
+     "mailing_list": false
+    }
+   },
+   {
+    "name": "forwarded ad uses original sender and subject",
+    "subject": "Fwd: Weekend sale 30% off",
+    "sender": "sam@mail.example",
+    "senderName": "Sam Example",
+    "text": "Worth a look.\n\n---------- Forwarded message ---------\nFrom: MiniBox <news@minibox.example>\nDate: Thu, 17 Dec 2026 09:12\nSubject: Weekend sale 30% off\n\nSave 30% on compact PCs.\n",
+    "newsletter": false,
+    "expect": {
+     "sender": "MiniBox",
+     "subject": "Weekend sale 30% off",
+     "forwarded": true,
+     "mailing_list": false
+    }
+   },
+   {
+    "name": "newsletter mail sets mailing_list and hides raw email address",
+    "subject": "New mini PC line",
+    "sender": "offers@minibox.example",
+    "senderName": "offers@minibox.example",
+    "text": "Spring launch offers.",
+    "newsletter": true,
+    "expect": {
+     "sender": "Minibox",
+     "subject": "New mini PC line",
+     "forwarded": false,
+     "mailing_list": true
+    }
+   },
+   {
+    "name": "forward without original headers leaves sender blank",
+    "subject": "Fwd: Receipt",
+    "sender": "sam@mail.example",
+    "senderName": "Sam Example",
+    "text": "Here is the receipt.",
+    "newsletter": false,
+    "expect": {
+     "sender": "",
+     "subject": "Fwd: Receipt",
+     "forwarded": true,
+     "mailing_list": false
+    }
+   },
+   {
+    "name": "person greeting name is never used as sender",
+    "subject": "Order update",
+    "sender": "orders@voltwerk.example",
+    "senderName": "Alex Example",
+    "text": "Hello Alex Example,\nYour item is ready.\n",
+    "newsletter": false,
+    "expect": {
+     "sender": "Voltwerk",
+     "subject": "Order update",
+     "forwarded": false,
+     "mailing_list": false
     }
    }
   ]
