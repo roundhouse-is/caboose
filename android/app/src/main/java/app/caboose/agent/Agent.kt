@@ -1205,7 +1205,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
 
         /** What only waits for a tap is not done, whatever the model says aloud of it. */
         private suspend fun waits() {
-            if (!spoken || text.isBlank() || steps.none { app.caboose.surfaces.PhoneStart.waiting(it.result) != null } || !falsely(text.toString())) return
+            if (!spoken || steps.none { it.status == "done" && app.caboose.surfaces.PhoneStart.waiting(it.result) != null }) return
             val right = app.caboose.surfaces.PhoneStart.aloud(text.toString(), steps)
             unsay(); say(right); text = StringBuilder(right)
         }

@@ -21,7 +21,11 @@ import app.caboose.data.Prefs
 import app.caboose.data.SavedSteps
 import app.caboose.data.Settings
 import app.caboose.net.parseModels
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -101,7 +105,7 @@ class ReminderTurnTest {
                     "/v1/chat/completions" -> { chats += body; val last = body["messages"]!!.jsonArray.last().jsonObject; val said = last["content"].toString()
 
                         when {
-                            turn.isNotEmpty() && "Question: This is what a person" !in said -> turn.removeFirst().let { a -> if (a.startsWith("?")) sse("""{"tool_calls":[{"index":0,"id":"r${chats.size}","type":"function","function":{"name":"calendar_read","arguments":${Json.encodeToString("""{"from":"${a.drop(1)}","to":"${a.drop(1)}"}""")}}}]}""", "tool_calls") else if (a.startsWith("add{")) sse("""{"tool_calls":[{"index":0,"id":"a${chats.size}","type":"function","function":{"name":"calendar_add","arguments":${Json.encodeToString(a.drop(3))}}}]}""", "tool_calls") else if (a.startsWith("{")) sse("""{"tool_calls":[{"index":0,"id":"t${chats.size}","type":"function","function":{"name":"calendar_change","arguments":${Json.encodeToString(a)}}}]}""", "tool_calls") else if (a.startsWith("T") || a.startsWith("+")) sse("""{"tool_calls":[{"index":0,"id":"t${chats.size}","type":"function","function":{"name":"reminder_add","arguments":${Json.encodeToString("""{"title":"$CAKE","due":"${if (a.startsWith("+")) tomorrow.plusDays(1) else tomorrow}${a.removePrefix("+")}"}""")}}}]}""", "tool_calls") else sse("""{"content":"$a"}""", "stop") }
+                            turn.isNotEmpty() && "Question: This is what a person" !in said -> turn.removeFirst().let { a -> if (a.startsWith("timer:")) sse("""{"tool_calls":[{"index":0,"id":"t${chats.size}","type":"function","function":{"name":"timer_set","arguments":${Json.encodeToString("""{"seconds_n":${a.removePrefix("timer:")}}""")}}}]}""", "tool_calls") else if (a.startsWith("?")) sse("""{"tool_calls":[{"index":0,"id":"r${chats.size}","type":"function","function":{"name":"calendar_read","arguments":${Json.encodeToString("""{"from":"${a.drop(1)}","to":"${a.drop(1)}"}""")}}}]}""", "tool_calls") else if (a.startsWith("add{")) sse("""{"tool_calls":[{"index":0,"id":"a${chats.size}","type":"function","function":{"name":"calendar_add","arguments":${Json.encodeToString(a.drop(3))}}}]}""", "tool_calls") else if (a.startsWith("{")) sse("""{"tool_calls":[{"index":0,"id":"t${chats.size}","type":"function","function":{"name":"calendar_change","arguments":${Json.encodeToString(a)}}}]}""", "tool_calls") else if (a.startsWith("T") || a.startsWith("+")) sse("""{"tool_calls":[{"index":0,"id":"t${chats.size}","type":"function","function":{"name":"reminder_add","arguments":${Json.encodeToString("""{"title":"$CAKE","due":"${if (a.startsWith("+")) tomorrow.plusDays(1) else tomorrow}${a.removePrefix("+")}"}""")}}}]}""", "tool_calls") else sse("""{"content":"$a"}""", "stop") }
                             last["role"]!!.jsonPrimitive.content == "tool" -> sse("""{"content":"Done."}""", "stop")
                             // It thinks before it answers, so a few tokens are not enough.
                             "Question: " in said && small != null -> if (body["max_tokens"]!!.jsonPrimitive.int < 500) sse("""{"reasoning":"Let me see."}""", "length") else sse("""{"content":"${if ("one more reminder" in said) small!!.second else small!!.first}"}""", "stop")
@@ -378,6 +382,28 @@ class ReminderTurnTest {
         assertEquals("That was not done, because you said no." to true, spoken("Remind me tomorrow at 6 to take the cake out", "T18:00", "I have set it.", "I have set it."))
         assertEquals("It is not set." to true, spoken("Remind me tomorrow at 7 to take the cake out", "T19:00", "I have set it.", "It is not set."))
         assertEquals(0, held().size)
+    }
+
+    /** A waiting-for-tap timer replaces even a non-claiming failure answer with the waiting notice. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun aWaitingTimerAnswerIsReplacedEvenWhenTheModelDoesNotClaimDone() = runBlocking {
+        org.robolectric.Shadows.shadowOf(ctx).grantPermissions("android.permission.POST_NOTIFICATIONS")
+        claims = false; plain = true
+        val process = androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle as androidx.lifecycle.LifecycleRegistry
+        val was = process.currentState
+        fun setState(s: androidx.lifecycle.Lifecycle.State) {
+            androidx.arch.core.executor.ArchTaskExecutor.getInstance().setDelegate(object : androidx.arch.core.executor.TaskExecutor() {
+                override fun executeOnDiskIO(r: Runnable) = r.run()
+                override fun postToMainThread(r: Runnable) = r.run()
+                override fun isMainThread() = true
+            })
+            try { process.currentState = s } finally { androidx.arch.core.executor.ArchTaskExecutor.getInstance().setDelegate(null) }
+        }
+        setState(androidx.lifecycle.Lifecycle.State.CREATED)
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        val heard = try { spoken("Set a timer for twelve minutes", "timer:720", "There was an issue, please repeat.") }
+        finally { Dispatchers.resetMain(); setState(maxOf(was, androidx.lifecycle.Lifecycle.State.CREATED)) }
+        assertEquals("Not done yet. Tap the notification to start a timer for 720 seconds.", heard.first)
     }
     /** A reminder and a changed event in one talk: each is done after its yes, and the day of neither is put in place of the other. */
     @Test fun liveSetsAReminderAndMovesAnEvent() = runBlocking {
