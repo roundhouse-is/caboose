@@ -95,3 +95,10 @@ With 5 watches of 6 pages: at most 30 shop pages, 30 robots files, 1 search and 
 The table `price_watches` (`PriceWatch` on iPhone) holds the watch itself: words, price of the person, one product or a kind, last look and its fault. `shop_watches` and `shop_gifts` point to it. A page has two more states, taken out and doubtful. The watches of today, and those in older backups, are moved over with their prices. What delivery cost is not known where a model or the browser read the page, since it may have been a day, and such a page is read again in full. Whether an old page may sell a used one is what its next check finds. A moved watch gets no new shops until **Find other shops** is tapped.
 
 A model never decides that a price dropped, and no list of words decides that somebody wants a watch: the chat model calls the `shop` tool. Its text says that a hope that something gets cheaper, or a question if a price is good, is answered in words. A link counts only when a search, a read page, a mail or the person gave it ([Found links](../architecture/found-links.md)). A page without a price is said, never guessed.
+
+## Relationship to standing watch
+
+Non-price watches for pages, blogs, feeds, topics, and day-window events are a separate model described in [Standing watch](watching.md) (not a `PriceWatch` clone). Both share polite fetching, `robots.txt` rules, `Closed` host handling, quiet hours (`22:00-07:00`), redacted lock-screen notices, `Undo`, and `WatchStill` check-ins.
+
+- In Slice 1, price watches stay in `price_watches` / `PriceWatch` and continue to appear under **Your shopping**.
+- In Slice 2, the **All watches** screen under **Timetable -> Watching** unifies the display of price watches alongside non-price watches (`Prices` filter chip), while preserving `ActionKind.DEAL` in **Your turn** (`Today`), the **Your shopping** shortcut, and gift-idea watches (`GiftLooks`) with zero duplicate stores or rows.

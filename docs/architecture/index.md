@@ -31,6 +31,7 @@
 - [Bills](bills.md) - How a bill is read on the phone, what is checked by rule, how the card reaches the bank app, and what is kept.
 - [Letters](letters.md) - How the apps find out what a letter wants and by when, how days are counted for Germany and the UK, and what is kept.
 - [Scheduling](scheduling.md) - How timed runs are computed and fired, how plain reminders ring, and how approvals reach a background run.
+- [Standing watch](watching.md) - Storage tables, two-stage check pipeline, feed and blog-index discovery, grounding rules, Android WorkManager and iPhone round-robin scheduling, backups, RunTimes, and shared `watch-rules.json` vectors (draft).
 - [Calendar events](calendar-events.md) - How several events are added after one OK, which calendar is picked, what always asks, and what Undo takes out.
 - [Calendars by CalDAV and Proton links](caldav.md) - How discovery, the iCalendar reader, recurrence, time zones, all-day events, writes, Proton share links and their test vectors work.
 - [Skills](skills.md) - Skill data model, the skill tool, deterministic index selection, versioning, telemetry, import validation, limits and test vectors.

@@ -36,7 +36,7 @@ An Android restart or an update of the app takes every notice away. `MorningAlar
 | Once | `MorningNotice.speaks`: once a day at most, never in the quiet hours, and only when a thing in it was not said yet or its `again` day has come. `MorningAlarm` keeps the day and the ids, no words | Each thing has fixed mornings. A gift, and a parcel that needs the person, rings once: `ShopDesk.rowFirst` keeps the morning it was given, and one that is found late gets the next |
 | What can wait | Counted when it rings | An answer or an order counts only when it is overdue now, because it can still come. When the others owe nothing, see [Folders](folders.md), nothing waits for them on either phone |
 
-On Android the gathered notice marks a folder's rows said only when it names all of the folder's notice keys; a step's change that says the same goes with its turn, while one with words of its own such as a fee stays for `FolderWatch` and comes on its own. On iPhone `Planned.stands` holds the names of the notices that the gathered one takes the place of, so what it said counts as said. Until the gift calendar has been read in this run, planned `shoprow:shop:gift:` notices stay as they are. An update brings no pile: what was said before keeps its keys, and there is one notice a day.
+On Android the gathered notice marks a folder's rows said only when it names all of the folder's notice keys; a step's change that says the same goes with its turn, while one with words of its own such as a fee stays for `FolderWatch` and comes on its own. On iPhone `Planned.stands` holds the names of the notices that the gathered one takes the place of, so what it said counts as said. [Standing watch](watching.md) `ACTION` alerts share these deduplication keys: an immediate alert (for example at `08:12`) records its key as `said` in `MorningAlarm` (Android) or `Planned.stands` (iPhone), so the `08:20` watch digest includes only unsaid `FYI` updates and the `09:00` `MorningNotice` skips it. On iPhone, watch digest and `dueDay` reminder slots share the 64-notice `PlannedNotices` ceiling. Until the gift calendar has been read in this run, planned `shoprow:shop:gift:` notices stay as they are. An update brings no pile: what was said before keeps its keys, and there is one notice a day.
 
 ## Next run
 
@@ -164,7 +164,7 @@ Android gives an app its position only while it is on the screen or runs a foreg
 | A local notification | [Comes at its time](https://developer.apple.com/documentation/usernotifications/scheduling-a-notification-locally-from-your-app) whether the app runs or not, and runs no code of the app |
 | Shortcuts | An automation that the person makes starts an App Intent at a time of day. No app can make one |
 
-The same background task looks after open [folders](folders.md#on-iphone). So the notification keeps the time, and the run follows with the first of five starts: the tap, a background task, opening the app, a timer while the app is open, or the intent `RunFromTimetable`.
+The same background task looks after open [folders](folders.md#on-iphone), price watches, and [standing watches](watching.md#background-scheduling-and-notice-deduplication). For standing watches, each wake processes a round-robin batch of 3 to 5 oldest-due watches (persisted via `last_attempted_at` per watch) so checks stay within the 30-second budget; the rest run on the next wake or when the app opens. So the notification keeps the time, and the run follows with the first of five starts: the tap, a background task, opening the app, a timer while the app is open, or the intent `RunFromTimetable`.
 
 ### One run for each time
 
@@ -211,6 +211,7 @@ iOS does not say when it will start the app, so the iPhone keeps a record of it.
 | Timetable run | The time of the run (`slot`) | `Timetable.start`, `ended`, and `catchUp` for a time that never ran |
 | Look for new mail | 15 minutes after the last look of the folders | `FolderDesk.once`, when it looks |
 | Price watch | The `earliestBeginDate` of the daily check | `ShopCheck.scheduleNext`, `ShopDesk.checkAllWatches` and `checkWatchesIfStale` |
+| Standing watch (`watching`) | Next due check of each watch batch | Standing watch scheduler and open refresh; see [Standing watch](watching.md#background-scheduling-and-notice-deduplication) |
 
 Each planned time is one row: the kind, the planned time, when it began (none when it was missed), what began it (`background`, `app`, `notice`, `shortcut`) and how it ended (`done`, `cut` by iOS, `failed`, `waiting` for an OK). There are no names, no text and no ids but a counter. It is a file, `run-times.json`, beside the store, left out of iCloud and of Caboose's own backups, kept for 30 days and at most 4,000 rows, and never sent. A wish for a mail look or a price check that passes more than 15 minutes without a start, and is then asked again, is a miss.
 

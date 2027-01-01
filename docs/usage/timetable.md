@@ -10,7 +10,16 @@ tags: [timetable, automation]
 
 This page is about the Android app. [On iPhone](#on-iphone) says what differs there.
 
-Timetable opens on your day: what is booked and what waits for you, in one list by day, with saved **Runs** below it. Chats, the [widget](home-widget.md) and [Live](voice.md) read the same list. The Timetable tab badge shows how many items are in **Waiting for you**, **Overdue** and **Today**; when any of them is overdue, its lamp turns red. A booking is nothing to do, so it does not count.
+Timetable opens on your day: what is booked and what waits for you, in one list by day, with **Watching** (when you have any watches) and saved **Runs** below it. Chats, the [widget](home-widget.md) and [Live](voice.md) read the same list. The Timetable tab badge shows how many items are in **Waiting for you**, **Overdue** and **Today**; when any of them is overdue, its lamp turns red. A booking is nothing to do, so it does not count.
+
+## Watching
+
+When at least one [standing watch](standing-watch.md) exists, **Watching** appears between **Your turn** and **Runs** on both Android and iPhone (hidden when empty; still reachable from chat, a shared link, or `... -> Watches`). The top-bar `+` button stays **New run**, while **Add a watch** sits inside **Watching** and the pushed **All watches** screen.
+
+- **Your turn** shows watch items that need you (`ACTION`, `BLOCKED`, `FAILED`, and price drops) once, never repeated inside the **Watching** strip below it.
+- The **Watching** strip shows unread `FYI` updates (`NEW`) plus one summary count line (quiet, in **Your turn**, paused or past), **Add a watch**, and **All watches**.
+- **All watches** holds filter chips (`All`, `Pages & topics`, `Prices`, `Ended`) and groups watches into **Needs you**, **New updates**, **Quietly watching**, and **Paused & past**.
+- An immediate `ACTION` watch notice (for example at `08:12`) marks its morning key as already said, so the `08:20` watch digest carries only unsaid `FYI` updates and the `09:00` [notice of the morning](#the-notice-of-the-morning) skips it. Every watch notice on a locked screen hides names, sites, and quotes.
 
 ## The list by day
 

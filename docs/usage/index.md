@@ -31,7 +31,8 @@
 - [Pay a bill](pay-a-bill.md) - Scan or share a bill, check one card, and open your bank app with the transfer filled in.
 - [What a letter wants](what-a-letter-wants.md) - Take a photo of a letter and see what it wants, by when, and what to do next.
 - [Fill a form](form-filling.md) - Take a photo or PDF of a paper form, check each field beside its crop, translate labels in batches or on your phone, copy or edit saved answers, or save a filled copy PDF in Files (draft).
-- [Timetable](timetable.md) - How scheduled runs are drafted, edited, fired and approved, and plain reminders.
+- [Timetable](timetable.md) - How scheduled runs are drafted, edited, fired and approved, standing watches, and plain reminders.
+- [Standing watch](standing-watch.md) - Keep an eye on web pages, blogs, topics, flights, and games without daily noise, with grounded `ACTION` and `FYI` updates, quiet hours, and privacy controls (draft).
 - [Missed calls](missed-calls.md) - Pick people, what the follow-up card does, reminders, and how to tell whether it works on your phone.
 - [System surfaces](system-surfaces.md) - Share target, tiles and links that open Caboose from outside the app.
 - [Home-screen widget](home-widget.md) - The 4x2 widget: next run, text entry, voice entry and its states. On iPhone a widget and buttons for Control Center.

@@ -37,6 +37,7 @@ Existing store and hook code: Android `agent/TempChat.kt` (with hooks in `agent/
 | Notices about an answer | `turns/Away.kt` is told that the chat is temporary. The notice has no name, and its tap opens the app and no chat. A question is posted without what it is about. |
 | The copy of an unfinished answer | `Turns.keep` is not called, so nothing of the answer is on disk. |
 | Research job | `planResearch` and `startResearch` return at once and the chip is not drawn, because the job runs in WorkManager against the saved database and posts notifications. |
+| Standing watch | `TempChat.offer` removes the `watch` tool and hides the share chip; `ContextEngine.template(tier, temporary)` adds one line so the assistant answers in plain prose that watches need a saved chat (no phantom card). See [Standing watch](watching.md). |
 | Backups | The backup reads `AppDb.get` only (Android) and excludes temporary stores (iOS). Cache folders are excluded from device backups. |
 
 ## Switches, tool gating and Private mode (#479)
