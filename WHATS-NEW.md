@@ -1,14 +1,17 @@
 # What's new
 
-## 0.28.2 (31 December 2026)
+## 0.29.0 (2 January 2027)
+
+### New
+
+- Temporary chats: Privacy shows what stays and leaves, hides personal details, offers Reset memory.
+- Keep an eye on a page, topic, flight or game: quiet checks, verified changes, Remind me on deadlines.
+- Your bills show insurer shares and expected refunds separately from what you still owe.
+- Your health: Today & next, Review from papers, medicine courses, summary cards in Explain this report.
 
 ### Fixed
 
-- Talk anytime asks your chat model for reasoning, math and knowledge questions; small talk stays local.
-- Fill a form detail header wraps whole words at the largest text size in light and dark.
-- Fill a form fixes mixed-language labels, numbered label matching and empty replies.
-- Bill compare rows show short merchant names; legal names stay in details and receipts.
-- Bills show matching bill lines beside Change when a category comes from the bill.
+- Talk anytime asks chat for reasoning; Fill a form translates mixed labels; bill checks show short names.
 
 ## 0.28.1 (31 December 2026)
 
