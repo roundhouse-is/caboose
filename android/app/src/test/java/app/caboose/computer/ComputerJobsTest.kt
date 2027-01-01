@@ -39,7 +39,7 @@ class ComputerJobsTest {
     private fun yes(c: JsonObject, k: String) = c[k]?.jsonPrimitive?.boolean ?: true
 
     @Test fun theCardSaysHowItStandsAndOffersOnlyWhatWorks() {
-        for (c in cases("faces", 39).map { it.jsonObject }) {
+        for (c in cases("faces", 46).map { it.jsonObject }) {
             val name = c.text("name")!!
             val note = JobNote.of(c["note"].toString())!!
             assertEquals(name, note, JobNote.of(note.encode()))

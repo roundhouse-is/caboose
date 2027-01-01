@@ -25,7 +25,7 @@ private final class Here {}
 
     @Test func theCardSaysHowItStandsAndOffersOnlyWhatWorks() throws {
         #expect(try vector("jobs")["now"]?.count == now)
-        for c in try cases("faces", 39) {
+        for c in try cases("faces", 46) {
             let note = try #require(JobNote.of(c["note"]?.encoded ?? ""), name(c))
             #expect(JobNote.of(note.encode()) == note, name(c))
             let work = try c["work"].map { try #require(ContractReading.read(ComputerWork.self, $0.encoded), name(c)) }
