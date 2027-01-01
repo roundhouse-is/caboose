@@ -269,7 +269,7 @@ stateDiagram-v2
 | `ended` | Hollow `ENDED` | No (final card once) | Stopped permanently; **Watch again** or **Find replacement** |
 | `archived` | Under `Past` | No | Kept as 1-line trace or deleted |
 
-**Auto-end and `WatchStill` check-ins:** Flights and events end on `landed`, `cancelled`, or `ended` (or 24h past scheduled end). Games end on `final`. Open-ended watches use `WatchStill` check-ins after 3 months quiet (no verified update or drop) or 6 months old since start, showing a calm `"Still watching ...?"` check-in (`"Still want ...?"` for price watches) in notifications, **Your turn**, and watch detail with **Keep watching**, **Pause**, and **Stop**. Each check-in fires at most once per window (`stillAt` persisted), respecting quiet hours (`22:00-07:00`), folder lock / lock-screen redaction, and morning-notice deduplication.
+**Auto-end and `WatchStill` check-ins:** Flights and events end on `landed`, `cancelled`, or `ended` (or 24h past scheduled end). Games end on `final`. Open-ended watches use `WatchStill` check-ins after 3 months quiet (no verified update or drop) or 6 months old since start: standing watches show a calm `"Still watching ...?"` check-in in notifications, **Your turn**, and watch detail with **Keep watching**, **Pause**, and **Stop**, while existing price watches keep `"Still want ...?"` in **Your turn** with **Keep watching** and **Stop watching** (no separate notice). Each check-in fires at most once per window (`stillAt` persisted); standing-watch notices respect quiet hours (`22:00-07:00`), folder lock / lock-screen redaction, and morning-notice deduplication.
 
 ## Accepted decisions
 

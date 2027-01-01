@@ -14,7 +14,7 @@ Timetable opens on your day: what is booked and what waits for you, in one list 
 
 ## Watching
 
-When at least one [standing watch](standing-watch.md) exists, **Watching** appears between **Your turn** and **Runs** on both Android and iPhone (hidden when empty; still reachable from chat, a shared link, or `... -> Watches`). The top-bar `+` button stays **New run**, while **Add a watch** sits inside **Watching** and the pushed **All watches** screen.
+When at least one [standing](standing-watch.md) or [price](shopping.md#watches) watch exists, **Watching** appears between **Your turn** and **Runs** on both Android and iPhone (hidden when empty; still reachable from chat, a shared link, or `... -> Watches`). The top-bar `+` button stays **New run**, while **Add a watch** sits inside **Watching** and the pushed **All watches** screen.
 
 - **Your turn** shows watch items that need you (`ACTION`, `BLOCKED`, `FAILED`, price drops, and quiet or older **Still watching** check-ins) once, never repeated inside the **Watching** strip below it.
 - The **Watching** strip shows unread `FYI` updates (`NEW`) plus one summary count line (quiet, in **Your turn**, paused or past), **Add a watch**, and **All watches**.
