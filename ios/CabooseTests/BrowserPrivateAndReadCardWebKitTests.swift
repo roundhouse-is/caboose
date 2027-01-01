@@ -86,6 +86,98 @@ import WebKit
         withExtendedLifetime(s) {}
     }
 
+    @Test func privateTaskAcceptsServerSetCookieWithinTaskOnly() async throws {
+        let s = try StandIn()
+        s.on("/set-cookie") { _ in
+            .init(
+                type: "text/html; charset=utf-8",
+                headers: ["Set-Cookie": "sid=priv-1; Path=/"],
+                pieces: [Data("<title>Set</title><body><p>Set</p></body>".utf8)]
+            )
+        }
+        s.on("/check-cookie") { req in
+            let cookie = req.headers["cookie"] ?? ""
+            let shown = cookie.isEmpty ? "none" : cookie
+            let body = """
+            <title>Check</title><body>
+            <p>Header: \(shown)</p><p id="js"></p>
+            <script>document.getElementById('js').textContent = 'JS: ' + (document.cookie || 'none');</script>
+            </body>
+            """
+            return .init(type: "text/html; charset=utf-8", pieces: [Data(body.utf8)])
+        }
+        BrowserJar.prepare()
+        let jar = store()
+        let saved = try #require(HTTPCookie(properties: [
+            .domain: "127.0.0.1", .path: "/", .name: "saved", .value: "1",
+            .expires: Date.now.addingTimeInterval(3600)
+        ]))
+        #expect(await BrowserJar.setCookie(saved, within: Self.failure))
+        let t1 = BrowserTask(store: jar, privateTask: true)
+        let t2 = BrowserTask(store: jar, privateTask: true)
+        Browser.shared.adopt(t1)
+        Browser.shared.show(t1)
+        defer {
+            t1.closePage()
+            Browser.shared.drop(t1)
+            t2.closePage()
+            withExtendedLifetime(s) {}
+        }
+        do {
+            t1.begin()
+            _ = try await t1.open("\(s.url)/set-cookie")
+            let page1 = t1.page
+            #expect(t1.privateTask && !page1.isPersistent)
+            let setReq = try #require(s.requests.first { $0.path == "/set-cookie" })
+            #expect(!(setReq.headers["cookie"] ?? "").contains("saved=1"))
+
+            let check1 = try await t1.open("\(s.url)/check-cookie")
+            let checkReq1 = try #require(s.requests.last { $0.path == "/check-cookie" })
+            let header1 = checkReq1.headers["cookie"] ?? ""
+            #expect(header1.contains("sid=priv-1") && !header1.contains("saved=1"), "HEADER1:\(header1)")
+            #expect(check1.contains("Header: sid=priv-1") && check1.contains("JS: sid=priv-1"), "CHECK1:\(check1)")
+
+            // Release the desk slot while keeping t1's private page alive so t2 can check the same host.
+            t1.finish()
+            #expect(!page1.isDiscarded && t1.hasPage)
+            #expect(await !page1.cookieNames().isEmpty)
+
+            t2.begin()
+            let check2 = try await t2.open("\(s.url)/check-cookie?task=2")
+            let checkReq2 = try #require(s.requests.last { $0.path == "/check-cookie?task=2" })
+            let header2 = checkReq2.headers["cookie"] ?? ""
+            #expect(!header2.contains("sid=priv-1") && !header2.contains("saved=1"), "HEADER2:\(header2)")
+            #expect(!check2.contains("sid=priv-1"), "CHECK2:\(check2)")
+            t2.finish()
+
+            let persistentDuring = await BrowserJar.allCookies(within: Self.failure)
+            #expect(!persistentDuring.contains { $0.name == "sid" && $0.domain == "127.0.0.1" })
+            #expect(persistentDuring.contains { $0.name == "saved" && $0.value == "1" })
+
+            Browser.shared.hide()
+            #expect(t1.url.isEmpty && !t1.hasPage && page1.isDiscarded)
+            #expect(await page1.cookieNames().isEmpty)
+
+            t1.begin()
+            let after = try await t1.open("\(s.url)/check-cookie?task=after")
+            let nextPage = t1.page
+            #expect(nextPage !== page1 && nextPage.dataStore !== page1.dataStore && !nextPage.isPersistent)
+            let afterReq = try #require(s.requests.last { $0.path == "/check-cookie?task=after" })
+            let headerAfter = afterReq.headers["cookie"] ?? ""
+            #expect(!headerAfter.contains("sid=priv-1") && !headerAfter.contains("saved=1"), "AFTER:\(headerAfter)")
+            #expect(!after.contains("sid=priv-1"), "AFTER_PAGE:\(after)")
+            t1.finish()
+
+            let persistentAfter = await BrowserJar.allCookies(within: Self.failure)
+            #expect(!persistentAfter.contains { $0.name == "sid" && $0.domain == "127.0.0.1" })
+            #expect(persistentAfter.contains { $0.name == "saved" && $0.value == "1" })
+        } catch {
+            await jar.signOut("127.0.0.1")
+            throw error
+        }
+        await jar.signOut("127.0.0.1")
+    }
+
     @Test func quietReadRecordsCardAndOpensPrivatelyWithoutSavedSignIns() async throws {
         let s = try StandIn()
         fixture(s, "/fares", "<title>Fares</title><body><p>Day pass is 9.50.</p></body>")
