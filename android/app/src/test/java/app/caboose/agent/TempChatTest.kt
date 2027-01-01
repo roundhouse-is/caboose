@@ -11,7 +11,7 @@ import java.io.File
 class TempChatTest {
     @get:Rule val tmp = TemporaryFolder()
 
-    private val everything = Fixtures.builtins + MemTools.defs()
+    private val everything = Fixtures.builtins + MemTools.defs() + app.caboose.browser.BrowserTools.all + Fixtures.tool(app.caboose.notforme.NotForMeTool.NAME)
 
     @Test fun aTemporaryChatCarriesNoMemoryTool() {
         val names = TempChat.offer(everything, true).map { it.name }
