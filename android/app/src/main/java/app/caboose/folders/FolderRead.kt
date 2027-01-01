@@ -521,9 +521,10 @@ object FolderRead {
             val answer = kind == "step" && !m.isPaper && ((o["reply"] as? JsonPrimitive)?.let { it.booleanOrNull ?: (it.contentOrNull?.lowercase() in setOf("true", "yes")) } ?: false)
             val choices = FolderReply.clean(o["options"], m.text, answer)
             val spot = if (kind == "appointment") place(o, m.text) else null
+            val checkText = if (kind == BillPaper.KIND && label in BillPaper.INSURER_FIELDS) BillPaper.together(m, mails) else m.text
             FolderCheck.of(FolderEntry(folderId = m.folderId, kind = kind, label = label, words = words, value = if (kind in valued) paperDay else "",
                 who = if (kind == "step") { if (o.s("who").lowercase() in mine) "person" else "them" } else "", due = if (kind == "step") (o.s("last_day").ifEmpty { o.s("by") }).take(10).takeIf { FolderCheck.date(it) != null }.orEmpty() else "", quote = quote, source = if (said) FolderEntry.SAID else FolderEntry.MAIL, sourceId = m.id, at = m.at, plan = info,
-                reply = answer, options = FolderReply.encode(choices), place = TripPlace.text(spot)), m.text, zone, said)
+                reply = answer, options = FolderReply.encode(choices), place = TripPlace.text(spot)), checkText, zone, said)
                 ?.let { e -> if (e.doubt == FolderEntry.COMPARE && m.own && answered.isNotEmpty() && FolderCheck.picked(e, m.text, answered.map { it.mail.text to Instant.ofEpochMilli(it.mail.at).atZone(zone).toLocalDate() })) e.copy(doubt = "") else e }
         } ?: return null
         // An absence asks nothing and promises nothing: it only says that somebody is away, and who to go to instead.

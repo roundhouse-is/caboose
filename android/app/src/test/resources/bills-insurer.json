@@ -1,0 +1,669 @@
+{
+  "about": "Insurer partial share, unstated share, rejected math, currency mismatch, full-pay refund, companion mail quote, and legacy bill vectors (#452, #486). Invented names and amounts only. Shared across Android and iOS; owned by Android lanes.",
+  "today": "2026-12-30",
+  "extractions": [
+    {
+      "id": "lantern-law-legal-deductible",
+      "text": [
+        "Lantern Law",
+        "Invoice LL-408-B",
+        "Total due: 1,840.00 EUR",
+        "Due date: 2027-01-15",
+        "IBAN: DE89 3704 0044 0532 0130 00",
+        "ClearGuard Legal: Your deductible for this matter is 150.00 EUR. We pay the remaining sum directly to Lantern Law."
+      ],
+      "answer": {
+        "entries": [
+          {
+            "mail": "1",
+            "kind": "bill",
+            "label": "invoice",
+            "value": "Invoice",
+            "quote": "Total due: 1,840.00 EUR",
+            "payee": "Lantern Law",
+            "amount": "1840.00 EUR",
+            "currency": "EUR",
+            "due": "2027-01-15",
+            "number": "LL-408-B",
+            "account": "DE89 3704 0044 0532 0130 00",
+            "total_amount": "1840.00 EUR",
+            "insurer_involved": "true",
+            "insurer_name": "ClearGuard Legal",
+            "owner_share": "150.00 EUR",
+            "share_quote": "Your deductible for this matter is 150.00 EUR. We pay the remaining sum directly to Lantern Law."
+          }
+        ]
+      },
+      "expect": {
+        "payee": "Lantern Law",
+        "amount": "1840.00",
+        "currency": "EUR",
+        "totalAmount": "1840.00",
+        "insurerInvolved": true,
+        "insurerName": "ClearGuard Legal",
+        "shareStated": true,
+        "ownerShare": "150.00",
+        "ownerShareCurrency": "EUR",
+        "shareQuote": "Your deductible for this matter is 150.00 EUR. We pay the remaining sum directly to Lantern Law.",
+        "unstatedShare": false,
+        "shareCurrencyMismatch": false,
+        "insurerRest": "1690.00",
+        "paidFull": false,
+        "cashPaid": "",
+        "cashPaidCurrency": "",
+        "refundExpected": "",
+        "refundCurrency": "",
+        "refundInsurer": "",
+        "refundState": "",
+        "lock": false,
+        "section": ""
+      }
+    },
+    {
+      "id": "harbour-clinic-medical-copay-locked",
+      "text": [
+        "Harbour Clinic",
+        "Invoice HC-2026-91",
+        "Total: 420.00 EUR",
+        "Due date: 2027-01-20",
+        "IBAN: DE71 1102 2033 0123 4567 89",
+        "MediSafe Health: For diagnosis J06.9 (fee code 107), your co-pay is 40.00 EUR."
+      ],
+      "answer": {
+        "entries": [
+          {
+            "mail": "1",
+            "kind": "bill",
+            "label": "invoice",
+            "value": "Invoice",
+            "quote": "Total: 420.00 EUR",
+            "payee": "Harbour Clinic",
+            "amount": "420.00 EUR",
+            "currency": "EUR",
+            "due": "2027-01-20",
+            "number": "HC-2026-91",
+            "account": "DE71 1102 2033 0123 4567 89",
+            "total_amount": "420.00 EUR",
+            "insurer_involved": "true",
+            "insurer_name": "MediSafe Health",
+            "owner_share": "40.00 EUR",
+            "share_quote": "For diagnosis J06.9 (fee code 107), your co-pay is 40.00 EUR."
+          }
+        ]
+      },
+      "expect": {
+        "payee": "Harbour Clinic",
+        "amount": "420.00",
+        "currency": "EUR",
+        "totalAmount": "420.00",
+        "insurerInvolved": true,
+        "insurerName": "MediSafe Health",
+        "shareStated": true,
+        "ownerShare": "40.00",
+        "ownerShareCurrency": "EUR",
+        "shareQuote": "For diagnosis J06.9 (fee code 107), your co-pay is 40.00 EUR.",
+        "unstatedShare": false,
+        "shareCurrencyMismatch": false,
+        "insurerRest": "380.00",
+        "paidFull": false,
+        "cashPaid": "",
+        "cashPaidCurrency": "",
+        "refundExpected": "",
+        "refundCurrency": "",
+        "refundInsurer": "",
+        "refundState": "",
+        "lock": true,
+        "section": "medical"
+      }
+    },
+    {
+      "id": "riverbend-garage-german-excess",
+      "text": [
+        "Riverbend Garage",
+        "Rechnung RG-5501",
+        "Gesamtbetrag: 2.350,00 EUR",
+        "Zahlbar bis 2027-01-22",
+        "IBAN: DE89 3704 0044 0532 0130 00",
+        "Ihre Selbstbeteiligung beträgt 300,00 EUR. Den Restbetrag rechnet Roadway Cover direkt mit uns ab."
+      ],
+      "answer": {
+        "entries": [
+          {
+            "mail": "1",
+            "kind": "bill",
+            "label": "invoice",
+            "value": "Rechnung",
+            "quote": "Gesamtbetrag: 2.350,00 EUR",
+            "payee": "Riverbend Garage",
+            "amount": "2.350,00 EUR",
+            "currency": "EUR",
+            "due": "2027-01-22",
+            "number": "RG-5501",
+            "account": "DE89 3704 0044 0532 0130 00",
+            "total_amount": "2.350,00 EUR",
+            "insurer_involved": "true",
+            "insurer_name": "Roadway Cover",
+            "owner_share": "300,00 EUR",
+            "share_quote": "Ihre Selbstbeteiligung beträgt 300,00 EUR. Den Restbetrag rechnet Roadway Cover direkt mit uns ab."
+          }
+        ]
+      },
+      "expect": {
+        "payee": "Riverbend Garage",
+        "amount": "2350.00",
+        "currency": "EUR",
+        "totalAmount": "2350.00",
+        "insurerInvolved": true,
+        "insurerName": "Roadway Cover",
+        "shareStated": true,
+        "ownerShare": "300.00",
+        "ownerShareCurrency": "EUR",
+        "shareQuote": "Ihre Selbstbeteiligung beträgt 300,00 EUR. Den Restbetrag rechnet Roadway Cover direkt mit uns ab.",
+        "unstatedShare": false,
+        "shareCurrencyMismatch": false,
+        "insurerRest": "2050.00",
+        "paidFull": false,
+        "cashPaid": "",
+        "cashPaidCurrency": "",
+        "refundExpected": "",
+        "refundCurrency": "",
+        "refundInsurer": "",
+        "refundState": "",
+        "lock": false,
+        "section": ""
+      }
+    },
+    {
+      "id": "northgate-glass-insurer-pays-all",
+      "text": [
+        "Northgate Glass",
+        "Invoice NG-710",
+        "Total due: 980.00 EUR",
+        "Due date: 2027-01-18",
+        "IBAN: DE89 3704 0044 0532 0130 00",
+        "Your excess is 0.00 EUR. Roadway Cover pays 980.00 EUR directly to Northgate Glass."
+      ],
+      "answer": {
+        "entries": [
+          {
+            "mail": "1",
+            "kind": "bill",
+            "label": "invoice",
+            "value": "Invoice",
+            "quote": "Total due: 980.00 EUR",
+            "payee": "Northgate Glass",
+            "amount": "980.00 EUR",
+            "currency": "EUR",
+            "due": "2027-01-18",
+            "number": "NG-710",
+            "account": "DE89 3704 0044 0532 0130 00",
+            "total_amount": "980.00 EUR",
+            "insurer_involved": "true",
+            "insurer_name": "Roadway Cover",
+            "owner_share": "0.00 EUR",
+            "share_quote": "Your excess is 0.00 EUR. Roadway Cover pays 980.00 EUR directly to Northgate Glass."
+          }
+        ]
+      },
+      "expect": {
+        "payee": "Northgate Glass",
+        "amount": "980.00",
+        "currency": "EUR",
+        "totalAmount": "980.00",
+        "insurerInvolved": true,
+        "insurerName": "Roadway Cover",
+        "shareStated": true,
+        "ownerShare": "0.00",
+        "ownerShareCurrency": "EUR",
+        "shareQuote": "Your excess is 0.00 EUR. Roadway Cover pays 980.00 EUR directly to Northgate Glass.",
+        "unstatedShare": false,
+        "shareCurrencyMismatch": false,
+        "insurerRest": "980.00",
+        "paidFull": false,
+        "cashPaid": "",
+        "cashPaidCurrency": "",
+        "refundExpected": "",
+        "refundCurrency": "",
+        "refundInsurer": "",
+        "refundState": "",
+        "lock": false,
+        "section": ""
+      }
+    },
+    {
+      "id": "insurer-involved-no-stated-share",
+      "text": [
+        "Lantern Law",
+        "Invoice LL-409-C",
+        "Total due: 1,840.00 EUR",
+        "Due date: 2027-01-25",
+        "IBAN: DE89 3704 0044 0532 0130 00",
+        "ClearGuard Legal is reviewing claim 409-C; your share is not stated yet."
+      ],
+      "answer": {
+        "entries": [
+          {
+            "mail": "1",
+            "kind": "bill",
+            "label": "invoice",
+            "value": "Invoice",
+            "quote": "Total due: 1,840.00 EUR",
+            "payee": "Lantern Law",
+            "amount": "1840.00 EUR",
+            "currency": "EUR",
+            "due": "2027-01-25",
+            "number": "LL-409-C",
+            "account": "DE89 3704 0044 0532 0130 00",
+            "total_amount": "1840.00 EUR",
+            "insurer_involved": "true",
+            "insurer_name": "ClearGuard Legal",
+            "share_quote": "ClearGuard Legal is reviewing claim 409-C; your share is not stated yet."
+          }
+        ]
+      },
+      "expect": {
+        "payee": "Lantern Law",
+        "amount": "1840.00",
+        "currency": "EUR",
+        "totalAmount": "1840.00",
+        "insurerInvolved": true,
+        "insurerName": "ClearGuard Legal",
+        "shareStated": false,
+        "ownerShare": "",
+        "ownerShareCurrency": "",
+        "shareQuote": "ClearGuard Legal is reviewing claim 409-C; your share is not stated yet.",
+        "unstatedShare": true,
+        "shareCurrencyMismatch": false,
+        "insurerRest": "",
+        "paidFull": false,
+        "cashPaid": "",
+        "cashPaidCurrency": "",
+        "refundExpected": "",
+        "refundCurrency": "",
+        "refundInsurer": "",
+        "refundState": "",
+        "lock": false,
+        "section": ""
+      }
+    },
+    {
+      "id": "reject-unstated-percentage-computed-math",
+      "text": [
+        "Lantern Law",
+        "Invoice LL-410-D",
+        "Total due: 1,840.00 EUR",
+        "Due date: 2027-01-25",
+        "IBAN: DE89 3704 0044 0532 0130 00",
+        "ClearGuard Legal covers 80% of this bill. You pay 20%."
+      ],
+      "answer": {
+        "entries": [
+          {
+            "mail": "1",
+            "kind": "bill",
+            "label": "invoice",
+            "value": "Invoice",
+            "quote": "Total due: 1,840.00 EUR",
+            "payee": "Lantern Law",
+            "amount": "1840.00 EUR",
+            "currency": "EUR",
+            "due": "2027-01-25",
+            "number": "LL-410-D",
+            "account": "DE89 3704 0044 0532 0130 00",
+            "total_amount": "1840.00 EUR",
+            "insurer_involved": "true",
+            "insurer_name": "ClearGuard Legal",
+            "owner_share": "368.00 EUR",
+            "share_quote": "ClearGuard Legal covers 80% of this bill. You pay 20%."
+          }
+        ]
+      },
+      "expect": {
+        "payee": "Lantern Law",
+        "amount": "1840.00",
+        "currency": "EUR",
+        "totalAmount": "1840.00",
+        "insurerInvolved": true,
+        "insurerName": "ClearGuard Legal",
+        "shareStated": false,
+        "ownerShare": "",
+        "ownerShareCurrency": "",
+        "shareQuote": "ClearGuard Legal covers 80% of this bill. You pay 20%.",
+        "unstatedShare": true,
+        "shareCurrencyMismatch": false,
+        "insurerRest": "",
+        "paidFull": false,
+        "cashPaid": "",
+        "cashPaidCurrency": "",
+        "refundExpected": "",
+        "refundCurrency": "",
+        "refundInsurer": "",
+        "refundState": "",
+        "lock": false,
+        "section": ""
+      }
+    },
+    {
+      "id": "reject-percentage-as-owner-share",
+      "text": [
+        "Lantern Law",
+        "Invoice LL-410-E",
+        "Total due: 1,840.00 EUR",
+        "Due date: 2027-01-25",
+        "IBAN: DE89 3704 0044 0532 0130 00",
+        "ClearGuard Legal covers 80% of this bill. You pay 20%."
+      ],
+      "answer": {
+        "entries": [
+          {
+            "mail": "1",
+            "kind": "bill",
+            "label": "invoice",
+            "value": "Invoice",
+            "quote": "Total due: 1,840.00 EUR",
+            "payee": "Lantern Law",
+            "amount": "1840.00 EUR",
+            "currency": "EUR",
+            "due": "2027-01-25",
+            "number": "LL-410-E",
+            "account": "DE89 3704 0044 0532 0130 00",
+            "total_amount": "1840.00 EUR",
+            "insurer_involved": "true",
+            "insurer_name": "ClearGuard Legal",
+            "owner_share": "20.00 EUR",
+            "share_quote": "ClearGuard Legal covers 80% of this bill. You pay 20%."
+          }
+        ]
+      },
+      "expect": {
+        "payee": "Lantern Law",
+        "amount": "1840.00",
+        "currency": "EUR",
+        "totalAmount": "1840.00",
+        "insurerInvolved": true,
+        "insurerName": "ClearGuard Legal",
+        "shareStated": false,
+        "ownerShare": "",
+        "ownerShareCurrency": "",
+        "shareQuote": "ClearGuard Legal covers 80% of this bill. You pay 20%.",
+        "unstatedShare": true,
+        "shareCurrencyMismatch": false,
+        "insurerRest": "",
+        "paidFull": false,
+        "cashPaid": "",
+        "cashPaidCurrency": "",
+        "refundExpected": "",
+        "refundCurrency": "",
+        "refundInsurer": "",
+        "refundState": "",
+        "lock": false,
+        "section": ""
+      }
+    },
+    {
+      "id": "currency-mismatch-no-subtraction",
+      "text": [
+        "Lantern Law",
+        "Invoice LL-411-F",
+        "Total due: 1,840.00 EUR",
+        "Due date: 2027-01-28",
+        "IBAN: DE89 3704 0044 0532 0130 00",
+        "ClearGuard Legal: Your deductible for this matter is 150.00 USD."
+      ],
+      "answer": {
+        "entries": [
+          {
+            "mail": "1",
+            "kind": "bill",
+            "label": "invoice",
+            "value": "Invoice",
+            "quote": "Total due: 1,840.00 EUR",
+            "payee": "Lantern Law",
+            "amount": "1840.00 EUR",
+            "currency": "EUR",
+            "due": "2027-01-28",
+            "number": "LL-411-F",
+            "account": "DE89 3704 0044 0532 0130 00",
+            "total_amount": "1840.00 EUR",
+            "insurer_involved": "true",
+            "insurer_name": "ClearGuard Legal",
+            "owner_share": "150.00 USD",
+            "share_quote": "Your deductible for this matter is 150.00 USD."
+          }
+        ]
+      },
+      "expect": {
+        "payee": "Lantern Law",
+        "amount": "1840.00",
+        "currency": "EUR",
+        "totalAmount": "1840.00",
+        "insurerInvolved": true,
+        "insurerName": "ClearGuard Legal",
+        "shareStated": true,
+        "ownerShare": "150.00",
+        "ownerShareCurrency": "USD",
+        "shareQuote": "Your deductible for this matter is 150.00 USD.",
+        "unstatedShare": false,
+        "shareCurrencyMismatch": true,
+        "insurerRest": "",
+        "paidFull": false,
+        "cashPaid": "",
+        "cashPaidCurrency": "",
+        "refundExpected": "",
+        "refundCurrency": "",
+        "refundInsurer": "",
+        "refundState": "",
+        "lock": false,
+        "section": ""
+      }
+    },
+    {
+      "id": "reject-hallucinated-share-currency",
+      "text": [
+        "Lantern Law",
+        "Invoice LL-412-G",
+        "Total due: 1,840.00 EUR",
+        "Due date: 2027-01-28",
+        "IBAN: DE89 3704 0044 0532 0130 00",
+        "ClearGuard Legal: Your deductible for this matter is 150.00 EUR."
+      ],
+      "answer": {
+        "entries": [
+          {
+            "mail": "1",
+            "kind": "bill",
+            "label": "invoice",
+            "value": "Invoice",
+            "quote": "Total due: 1,840.00 EUR",
+            "payee": "Lantern Law",
+            "amount": "1840.00 EUR",
+            "currency": "EUR",
+            "due": "2027-01-28",
+            "number": "LL-412-G",
+            "account": "DE89 3704 0044 0532 0130 00",
+            "total_amount": "1840.00 EUR",
+            "insurer_involved": "true",
+            "insurer_name": "ClearGuard Legal",
+            "owner_share": "150.00 USD",
+            "share_quote": "Your deductible for this matter is 150.00 EUR."
+          }
+        ]
+      },
+      "expect": {
+        "payee": "Lantern Law",
+        "amount": "1840.00",
+        "currency": "EUR",
+        "totalAmount": "1840.00",
+        "insurerInvolved": true,
+        "insurerName": "ClearGuard Legal",
+        "shareStated": false,
+        "ownerShare": "",
+        "ownerShareCurrency": "",
+        "shareQuote": "Your deductible for this matter is 150.00 EUR.",
+        "unstatedShare": true,
+        "shareCurrencyMismatch": false,
+        "insurerRest": "",
+        "paidFull": false,
+        "cashPaid": "",
+        "cashPaidCurrency": "",
+        "refundExpected": "",
+        "refundCurrency": "",
+        "refundInsurer": "",
+        "refundState": "",
+        "lock": false,
+        "section": ""
+      }
+    },
+    {
+      "id": "cedar-physio-paid-full-refund-expected",
+      "text": [
+        "Cedar Physio",
+        "Paid invoice CP-2026-42",
+        "Total paid: 420.00 EUR",
+        "Paid on 2026-12-28",
+        "You paid 420.00 EUR in full. Expected refund from MediSafe Health: 336.00 EUR."
+      ],
+      "answer": {
+        "entries": [
+          {
+            "mail": "1",
+            "kind": "bill",
+            "label": "paid_invoice",
+            "value": "Paid invoice",
+            "quote": "Total paid: 420.00 EUR",
+            "payee": "Cedar Physio",
+            "amount": "420.00 EUR",
+            "currency": "EUR",
+            "paid_day": "2026-12-28",
+            "number": "CP-2026-42",
+            "total_amount": "420.00 EUR",
+            "insurer_involved": "true",
+            "paid_full": "true",
+            "cash_paid": "420.00 EUR",
+            "refund_expected": "336.00 EUR",
+            "refund_insurer": "MediSafe Health",
+            "refund_quote": "You paid 420.00 EUR in full. Expected refund from MediSafe Health: 336.00 EUR.",
+            "refund_state": "expected"
+          }
+        ]
+      },
+      "expect": {
+        "payee": "Cedar Physio",
+        "amount": "420.00",
+        "currency": "EUR",
+        "totalAmount": "420.00",
+        "insurerInvolved": true,
+        "insurerName": "",
+        "shareStated": false,
+        "ownerShare": "",
+        "ownerShareCurrency": "",
+        "shareQuote": "",
+        "unstatedShare": false,
+        "shareCurrencyMismatch": false,
+        "insurerRest": "",
+        "paidFull": true,
+        "cashPaid": "420.00",
+        "cashPaidCurrency": "EUR",
+        "refundExpected": "336.00",
+        "refundCurrency": "EUR",
+        "refundInsurer": "MediSafe Health",
+        "refundState": "expected",
+        "lock": true,
+        "section": "medical"
+      }
+    },
+    {
+      "id": "cedar-physio-paid-full-refund-unstated-percentage",
+      "text": [
+        "Cedar Physio",
+        "Paid invoice CP-2026-43",
+        "Total paid: 420.00 EUR",
+        "Paid on 2026-12-28",
+        "You paid 420.00 EUR in full. MediSafe Health typically refunds 80%."
+      ],
+      "answer": {
+        "entries": [
+          {
+            "mail": "1",
+            "kind": "bill",
+            "label": "paid_invoice",
+            "value": "Paid invoice",
+            "quote": "Total paid: 420.00 EUR",
+            "payee": "Cedar Physio",
+            "amount": "420.00 EUR",
+            "currency": "EUR",
+            "paid_day": "2026-12-28",
+            "number": "CP-2026-43",
+            "total_amount": "420.00 EUR",
+            "insurer_involved": "true",
+            "paid_full": "true",
+            "cash_paid": "420.00 EUR",
+            "refund_expected": "336.00 EUR",
+            "refund_insurer": "MediSafe Health",
+            "refund_quote": "You paid 420.00 EUR in full. MediSafe Health typically refunds 80%.",
+            "refund_state": "expected"
+          }
+        ]
+      },
+      "expect": {
+        "payee": "Cedar Physio",
+        "amount": "420.00",
+        "currency": "EUR",
+        "totalAmount": "420.00",
+        "insurerInvolved": true,
+        "insurerName": "",
+        "shareStated": false,
+        "ownerShare": "",
+        "ownerShareCurrency": "",
+        "shareQuote": "",
+        "unstatedShare": false,
+        "shareCurrencyMismatch": false,
+        "insurerRest": "",
+        "paidFull": true,
+        "cashPaid": "420.00",
+        "cashPaidCurrency": "EUR",
+        "refundExpected": "",
+        "refundCurrency": "",
+        "refundInsurer": "MediSafe Health",
+        "refundState": "unstated",
+        "lock": true,
+        "section": "medical"
+      }
+    }
+  ],
+  "legacy": [
+    {
+      "id": "legacy-plain-bill-unchanged",
+      "json": {
+        "payee": "Stromwerk Beispiel",
+        "amount": "84.00",
+        "currency": "EUR",
+        "due": "2026-12-30",
+        "number": "R-100"
+      },
+      "expect": {
+        "wholeBill": "84.00",
+        "totalAmount": "",
+        "ownerShare": "",
+        "ownerShareCurrency": "",
+        "shareQuote": "",
+        "shareSourceMail": 0,
+        "insurerInvolved": false,
+        "shareStated": false,
+        "insurerName": "",
+        "unstatedShare": false,
+        "shareCurrencyMismatch": false,
+        "insurerRest": "",
+        "paidFull": false,
+        "cashPaid": "",
+        "cashPaidCurrency": "",
+        "refundExpected": "",
+        "refundCurrency": "",
+        "refundInsurer": "",
+        "refundQuote": "",
+        "refundSourceMail": 0,
+        "refundState": ""
+      }
+    }
+  ]
+}

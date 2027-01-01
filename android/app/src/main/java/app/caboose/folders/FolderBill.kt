@@ -86,7 +86,63 @@ object FolderBill {
         /** True when this bill is known or marked to be paid by auto-pay / direct debit. */
         val autoPay: Boolean = false,
         /** True when a direct debit or auto-pay charge failed, bounced, or was declined. Bounces to To pay next. */
-        val autoPayFailed: Boolean = false) {
+        val autoPayFailed: Boolean = false,
+        /** Whole bill sum when an insurer/co-pay split or full-pay refund applies; blank on legacy bills (use [wholeBill]). */
+        val totalAmount: String = "",
+        /** Explicitly stated share the person pays (deductible, excess, Selbstbeteiligung, co-pay, retainer). Never inferred or calculated, and never reused for refunds. */
+        val ownerShare: String = "",
+        /** Currency code of [ownerShare] as explicitly stated on the source text. */
+        val ownerShareCurrency: String = "",
+        /** Verbatim sentence from the paper or mail stating [ownerShare] or insurer involvement. */
+        val shareQuote: String = "",
+        /** Source [FolderMail.id] that states [ownerShare] or insurer involvement (0 when unknown or not stated). */
+        val shareSourceMail: Long = 0,
+        /** True when a mail or paper indicates an insurer/third-party payer or deductible/excess/co-pay/retainer clause is involved. */
+        val insurerInvolved: Boolean = false,
+        /** True only when [ownerShare] was explicitly stated and verified against [shareQuote]. */
+        val shareStated: Boolean = false,
+        /** Name of the insurer involved when printed on the paper or mail, else blank. */
+        val insurerName: String = "",
+        /** True when the person paid the full bill upfront and expects an insurer refund. Stored separately from partial share fields. */
+        val paidFull: Boolean = false,
+        /** Full cash amount paid upfront when [paidFull] is true. Never mixed with [ownerShare] or [refundExpected]. */
+        val cashPaid: String = "",
+        /** Currency code of [cashPaid]. */
+        val cashPaidCurrency: String = "",
+        /** Expected refund amount from the insurer when explicitly stated. Never reuses [ownerShare]. */
+        val refundExpected: String = "",
+        /** Currency code of [refundExpected]. */
+        val refundCurrency: String = "",
+        /** Insurer name expected to issue the refund, else blank. */
+        val refundInsurer: String = "",
+        /** Verbatim sentence stating the full-payment/refund expectation. */
+        val refundQuote: String = "",
+        /** Source [FolderMail.id] that states the refund expectation (0 when unknown or not stated). */
+        val refundSourceMail: Long = 0,
+        /** Refund lifecycle state: blank (none), [REFUND_EXPECTED], [REFUND_UNSTATED], or [REFUND_RECEIVED]. */
+        val refundState: String = "") {
+        /** Whole bill sum: [totalAmount] when set, else [amount] (keeps legacy bills unchanged). */
+        val wholeBill: String get() = totalAmount.ifEmpty { amount }
+        /** True when an insurer/clause is involved and no verified owner share sum is stated (and not a paid-full refund case). */
+        val unstatedShare: Boolean get() = insurerInvolved && !shareStated && !paidFull && refundState.isEmpty()
+        /** True when both whole bill and stated owner share have explicit, differing currencies. */
+        val shareCurrencyMismatch: Boolean get() = shareStated && currency.isNotEmpty() && ownerShareCurrency.isNotEmpty() && !currency.equals(ownerShareCurrency, ignoreCase = true)
+        /**
+         * Computed insurer rest when [shareStated] is true, both [wholeBill] and [ownerShare] parse as cents,
+         * both currencies are non-empty and match, and owner share does not exceed whole bill.
+         * Never subtracts across currencies or invents a sum; returns blank otherwise.
+         */
+        val insurerRest: String get() {
+            if (!shareStated || currency.isEmpty() || ownerShareCurrency.isEmpty() || !currency.equals(ownerShareCurrency, ignoreCase = true)) return ""
+            val totalCents = BillTotals.cents(wholeBill) ?: return ""
+            val shareCents = BillTotals.cents(ownerShare) ?: return ""
+            if (shareCents > totalCents) return ""
+            return BillJoin.money(totalCents - shareCents)
+        }
+        /** Returns [shareQuote] only when unlocked, so locked medical bills keep treatment/diagnosis sentences hidden. */
+        fun visibleShareQuote(locked: Boolean): String = if (locked) "" else shareQuote
+        /** Returns [refundQuote] only when unlocked, so locked medical bills keep treatment/diagnosis sentences hidden. */
+        fun visibleRefundQuote(locked: Boolean): String = if (locked) "" else refundQuote
         /** Whom the bill is from, as it is shown. */
         val from: String get() = named.ifEmpty { payee }
         /** All the ways to pay that stand on it, the best first: [ACCOUNT], [CODE], [LINK], and always [PAPER]. */
@@ -117,6 +173,9 @@ object FolderBill {
     const val AMOUNT = "amount"; const val DAY = "day"
     /** The reasons of [Info.why], besides [Bill.CREDIT], [Bill.COLLECTED], [Bill.SEVERAL] and [ACCOUNT]: two readings with other sums or currencies, a paper with several totals, and one with other sums that the one to pay does not explain, or with something paid before. */
     const val READINGS = "readings"; const val CURRENCY = "currency"; const val TOTALS = "totals"; const val SUMS = "sums"
+    /** Refund lifecycle states stored in [Info.refundState], kept separate from partial share fields. */
+    const val REFUND_EXPECTED = "expected"; const val REFUND_UNSTATED = "unstated"; const val REFUND_RECEIVED = "received"
+    val refundStates = setOf(REFUND_EXPECTED, REFUND_UNSTATED, REFUND_RECEIVED)
     const val NO_ACCOUNT = "No account on the paper"
     private val list = kotlinx.serialization.builtins.ListSerializer(kotlinx.serialization.serializer<String>())
     /** The codes of a paper as [FolderMail.codes] keeps them. An empty list says that there are none, a blank text that nobody looked. */
@@ -311,9 +370,34 @@ object FolderBill {
         fits(a.currency, b.currency) && fits(BillJoin.key(a.number), BillJoin.key(b.number)) && fits(BillJoin.key(a.reference), BillJoin.key(b.reference)) && fits(a.due, b.due) && fits(a.account, b.account) && fits(a.treated, b.treated) && fits(a.doctor, b.doctor) &&
         (BillJoin.sender(a, b) || a.payee.isEmpty() || b.payee.isEmpty())
     /** [i] with what only its twin [b] says. A sum that one of them is sure of needs no look. */
-    fun filled(i: Info, b: Info): Info = i.copy(payee = i.payee.ifEmpty { b.payee }, named = i.named.ifEmpty { b.named }, currency = i.currency.ifEmpty { b.currency }, number = i.number.ifEmpty { b.number }, reference = i.reference.ifEmpty { b.reference }, account = i.account.ifEmpty { b.account },
-        due = i.due.ifEmpty { b.due }, counted = if (i.due.isEmpty()) b.counted else i.counted, noDay = i.noDay && b.due.isEmpty(), check = i.check && b.check, why = if (b.check) i.why else "", doctor = i.doctor.ifEmpty { b.doctor }, treated = i.treated.ifEmpty { b.treated },
-        codes = (i.codes + b.codes).distinct(), link = i.link.ifEmpty { b.link }, parts = i.parts.ifEmpty { b.parts }, pdfHash = i.pdfHash.ifEmpty { b.pdfHash }, txnId = i.txnId.ifEmpty { b.txnId }, paymentMethod = i.paymentMethod.ifEmpty { b.paymentMethod }, autoPay = i.autoPay || b.autoPay, autoPayFailed = i.autoPayFailed || b.autoPayFailed, held = i.held?.let { h -> if (h.due.isEmpty()) h.copy(due = b.due, counted = b.counted) else h })
+    fun filled(i: Info, b: Info): Info {
+        val copyShare = !i.shareStated && b.shareStated && !i.paidFull && i.refundState.isEmpty()
+        val iRefund = i.paidFull || i.refundState.isNotEmpty()
+        val bRefund = b.paidFull || b.refundState.isNotEmpty()
+        val copyRefund = !iRefund && bRefund && !i.shareStated
+        val copyCash = i.cashPaid.isEmpty() && b.cashPaid.isNotEmpty() && !i.shareStated && (i.paidFull || copyRefund)
+        return i.copy(payee = i.payee.ifEmpty { b.payee }, named = i.named.ifEmpty { b.named }, currency = i.currency.ifEmpty { b.currency }, number = i.number.ifEmpty { b.number }, reference = i.reference.ifEmpty { b.reference }, account = i.account.ifEmpty { b.account },
+            due = i.due.ifEmpty { b.due }, counted = if (i.due.isEmpty()) b.counted else i.counted, noDay = i.noDay && b.due.isEmpty(), check = i.check && b.check, why = if (b.check) i.why else "", doctor = i.doctor.ifEmpty { b.doctor }, treated = i.treated.ifEmpty { b.treated },
+            codes = (i.codes + b.codes).distinct(), link = i.link.ifEmpty { b.link }, parts = i.parts.ifEmpty { b.parts }, pdfHash = i.pdfHash.ifEmpty { b.pdfHash }, txnId = i.txnId.ifEmpty { b.txnId }, paymentMethod = i.paymentMethod.ifEmpty { b.paymentMethod }, autoPay = i.autoPay || b.autoPay, autoPayFailed = i.autoPayFailed || b.autoPayFailed,
+            totalAmount = i.totalAmount.ifEmpty { b.totalAmount },
+            insurerInvolved = i.insurerInvolved || b.insurerInvolved,
+            insurerName = i.insurerName.ifEmpty { b.insurerName },
+            ownerShare = if (copyShare) b.ownerShare else i.ownerShare,
+            ownerShareCurrency = if (copyShare) b.ownerShareCurrency else i.ownerShareCurrency,
+            shareQuote = if (copyShare) b.shareQuote else if (i.shareQuote.isEmpty() && !iRefund && !copyRefund) b.shareQuote else i.shareQuote,
+            shareSourceMail = if (copyShare) b.shareSourceMail else if (i.shareQuote.isEmpty() && !iRefund && !copyRefund && b.shareQuote.isNotEmpty()) b.shareSourceMail else i.shareSourceMail,
+            shareStated = i.shareStated || copyShare,
+            paidFull = i.paidFull || (copyRefund && b.paidFull),
+            cashPaid = if (copyCash) b.cashPaid else i.cashPaid,
+            cashPaidCurrency = if (copyCash) b.cashPaidCurrency else i.cashPaidCurrency,
+            refundExpected = if (copyRefund) b.refundExpected else i.refundExpected,
+            refundCurrency = if (copyRefund) b.refundCurrency else i.refundCurrency,
+            refundInsurer = if (copyRefund) b.refundInsurer else i.refundInsurer,
+            refundQuote = if (copyRefund) b.refundQuote else i.refundQuote,
+            refundSourceMail = if (copyRefund) b.refundSourceMail else i.refundSourceMail,
+            refundState = if (copyRefund) b.refundState else i.refundState,
+            held = i.held?.let { h -> if (h.due.isEmpty()) h.copy(due = b.due, counted = b.counted) else h })
+    }
     /**
      * The place in [bills], all that came with one mail, of the one that is the bill [of] of that mail: the only one with its number, else the only
      * one with its sum. Null when none or several fit, and when they add up to its sum: then the mail was about all of them. With [paid] a
@@ -401,6 +485,32 @@ object FolderBill {
         val due = bill.due?.let(LocalDate::parse)
         val visit = BillVisit.of(model, paper.id); val said = BillJoin.read(model, paper.id); val subs = BillSubs.read(model, paper.id, paper.sender)
         val why = if (saidPaper?.kind in BillPaper.settled) "" else if (saidPaper?.doubted == true) PAID else reason(paper.text, codes(paper), bill.amount.orEmpty(), bill.currency.orEmpty(), server = saidPaper != null && BillMail.splitMoney(saidPaper.amount.value).first.isNotEmpty())
+        val isInsurerCase = saidPaper?.let { it.insurerInvolved || it.shareStated || it.paidFull || it.refundState.isNotEmpty() } == true
+        val refundFlow = saidPaper != null && (saidPaper.paidFull || saidPaper.refundState.isNotEmpty())
+        val totalSplit = saidPaper?.totalAmount?.value.orEmpty().let { BillMail.normalizeAmount(it).orEmpty() }
+        val totalAmt = totalSplit.ifEmpty { if (isInsurerCase) bill.amount.orEmpty() else "" }
+        val shareOk = saidPaper != null && saidPaper.shareStated && !refundFlow
+        val shareAmount = if (shareOk) BillMail.normalizeAmount(saidPaper!!.ownerShare.value).orEmpty() else ""
+        val shareStated = shareOk && shareAmount.isNotEmpty()
+        val shareCur = if (shareStated) saidPaper!!.shareCurrency.value.trim().uppercase() else ""
+        val shareQuoteStr = if (shareStated || (saidPaper?.insurerInvolved == true && !refundFlow)) saidPaper!!.shareQuote else ""
+        val shareSrc = if (shareQuoteStr.isNotEmpty()) {
+            if (FolderCheck.find(paper.text, shareQuoteStr) != null || paper.part == 0L) paper.id else paper.part
+        } else 0L
+        val cashAmount = if (refundFlow) BillMail.normalizeAmount(saidPaper!!.cashPaid.value).orEmpty().ifEmpty {
+            if (saidPaper.kind in setOf(BillPaper.RECEIPT, BillPaper.PAID)) bill.amount.orEmpty() else ""
+        } else ""
+        val cashCur = if (refundFlow) {
+            if (saidPaper!!.cashPaid.value.isNotEmpty()) saidPaper.cashPaidCurrency.value.trim().uppercase()
+            else if (cashAmount.isNotEmpty()) bill.currency.orEmpty().trim().uppercase()
+            else ""
+        } else ""
+        val refundAmt = if (refundFlow) BillMail.normalizeAmount(saidPaper!!.refundExpected.value).orEmpty() else ""
+        val refundCur = if (refundFlow && refundAmt.isNotEmpty()) saidPaper!!.refundCurrency.value.trim().uppercase() else ""
+        val refundQuoteStr = if (refundFlow) saidPaper!!.refundQuote else ""
+        val refundSrc = if (refundQuoteStr.isNotEmpty()) {
+            if (FolderCheck.find(paper.text, refundQuoteStr) != null || paper.part == 0L) paper.id else paper.part
+        } else 0L
         val info = Info(bill.payee.orEmpty(), bill.amount.orEmpty(), bill.currency.orEmpty(), bill.due.orEmpty(), bill.marks.due == Mark.counted, bill.account.orEmpty(), bill.reference.orEmpty(), check = why.isNotEmpty(), why = why,
             noPay = if (saidPaper?.kind in BillPaper.settled) "" else if (saidPaper?.doubted == true) PAID else BillRead.noPay(paper.text),
             doctor = visit?.doctor.orEmpty(), treated = visit?.day.orEmpty(),
@@ -412,7 +522,24 @@ object FolderBill {
             txnId = if (saidPaper?.kind in setOf(BillPaper.RECEIPT, BillPaper.PAID)) BillPaper.extractTxnId(paper.text) else "",
             paymentMethod = BillCategories.extractMethod(paper.text),
             autoPay = saidPaper?.kind == BillPaper.DEBIT,
-            autoPayFailed = BillCategories.isFailedDebit(paper.text))
+            autoPayFailed = BillCategories.isFailedDebit(paper.text),
+            totalAmount = totalAmt,
+            ownerShare = if (shareStated) shareAmount else "",
+            ownerShareCurrency = shareCur,
+            shareQuote = shareQuoteStr,
+            shareSourceMail = shareSrc,
+            insurerInvolved = isInsurerCase,
+            shareStated = shareStated,
+            insurerName = saidPaper?.insurerName?.value.orEmpty().let(::who),
+            paidFull = refundFlow && saidPaper!!.paidFull,
+            cashPaid = cashAmount,
+            cashPaidCurrency = cashCur,
+            refundExpected = refundAmt,
+            refundCurrency = refundCur,
+            refundInsurer = if (refundFlow) who(saidPaper!!.refundInsurer.value) else "",
+            refundQuote = refundQuoteStr,
+            refundSourceMail = refundSrc,
+            refundState = if (refundFlow) saidPaper!!.refundState else "")
         fun entry(kind: String, label: String, words: String, quote: String, value: String = "", who: String = "", due: String = "", plan: String = "") =
             FolderEntry(folderId = paper.folderId, kind = kind, label = label, who = who, words = words, value = value, due = due, quote = quote, source = FolderEntry.MAIL, sourceId = paper.id, at = paper.at, plan = plan)
         val step = entry("step", PAY, pay(info), quote(lines, due, bill.amount), who = "person", due = bill.due.orEmpty(), plan = json.encodeToString(Info.serializer(), info))
