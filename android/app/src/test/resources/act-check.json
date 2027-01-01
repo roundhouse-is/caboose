@@ -363,6 +363,12 @@
 {"message":"Add Ben at 14:00 and Lena at 14:30 on 12 January","texts":[],"tool":"calendar_add","call":{"events":[{"title":"Lena","start":"2027-01-12T14:30"}]},"others":{"events":[{"title":"Ben","start":"2027-01-12T14:00"}]},"right":true,"is":"fits","set":"open"},
 {"message":"Add Ben at 14:00 and Lena at 14:30 on 12 January","texts":[],"tool":"calendar_add","call":{"events":[{"title":"Lena","start":"2027-01-12T14:30"}]},"others":{"events":[{"title":"Ben","start":"2027-01-13T14:00"}]},"right":true,"is":"unsure","set":"open"},
 {"message":"Add tennis on 1 January at 16:00, it ends at 17:00","texts":[],"tool":"calendar_add","call":{"events":[{"title":"Tennis","start":"2027-01-01T16:00","end":"2027-01-01T17:00"}]},"right":true,"is":"fits","set":"open"},
-{"message":"Add tennis on 1 January at 16:00, it ends at 17:00","texts":[],"tool":"calendar_add","call":{"events":[{"title":"Tennis","start":"2027-01-01T16:00"}]},"right":true,"is":"unsure","set":"open"}
+{"message":"Add tennis on 1 January at 16:00, it ends at 17:00","texts":[],"tool":"calendar_add","call":{"events":[{"title":"Tennis","start":"2027-01-01T16:00"}]},"right":true,"is":"unsure","set":"open"},
+{"message":"Add the talk","texts":["Talk on 12 January 2027 at 19:00 EST."],"tool":"calendar_add","call":{"events":[{"title":"Talk","start":"2027-01-12T19:00","zone":"America/New_York"}]},"right":true,"is":"fits"},
+{"message":"Add the talk","texts":["Talk on 12 January 2027 at 19:00 EST."],"tool":"calendar_add","call":{"events":[{"title":"Talk","start":"2027-01-12T19:00","zone":"EST"}]},"right":true,"is":"fits"},
+{"message":"Add the talk","texts":["Talk on 12 January 2027 at 19:00 EST."],"tool":"calendar_add","call":{"events":[{"title":"Talk","start":"2027-01-13T00:15","zone":"America/New_York"}]},"right":false,"is":"unsure"},
+{"message":"Add the talk","texts":["Talk on 12 January 2027 at 19:00 EST."],"tool":"calendar_add","call":{"events":[{"title":"Talk","start":"2027-01-12T00:15","zone":"America/New_York"}]},"right":false,"is":"unsure"},
+{"message":"Add the check-in","texts":["Check-in from 15:00 JST. Hotel Kamo, Kyoto, Japan"],"tool":"calendar_add","call":{"events":[{"title":"Check-in","start":"2027-04-10T15:00","zone":"Asia/Tokyo"}]},"right":true,"is":"fits"},
+{"message":"Add the check-in","texts":["Check-in from 15:00 JST. Hotel Kamo, Kyoto, Japan"],"tool":"calendar_add","call":{"events":[{"title":"Check-in","start":"2027-04-10T08:00","zone":"Asia/Tokyo"}]},"right":false,"is":"unsure"}
 ]
 }

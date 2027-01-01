@@ -10,6 +10,7 @@ import app.caboose.net.Scored
 import app.caboose.remind.Reminders
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -25,8 +26,8 @@ import java.util.Locale
  * the same, and both read `act-check.json`. See docs/architecture/self-check.md.
  */
 object ActCheck {
-    /** Something that is to be set. [end] is null when the call has none, and [open] says that it could have one: an event then gets an hour. */
-    data class Act(val title: String, val day: LocalDate, val start: LocalTime?, val end: LocalTime? = null, val last: LocalDate = day, val open: Boolean = false)
+    /** Something that is to be set. [end] is null when the call has none, [open] says that it could have one (an event then gets an hour), and [zoned] says an explicit zone keeps times as written wall-clock hours. */
+    data class Act(val title: String, val day: LocalDate, val start: LocalTime?, val end: LocalTime? = null, val last: LocalDate = day, val open: Boolean = false, val zoned: Boolean = false)
     /** Words that the act can come from. [name]: what the person calls them, such as "The mail". */
     data class Source(val name: String, val text: String)
 
@@ -190,8 +191,10 @@ object ActCheck {
         (listOf(once) + each).firstOrNull { it is Verdict.Wrong && certain(it, acts, two, all, reminder) }?.let { return it }
         // No model works out a zone well, and what is done for an event has a time of its own: a doubt there would cost more right ones than it finds.
         // But a zone moves an event by one day at most, so a day further away than that is still asked about.
+        // When the call passes zone explicitly, its hours stay as written wall-clock times, so time mismatches are still doubted.
+        val hasZoned = acts.any { it.zoned }
         val far = each.withIndex().any { (i, v) -> v is Verdict.Wrong && v.kind == Kind.DAY && all.none { r -> r.days.any { d -> (-1L..1L).any { d.names(acts[i].day.plusDays(it)) } } } }
-        val leave = reminder || !far && all.any { zone.containsMatchIn(it.text) } || acts.all { made.containsMatchIn(it.title) }
+        val leave = reminder || !hasZoned && !far && all.any { zone.containsMatchIn(it.text) } || acts.all { made.containsMatchIn(it.title) }
         return if (!leave && (once != null || each.any { it != Verdict.Fits })) Verdict.Unsure else Verdict.Fits
     }
     /** A reminder is often for what has to be done before an event, so a day or a time of the event says nothing against its own. */
@@ -369,16 +372,22 @@ object ActCheck {
     /** Whether [answer], such as one that the person said yes to, has the start of each act. */
     fun agreed(acts: List<Act>, answer: String): Boolean = read(Source("", answer)).clocks.let { l -> l.isNotEmpty() && acts.all { a -> a.start != null && l.any { it.fits(mins(a.start)) } } }
 
-    /** What the call sets, or null for a call of another kind. A zone, or an offset at a time, is the business of [app.caboose.calendar.EventZones]. */
+    /** What the call sets, or null for a call of another kind. An offset at a time is the business of [app.caboose.calendar.EventZones]; an explicit zone keeps wall-clock hours for checking. */
     fun acts(tool: String, a: JsonObject): List<Act>? = when (tool) {
-        CalendarAdd.NAME -> runCatching { CalendarAdd.events(a) }.getOrNull()?.takeIf { l -> l.none { it.zone.rules != java.time.ZoneId.systemDefault().rules } && !offset.containsMatchIn(a.toString()) }?.map(::act)
+        CalendarAdd.NAME -> {
+            val raw = (a["events"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { it as? JsonObject } ?: listOf(a)
+            runCatching { CalendarAdd.events(a) }.getOrNull()?.takeIf { !offset.containsMatchIn(a.toString()) }?.mapIndexed { i, e ->
+                val hasZone = (raw.getOrNull(i)?.get("zone") as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.isNotBlank() == true
+                act(e, zoned = !e.allDay && hasZone)
+            }
+        }
         Reminders.NAME -> Reminders.due(a)?.let { at -> listOf(Act((a["title"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty(), at.toLocalDate(), at.toLocalTime())) }
         else -> null
     }
     private val offset = Regex("T\\d{2}:\\d{2}(?::\\d{2})?(?:Z|[+-]\\d{2}:?\\d{2})\"")
-    private fun act(e: NewEvent): Act {
+    private fun act(e: NewEvent, zoned: Boolean = false): Act {
         fun at(ms: Long): LocalDateTime = java.time.Instant.ofEpochMilli(ms).atZone(e.zone).toLocalDateTime()
-        return Act(e.title, e.first, if (e.allDay) null else at(e.begin).toLocalTime(), if (e.allDay || e.assumed) null else at(e.end).toLocalTime(), if (e.allDay) e.last else at(e.end).toLocalDate(), open = !e.allDay && e.assumed)
+        return Act(e.title, e.first, if (e.allDay) null else at(e.begin).toLocalTime(), if (e.allDay || e.assumed) null else at(e.end).toLocalTime(), if (e.allDay) e.last else at(e.end).toLocalDate(), open = !e.allDay && e.assumed, zoned = zoned)
     }
 
     /** What the model reads when the call goes back to it. */

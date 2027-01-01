@@ -403,13 +403,27 @@ private nonisolated final class Halves: ChatBackend, @unchecked Sendable {
 
     @Test func aZoneStaysOnlyWhenASourceNamesIt() async throws {
         let url = try #require(Bundle(for: CalendarChangeBundle.self).url(forResource: "event-zones", withExtension: "json"))
-        for c in try #require(JSON.parse(String(contentsOf: url, encoding: .utf8))?["cases"]?.items) where c["event"]?["zone"] == nil {
+        for c in try #require(JSON.parse(String(contentsOf: url, encoding: .utf8))?["cases"]?.items) {
             let say = c["say"]?.text ?? "", tool = c["tool"]?.text ?? "", event = try #require(c["event"])
             var asked = false
             let a = try #require(Arguments(json: .obj((tool == "calendar_add" ? "events" : "changes", .array([event])))))
             let got = await EventZones.settle(tool, a, { c["texts"]?.items?.compactMap(\.text) ?? [] }, { _ in asked = true; return c["judge"]?.flag }, here: berlin.timeZone)
             #expect(got.json.fields?.first?.value.items?.first == (c["keep"]?.flag == true ? event : c["now"]), "\(say)")
             if let want = c["asked"]?.flag { #expect(asked == want, "\(say)") }
+        }
+    }
+
+    @Test func foreignTimeZonesConvertDeterministically() throws {
+        let url = try #require(Bundle(for: CalendarChangeBundle.self).url(forResource: "event-zones", withExtension: "json"))
+        let iso = ISO8601DateFormatter()
+        for c in try #require(JSON.parse(String(contentsOf: url, encoding: .utf8))?["convert"]?.items) {
+            let say = c["say"]?.text ?? "", event = try #require(c["event"])
+            let a = try #require(Arguments(json: .obj(("events", .array([event])))))
+            let e = try #require(try EventPlan(a, calendar: berlin).events.first)
+            let wantBegin = try #require(iso.date(from: c["begin"]?.text ?? ""))
+            let wantEnd = try #require(iso.date(from: c["end"]?.text ?? ""))
+            #expect(e.span.start == wantBegin, "\(say) begin")
+            #expect(e.span.end == wantEnd, "\(say) end")
         }
     }
 

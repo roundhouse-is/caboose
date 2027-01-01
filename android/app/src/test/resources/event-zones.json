@@ -27,5 +27,17 @@
   {"say": "A Z on the time that was said", "tool": "calendar_add", "texts": ["Swimming on 26 December from 4 to 5 pm"], "judge": false, "event": {"title": "Swimming", "start": "2026-12-26T16:00:00Z", "end": "2026-12-26T17:00:00Z"}, "keep": false, "now": {"title": "Swimming", "start": "2026-12-26T16:00:00", "end": "2026-12-26T17:00:00"}},
   {"say": "A Z beside a zone that the message names", "tool": "calendar_add", "texts": ["Webinar on 12 January at 9 am PT"], "judge": false, "event": {"title": "Webinar", "start": "2027-01-12T09:00:00Z", "zone": "America/Los_Angeles"}, "keep": false, "now": {"title": "Webinar", "start": "2027-01-12T09:00:00", "zone": "America/Los_Angeles"}},
   {"say": "A time worked out from a mail, whose date has the same number", "tool": "calendar_add", "texts": ["date: 2026-12-18T10:00:00Z\nyour talk is on Tue 12 January 2027 at 1:00 pm EST"], "judge": false, "event": {"title": "Talk", "start": "2027-01-12T18:00:00Z"}, "keep": true}
+ ],
+ "convert": [
+  {"say": "EST abbreviation in winter", "event": {"title": "Talk", "start": "2027-01-12T19:00", "zone": "EST"}, "begin": "2027-01-13T00:00:00Z", "end": "2027-01-13T01:00:00Z"},
+  {"say": "America/New_York winter (EST)", "event": {"title": "Talk", "start": "2027-01-12T19:00", "end": "2027-01-12T20:30", "zone": "America/New_York"}, "begin": "2027-01-13T00:00:00Z", "end": "2027-01-13T01:30:00Z"},
+  {"say": "America/New_York summer (EDT)", "event": {"title": "Talk", "start": "2027-07-12T19:00", "zone": "America/New_York"}, "begin": "2027-07-12T23:00:00Z", "end": "2027-07-13T00:00:00Z"},
+  {"say": "Asia/Tokyo Kyoto check-in", "event": {"title": "Check-in", "start": "2027-04-10T15:00", "zone": "Asia/Tokyo"}, "begin": "2027-04-10T06:00:00Z", "end": "2027-04-10T07:00:00Z"},
+  {"say": "JST abbreviation", "event": {"title": "Check-in", "start": "2027-04-10T15:00", "zone": "JST"}, "begin": "2027-04-10T06:00:00Z", "end": "2027-04-10T07:00:00Z"},
+  {"say": "America/New_York day before DST", "event": {"title": "Call", "start": "2027-03-13T19:00", "zone": "America/New_York"}, "begin": "2027-03-14T00:00:00Z", "end": "2027-03-14T01:00:00Z"},
+  {"say": "America/New_York day after DST spring forward", "event": {"title": "Call", "start": "2027-03-14T19:00", "zone": "America/New_York"}, "begin": "2027-03-14T23:00:00Z", "end": "2027-03-15T00:00:00Z"},
+  {"say": "America/New_York DST spring-forward gap", "event": {"title": "Train", "start": "2027-03-14T02:30", "zone": "America/New_York"}, "begin": "2027-03-14T07:30:00Z", "end": "2027-03-14T08:30:00Z"},
+  {"say": "America/New_York DST fall-back ambiguous hour", "event": {"title": "Shift", "start": "2027-11-07T01:30", "zone": "America/New_York"}, "begin": "2027-11-07T05:30:00Z", "end": "2027-11-07T06:30:00Z"},
+  {"say": "Flight end takes its own UTC offset", "event": {"title": "Flight", "start": "2027-01-13T11:00", "end": "2027-01-13T14:00-05:00", "zone": "Europe/Berlin"}, "begin": "2027-01-13T10:00:00Z", "end": "2027-01-13T19:00:00Z"}
  ]
 }

@@ -10,7 +10,9 @@ nonisolated enum ActCheck {
         var title: String, day: Day, start: Int?, end: Int?, last: Day
         /// The call has no end and could have one: an event then gets an hour.
         var open = false
-        init(_ title: String, _ day: Day, _ start: Int?, _ end: Int? = nil, last: Day? = nil, open: Bool = false) { self.title = title; self.day = day; self.start = start; self.end = end; self.last = last ?? day; self.open = open }
+        /// An explicit zone keeps times as written wall-clock hours, so time mismatches are still doubted.
+        var zoned = false
+        init(_ title: String, _ day: Day, _ start: Int?, _ end: Int? = nil, last: Day? = nil, open: Bool = false, zoned: Bool = false) { self.title = title; self.day = day; self.start = start; self.end = end; self.last = last ?? day; self.open = open; self.zoned = zoned }
     }
     /// Words that the act can come from. `name`: what the person calls them, such as "The mail".
     struct Source: Equatable, Sendable { var name: String, text: String }
@@ -220,11 +222,13 @@ nonisolated enum ActCheck {
         for case .wrong(let w) in found where certain(w, acts, two, all, remind) { return .wrong(w) }
         // No model works out a zone well, and what is done for an event has a time of its own: a doubt there would cost more right ones than it finds.
         // But a zone moves an event by one day at most, so a day further away than that is still asked about.
+        // When the call passes zone explicitly, its hours stay as written wall-clock times, so time mismatches are still doubted.
+        let hasZoned = acts.contains { $0.zoned }
         let far = found.contains { v in
             guard case .wrong(let w) = v, w.kind == .day else { return false }
             return all.allSatisfy { r in !r.days.contains { d in (-1...1).contains { d.names(acts[w.at].day.plus(days: $0)) } } }
         }
-        let leave = remind || !far && all.contains { zone.hit($0.text) } || acts.allSatisfy { made.hit($0.title) }
+        let leave = remind || !hasZoned && !far && all.contains { zone.hit($0.text) } || acts.allSatisfy { made.hit($0.title) }
         return leave || found.allSatisfy { $0 == .fits } ? .fits : .unsure
     }
     /// A reminder is often for what has to be done before an event, so a day or a time of the event says nothing against its own.
@@ -442,8 +446,9 @@ nonisolated enum ActCheck {
         }
         guard tool == EventPlan.name, !offset.hit(a.json.encoded), let plan = try? EventPlan(a, calendar: calendar) else { return nil }
         return plan.events.map { e in
-            let from = Moment(e.span.start, calendar.timeZone), to = Moment(e.span.end, calendar.timeZone)
-            return e.span.allDay ? Act(e.title, from.day, nil, last: to.day) : Act(e.title, from.day, from.minute, e.assumed ? nil : to.minute, last: to.day, open: e.assumed)
+            let z = e.span.allDay ? calendar.timeZone : (e.zone ?? calendar.timeZone)
+            let from = Moment(e.span.start, z), to = Moment(e.span.end, z)
+            return e.span.allDay ? Act(e.title, from.day, nil, last: to.day) : Act(e.title, from.day, from.minute, e.assumed ? nil : to.minute, last: to.day, open: e.assumed, zoned: e.zone != nil)
         }
     }
     static let reminder = "reminder_add"

@@ -15,7 +15,7 @@ private final class ActCheckBundle {}
 
     @Test func eachActIsHeldAgainstItsWords() throws {
         let cases = try #require(all["cases"]?.items)
-        #expect(cases.count == 361)
+        #expect(cases.count == 367)
         for c in cases {
             func s(_ k: String) -> String { c[k]?.text ?? "" }
             let tool = s("tool"), call = try #require(c["call"]), acts = ActCheck.acts(tool, try #require(Arguments(json: call))) ?? [], name = "\(s("message")) \(call.encoded)"

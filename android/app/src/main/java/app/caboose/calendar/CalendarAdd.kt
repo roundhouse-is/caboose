@@ -118,9 +118,32 @@ object CalendarAdd {
         return all.map { one(it, here) }
     }
 
+    private val zoneAliases = mapOf(
+        "ET" to "America/New_York", "CT" to "America/Chicago", "MT" to "America/Denver", "PT" to "America/Los_Angeles",
+        "EST" to "-05:00", "EDT" to "-04:00", "CST" to "-06:00", "CDT" to "-05:00",
+        "MST" to "-07:00", "MDT" to "-06:00", "PST" to "-08:00", "PDT" to "-07:00",
+        "CET" to "+01:00", "CEST" to "+02:00", "MEZ" to "+01:00", "MESZ" to "+02:00",
+        "GMT" to "UTC", "UTC" to "UTC", "Z" to "UTC", "BST" to "+01:00",
+        "JST" to "Asia/Tokyo", "AEST" to "+10:00", "AEDT" to "+11:00",
+    )
+    private val zoneOffset = Regex("^(?:UTC|GMT)\\s*([+-])(\\d{1,2})(?::?(\\d{2}))?$", RegexOption.IGNORE_CASE)
+
+    /** Resolves an IANA zone name, common abbreviation (EST, JST, ET, PT) or UTC/GMT offset into a [ZoneId]. */
+    fun zoneId(raw: String, here: ZoneId = ZoneId.systemDefault()): ZoneId {
+        val z = raw.trim()
+        if (z.isEmpty()) return here
+        val mapped = zoneAliases[z.uppercase(Locale.ROOT)] ?: zoneOffset.matchEntire(z)?.let { m ->
+            val sign = m.groupValues[1]; val h = m.groupValues[2].padStart(2, '0'); val min = m.groupValues[3].ifEmpty { "00" }
+            "$sign$h:$min"
+        } ?: z
+        return runCatching { ZoneId.of(mapped) }.getOrElse {
+            throw RhException("I do not know the time zone \"${z.take(60)}\". Use its name in the time zone database, or leave it out.")
+        }
+    }
+
     private fun one(a: JsonObject, here: ZoneId): NewEvent {
         val title = flat(a.word("title"), 200).ifEmpty { throw RhException("An event needs a title.") }
-        val zone = a.word("zone").let { z -> if (z.isEmpty()) here else runCatching { ZoneId.of(z) }.getOrElse { throw RhException("I do not know the time zone \"${z.take(60)}\". Use its name in the time zone database, or leave it out.") } }
+        val zone = zoneId(a.word("zone"), here)
         val start = a.word("start").replace(' ', 'T'); val end = a.word("end").replace(' ', 'T')
         val place = flat(a.word("location"), 300); val notes = MailText.clean(a.word("notes")).take(2_000)
         val private = a.word(PRIVATE).lowercase() == "true"; val ask = a.word(REMINDER)
@@ -696,9 +719,9 @@ object CalendarAdd {
                 put("items", buildJsonObject {
                     put("type", "object")
                     put("properties", buildJsonObject {
-                        put("title", p()); put("start", p("Local, like 2026-12-19T21:40, or only the date for all day")); put("end", p("Only from the source, also when it says how long. Never guess it: leave it out. For all day the last day"))
+                        put("title", p()); put("start", p("Wall-clock start as written, like 2026-12-19T21:40, or only the date for all day. Keep the written hour when passing zone")); put("end", p("Only from the source, also when it says how long. Never guess it: leave it out. For all day the last day. A flight's end takes its own UTC offset"))
                         put("weekday", p("Only if the source writes one beside the date: that word")); put("location", p("Address, room or online link, from the source or the signature under it")); put("notes", p())
-                        put("zone", p("IANA name, only when the source places the event abroad or gives another zone's time. A flight's end takes its own UTC offset"))
+                        put("zone", p("IANA name (America/New_York, Asia/Tokyo) or abbreviation (EST, JST, ET, PT) only when the source places the event abroad or gives another zone's time. Code converts the time"))
                         put(REMINDER, p(REMIND)); put(PRIVATE, buildJsonObject { put("type", "boolean"); put("description", HIDE) })
                     })
                     put("required", JsonArray(listOf("title", "start").map(::JsonPrimitive)))

@@ -29,29 +29,63 @@ nonisolated enum EventZones {
     /// What tools read. What a calendar tool answered repeats the call and proves nothing.
     static func read(_ calls: [KeptCall]) -> [String] { calls.filter { ![EventPlan.name, CalendarChange.name, "device_info"].contains($0.name) }.map(\.result) }
 
-    /// The call with each offset left out that no source names. Every other call comes back as it is.
+    /// The call with each zone or offset left out that no source names. Every other call comes back as it is.
     static func settle(_ tool: String, _ a: Arguments, _ texts: () async -> [String], _ judge: Judge, here: TimeZone = .current) async -> Arguments {
         guard tool == EventPlan.name || tool == CalendarChange.name, let top = a.json.fields else { return a }
         let key = tool == EventPlan.name ? "events" : "changes", list = top.first { $0.key == key }?.value.items
         var read: [String]?, known: [String: Bool] = [:], changed = false, out: [JSON] = []
         for e in list ?? [a.json] {
             var strip: Set<String> = []
-            // A flight ends in the zone where it lands.
-            for k in ["start", "end"] {
-                let time = e[k]?.text ?? ""
-                guard let m = time.firstMatch(of: offset), let there = zone(String(m.1)), let day = When.date(plain(time), zone: .gmt),
-                      let theirs = When.date(plain(time), zone: there), theirs != When.date(plain(time), zone: here) else { continue }
-                let id = "\(there.secondsFromGMT())|\(time)|\(e["title"]?.text ?? "")"
-                // The end goes with the start when both have one offset.
-                if k == "end", (e["start"]?.text ?? "").firstMatch(of: offset)?.1 == m.1 { if strip.contains("start") { strip.insert(k) }; continue }
+            let startText = e["start"]?.text ?? ""
+            let startMatch = startText.firstMatch(of: offset)
+            let rawZone = (e["zone"]?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            func bear(_ there: TimeZone, _ day: Date, _ theirs: Date, _ id: String, allowWorked: Bool) async -> Bool {
                 if read == nil { read = await texts() }
                 let t = read ?? []
-                if known[id] == nil { if named(t, there, day) || workedOut(t, theirs, day, here) { known[id] = true } else { known[id] = await judge(asked(e, there, day, t)) ?? placed(t, there, day) } }
-                if known[id] != true { strip.insert(k) }
+                if known[id] == nil {
+                    if named(t, there, day) || (allowWorked && workedOut(t, theirs, day, here)) { known[id] = true }
+                    else { known[id] = await judge(asked(e, there, day, t)) ?? placed(t, there, day) }
+                }
+                return known[id] == true
+            }
+            if let m = startMatch, let there = zone(String(m.1)), let day = When.date(plain(startText), zone: .gmt),
+               let theirs = When.date(plain(startText), zone: there), theirs != When.date(plain(startText), zone: here) {
+                let id = "\(there.secondsFromGMT())|\(startText)|\(e["title"]?.text ?? "")"
+                if !(await bear(there, day, theirs, id, allowWorked: true)) { strip.insert("start") }
+            }
+            if !rawZone.isEmpty {
+                let plainStart = plain(startText)
+                let startStripped = strip.contains("start") || startMatch == nil
+                if let there = try? EventPlan.resolveZone(rawZone, fallback: here),
+                   let day = When.date(plainStart, zone: .gmt),
+                   let theirs = When.date(plainStart, zone: there) {
+                    if theirs == When.date(plainStart, zone: here) { strip.insert("zone") }
+                    else if startStripped {
+                        let id = "\(there.identifier)|\(plainStart)|\(e["title"]?.text ?? "")"
+                        if !(await bear(there, day, theirs, id, allowWorked: false)) { strip.insert("zone") }
+                    }
+                } else {
+                    strip.insert("zone")
+                }
+            }
+            // A flight ends in the zone where it lands.
+            let endText = e["end"]?.text ?? ""
+            if let m = endText.firstMatch(of: offset), let there = zone(String(m.1)), let day = When.date(plain(endText), zone: .gmt),
+               let theirs = When.date(plain(endText), zone: there), theirs != When.date(plain(endText), zone: here) {
+                if startMatch?.1 == m.1 {
+                    if strip.contains("start") { strip.insert("end") }
+                } else {
+                    let id = "\(there.secondsFromGMT())|\(endText)|\(e["title"]?.text ?? "")"
+                    if !(await bear(there, day, theirs, id, allowWorked: true)) { strip.insert("end") }
+                }
             }
             guard !strip.isEmpty else { out.append(e); continue }
             changed = true
-            out.append(.object((e.fields ?? []).map { f in strip.contains(f.key) ? .init(f.key, .string(plain(f.value.text ?? ""))) : f }))
+            let fields = (e.fields ?? []).compactMap { f -> JSON.Field? in
+                if f.key == "zone", strip.contains("zone") { return nil }
+                return strip.contains(f.key) ? .init(f.key, .string(plain(f.value.text ?? ""))) : f
+            }
+            out.append(.object(fields))
         }
         guard changed else { return a }
         return Arguments(json: list == nil ? out[0] : .object(top.map { $0.key == key ? .init(key, .array(out)) : $0 })) ?? a
@@ -64,17 +98,17 @@ nonisolated enum EventZones {
         let n = s.filter(\.isNumber); guard n.count == 4, let h = Int(n.prefix(2)), let m = Int(n.suffix(2)) else { return nil }
         return TimeZone(secondsFromGMT: (h * 60 + m) * (s.hasPrefix("-") ? -60 : 60))
     }
-    private static func sign(_ z: TimeZone) -> String { let m = z.secondsFromGMT() / 60; return String(format: "UTC%@%02d:%02d", m < 0 ? "-" : "+", abs(m) / 60, abs(m) % 60) }
+    private static func sign(_ z: TimeZone, _ day: Date) -> String { let m = z.secondsFromGMT(for: day) / 60; return String(format: "UTC%@%02d:%02d", m < 0 ? "-" : "+", abs(m) / 60, abs(m) % 60) }
 
     private static func asked(_ e: JSON, _ there: TimeZone, _ day: Date, _ texts: [String]) -> Asked {
         let cities = zones(there, day).map(city)
         return Asked(event: ["title", "start", "location"].compactMap { e[$0]?.text }.filter { !$0.isEmpty }.joined(separator: ", "),
-                     zone: sign(there) + (cities.isEmpty ? "" : ", such as in " + cities.joined(separator: ", ")), cities: cities,
+                     zone: sign(there, day) + (cities.isEmpty ? "" : ", such as in " + cities.joined(separator: ", ")), cities: cities,
                      texts: near(texts, cities + [e["title"]?.text ?? ""]))
     }
     private static func city(_ z: TimeZone) -> String { (z.identifier.split(separator: "/").last.map(String.init) ?? "").replacing("_", with: " ") }
     /// An offset has no name, so it stands for well-known zones that have it on that day.
-    private static func zones(_ z: TimeZone, _ day: Date) -> [TimeZone] { known.filter { $0.secondsFromGMT(for: day) == z.secondsFromGMT() } }
+    private static func zones(_ z: TimeZone, _ day: Date) -> [TimeZone] { known.filter { $0.secondsFromGMT(for: day) == z.secondsFromGMT(for: day) } }
     private static let known = ["Pacific/Honolulu", "America/Los_Angeles", "America/Denver", "America/Chicago", "America/New_York", "America/Sao_Paulo", "Atlantic/Azores", "Europe/London", "Europe/Lisbon", "Europe/Paris", "Europe/Athens", "Europe/Istanbul",
                                 "Asia/Dubai", "Asia/Karachi", "Asia/Kolkata", "Asia/Bangkok", "Asia/Singapore", "Asia/Shanghai", "Asia/Tokyo", "Australia/Sydney", "Pacific/Auckland"].compactMap(TimeZone.init(identifier:))
     /// The newest texts, and of a long one the part around the first of `words` in it.
@@ -112,7 +146,7 @@ nonisolated enum EventZones {
 
     /// Whether a text writes a clock time with this offset behind it, or the name of a zone that has it: "10:00 ET", "9 am PT", "New York time", "UTC+9".
     static func named(_ texts: [String], _ zone: TimeZone, _ day: Date) -> Bool {
-        let by = zone.secondsFromGMT() / 60, all = zones(zone, day), us = Locale(identifier: "en_US")
+        let by = zone.secondsFromGMT(for: day) / 60, all = zones(zone, day), us = Locale(identifier: "en_US")
         let styles: [NSTimeZone.NameStyle] = [.shortStandard, .shortDaylightSaving]
         let names: [String] = all.flatMap { z in styles.compactMap { z.localizedName(for: $0, locale: us) } }
         let short: [String] = names.filter { (2...5).contains($0.count) && $0.allSatisfy { ("A"..."Z").contains($0) } }

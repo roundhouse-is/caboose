@@ -73,7 +73,7 @@ object EventZones {
             fun of(e: JsonObject, k: String, here: ZoneId): At? {
                 fun word(k: String) = (e[k] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
                 val time = word(k).replace(' ', 'T'); val by = offset.find(time)?.value.orEmpty(); val said = word("zone")
-                val zone = runCatching { if (by.isNotEmpty()) ZoneId.of(if (by.equals("z", true)) "UTC" else by) else if (said.isNotEmpty()) ZoneId.of(said) else null }.getOrNull() ?: return null
+                val zone = runCatching { if (by.isNotEmpty()) ZoneId.of(if (by.equals("z", true)) "UTC" else by) else if (said.isNotEmpty()) CalendarAdd.zoneId(said, here) else null }.getOrNull() ?: return null
                 val day = runCatching { LocalDateTime.parse(time.removeSuffix(by)) }.getOrNull() ?: runCatching { LocalDate.parse(time).atTime(12, 0) }.getOrNull() ?: return null
                 return At(zone, zone.id, day, by, day.atZone(zone).toInstant() != day.atZone(here).toInstant())
             }

@@ -6,7 +6,9 @@ import app.caboose.agent.ToolStep
 import app.caboose.agent.Tier
 import app.caboose.net.RhException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.*
@@ -41,6 +43,16 @@ class CalendarAddTest {
         assertEquals(ms("2027-01-12T09:00", ny), e.begin); assertEquals(ny, e.zone)
         assertEquals("Tue 12 Jan 2027, 09:00 to 10:00, New York time. Here that is Tue 12 Jan 2027, 15:00 to 16:00", CalendarAdd.time(e, berlin))
         assertEquals("the same clock needs no second time", "Tue 12 Jan 2027, 09:00 to 10:00", CalendarAdd.time(one("""{"title":"Call","start":"2027-01-12T09:00","zone":"Europe/Paris"}"""), berlin))
+    }
+
+    @Test fun foreignTimeZonesConvertDeterministically() {
+        val cases = Json.parseToJsonElement(javaClass.getResource("/event-zones.json")!!.readText()).jsonObject["convert"]!!.jsonArray.map { it.jsonObject }
+        for (c in cases) {
+            val say = c["say"]!!.jsonPrimitive.content
+            val e = CalendarAdd.events(Json.parseToJsonElement("""{"events":[${c["event"]!!.jsonObject}]}""").jsonObject, berlin).single()
+            assertEquals("$say begin", Instant.parse(c["begin"]!!.jsonPrimitive.content).toEpochMilli(), e.begin)
+            assertEquals("$say end", Instant.parse(c["end"]!!.jsonPrimitive.content).toEpochMilli(), e.end)
+        }
     }
 
     @Test fun theClocksGoingForwardAndBack() {

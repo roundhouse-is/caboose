@@ -59,6 +59,8 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
     var doubtful: Bool { !days.isEmpty }
     /// It waits for its day.
     var waits: Bool { doubtful && picked == nil && !out }
+    /// The written time zone string and resolved zone when supplied separately from `start`.
+    var zoneId = "", zone: TimeZone? = nil
     /// The source has no end, so an hour is taken.
     var assumed = false
     /// An event that is there and gets something new is changed as the call says it, so nothing of it can be edited here.
@@ -102,6 +104,29 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
     typealias Look = @Sendable (Date, Date) async -> [Occurrence]?
     private let there: Look?
 
+    nonisolated private static let zoneAliases: [String: String] = [
+        "ET": "America/New_York", "CT": "America/Chicago", "MT": "America/Denver", "PT": "America/Los_Angeles",
+        "EST": "-05:00", "EDT": "-04:00", "CST": "-06:00", "CDT": "-05:00",
+        "MST": "-07:00", "MDT": "-06:00", "PST": "-08:00", "PDT": "-07:00",
+        "CET": "+01:00", "CEST": "+02:00", "MEZ": "+01:00", "MESZ": "+02:00",
+        "GMT": "UTC", "UTC": "UTC", "Z": "UTC", "BST": "+01:00",
+        "JST": "Asia/Tokyo", "AEST": "+10:00", "AEDT": "+11:00",
+    ]
+
+    /// Resolves an IANA zone name, common abbreviation (EST, JST, ET, PT) or UTC/GMT offset into a `TimeZone`.
+    nonisolated static func resolveZone(_ raw: String, fallback: TimeZone = .current) throws -> TimeZone {
+        let z = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !z.isEmpty else { return fallback }
+        let mapped = zoneAliases[z.uppercased()] ?? z
+        if mapped == "UTC" { return TimeZone(secondsFromGMT: 0)! }
+        if let m = mapped.wholeMatch(of: /(?i)(?:UTC|GMT)?\s*([+\-])(\d{1,2})(?::?(\d{2}))?/), let h = Int(m.2) {
+            let min = m.3.flatMap { Int($0) } ?? 0
+            if h <= 18, min < 60, h < 18 || min == 0, let tz = TimeZone(secondsFromGMT: (h * 60 + min) * (m.1 == "-" ? -60 : 60)) { return tz }
+        }
+        if let tz = TimeZone(identifier: mapped) { return tz }
+        throw ToolFault("I do not know the time zone \"\(z.prefix(60))\". Use its name in the time zone database, or leave it out.")
+    }
+
     init(_ a: Arguments, now: Date = .now, calendar: Calendar = .current, there: Look? = nil) throws {
         self.now = now; self.calendar = calendar; self.there = there; steps = []; asked = a
         let all = Self.calls(a)
@@ -110,12 +135,18 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
         for (i, e) in all.enumerated() {
             let title = CalendarRead.flat(e.text("title"), 200), from = e.text("start"), to = e.text("end")
             guard !title.isEmpty else { throw ToolFault("An event has no title. Nothing was added.") }
-            guard let span = When.Span(from, to, calendar: calendar) else { throw ToolFault("I could not read the time \"\(from.prefix(60))\" of \"\(title)\". Use 2026-12-19T21:40. Nothing was added.") }
+            let rawZone = e.text("zone").trimmingCharacters(in: .whitespacesAndNewlines)
+            let zone = rawZone.isEmpty ? nil : try Self.resolveZone(rawZone, fallback: calendar.timeZone)
+            var eventCal = calendar
+            if from.count > 10, let zone { eventCal.timeZone = zone }
+            guard let span = When.Span(from, to, calendar: eventCal) else { throw ToolFault("I could not read the time \"\(from.prefix(60))\" of \"\(title)\". Use 2026-12-19T21:40. Nothing was added.") }
             guard !events.contains(where: { $0.title == title && $0.span == span }) else { continue }
             var p = PlannedEvent(id: i, fullTitle: title, place: CalendarRead.flat(e.text("location"), 200), fullNotes: String(MailText.clean(e.text("notes")).prefix(1_000)), from: from, to: to, span: span)
+            p.zoneId = span.allDay ? "" : rawZone
+            p.zone = span.allDay ? nil : zone
             let word = CalendarRead.flat(e.text("weekday"), 30), want = Weekday.named(word)
             if !want.isEmpty, let d = Self.day(from), !want.contains(Self.plain.component(.weekday, from: d)) { p.said = word; p.days = others(d, want) }
-            p.assumed = Self.guess(span, to, calendar.timeZone)
+            p.assumed = Self.guess(span, to, eventCal.timeZone)
             p.hidden = e.json[Self.hide]?.word?.lowercased() == "true"
             p.reminder = try reminder(said: e.json["reminder"]?.word ?? "", p)
             events.append(p)
@@ -244,7 +275,10 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
     func notes(_ e: PlannedEvent) -> [String] {
         var l: [String] = []
         if e.waits { l.append("The source says \(e.said), but the date is a \(Self.day(e.from).map { $0.formatted(Date.FormatStyle(timeZone: .gmt).weekday(.wide)) } ?? "different day"). Which day is it?") }
-        if e.from.count > 16, let here = When.date(String(e.from.prefix(16)), zone: calendar.timeZone), here != e.span.start, let d = Self.day(e.from) { l.append("Where it is: \(day(d, Self.plain)), \(e.from.dropFirst(11).prefix(5))") }
+        if let z = e.zone, z.secondsFromGMT(for: e.span.start) != calendar.timeZone.secondsFromGMT(for: e.span.start) {
+            var zCal = calendar; zCal.timeZone = z
+            l.append("Where it is: \(day(e.span.start, zCal)), \(e.span.start.formatted(Date.FormatStyle(timeZone: z).hour().minute()))")
+        } else if e.from.count > 16, let here = When.date(String(e.from.prefix(16)), zone: calendar.timeZone), here != e.span.start, let d = Self.day(e.from) { l.append("Where it is: \(day(d, Self.plain)), \(e.from.dropFirst(11).prefix(5))") }
         if e.again, e.change == nil { l.append("This is already in your calendar.") }
         if let s = e.change { l += CalendarChange.checks(s) }
         if e.change == nil { l += same(e.clashes) }
@@ -314,7 +348,7 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
     /// A call with only `events`, into the same calendar.
     func call(_ events: [PlannedEvent], _ a: Arguments) -> Arguments {
         func one(_ e: PlannedEvent) -> JSON {
-            let fields: [JSON.Field] = [("title", e.title), ("start", e.from), ("end", e.to), ("location", e.place), ("notes", e.notes)].filter { !$0.1.isEmpty }.map { .init($0.0, .string($0.1)) }
+            let fields: [JSON.Field] = [("title", e.title), ("start", e.from), ("end", e.to), ("location", e.place), ("notes", e.notes), ("zone", e.zoneId)].filter { !$0.1.isEmpty }.map { .init($0.0, .string($0.1)) }
             // The title and the note are the private ones by now, also when the person gave it a name of their own.
             return .object(fields + (e.reminder.map { [.init("reminder", $0 == Self.none ? .string("none") : $0 == Self.evening ? .string("evening") : .int($0))] } ?? []))
         }
@@ -326,8 +360,9 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
     // MARK: The tool
 
     nonisolated private static let fields: [(String, String)] = [
-        ("title", "Event title"), ("start", "Start, local ISO time. Only the date for a whole day. With a UTC offset only when the source places it abroad or gives another zone's time"), ("end", "End, the same way, only if the source says when or how long. Never guess it: leave it out"),
+        ("title", "Event title"), ("start", "Wall-clock start as written, like 2026-12-19T21:40, or only the date for all day. Keep the written hour when passing zone"), ("end", "Only from the source, also when it says how long. Never guess it: leave it out. For all day the last day. A flight's end takes its own UTC offset"),
         ("location", "Address, room or online link, from the source or the signature under it"), ("notes", "Notes, such as what to bring (optional)"), ("weekday", "The weekday that the source names beside the date, word for word. Leave out when it names none"),
+        ("zone", "IANA name (America/New_York, Asia/Tokyo) or abbreviation (EST, JST, ET, PT) only when the source places the event abroad or gives another zone's time. Code converts the time"),
         ("reminder", "Only when the user asks to be reminded of this event, in place of reminder_add: how long before like 1 hour, evening before, or a time like 08:00. Leave it out when they name no reminder")]
     nonisolated static let schema: JSON = {
         // The fields are not listed twice: a small window has no room for it.
