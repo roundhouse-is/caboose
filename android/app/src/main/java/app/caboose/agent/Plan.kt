@@ -20,7 +20,7 @@ internal val contactsIntent = Regex(
         "my (?:mom|mum|mother|dad|father|sister|brother|partner|wife|husband|grandma|grandmother|grandpa|grandfather|aunt|uncle|cousin|boss|manager|assistant)|" +
         "(?:mom|mum|mother|dad|father|sister|brother|partner|wife|husband|grandma|grandmother|grandpa|grandfather|aunt|uncle|cousin).s (?:birthday|number|phone|email|address)|" +
         "[\\p{L}]+(?:'s|\u2019s|s['\u2019])\\s+(?:(?:home|work|office|postal|street|mailing|mobile|cell|telephone|phone|e-?mail)\\s+)*(?:birthday|number|phone|mobile|cell|e-?mail|address|contact\\s+(?:details|info))|" +
-        "where\\s+(?:does\\s+(?!the\\b|a\\b|an\\b|i\\b|we\\b|you\\b|they\\b|it\\b|he\\b|she\\b|this\\b|that\\b)(?:my\\s+)?[\\p{L}]+|do\\s+my\\s+[\\p{L}]+)\\s+live)(?![\\p{L}\\p{N}])|" +
+        "where\\s+(?:does\\s+(?!the\\b|a\\b|an\\b|i\\b|we\\b|you\\b|they\\b|it\\b|he\\b|she\\b|this\\b|that\\b)(?:my\\s+)?[\\p{L}]+(?:-[\\p{L}]+)*\\.?(?:\\s+[\\p{L}]+(?:-[\\p{L}]+)*\\.?){0,2}|do\\s+my\\s+[\\p{L}]+)\\s+live)(?![\\p{L}\\p{N}])|" +
         "(?:birthday|phone\\s+number|mobile\\s+number|cell\\s+number|telephone\\s+number|e-?mail\\s+address|postal\\s+address|home\\s+address|work\\s+address|street\\s+address|mailing\\s+address|contact\\s+(?:details|info)|(?<!web\\s)(?<!ip\\s)(?<!mac\\s)(?<!return\\s)(?<!url\\s)address)\\s+(?:of|for)\\s+(?!the\\b|a\\b|an\\b|this\\b|that\\b|your\\b|our\\b|it\\b|its\\b|me\\b|you\\b)|" +
         "(?:e-?mail|phone|mobile|cell)\\s+of\\s+(?!the\\b|a\\b|an\\b|this\\b|that\\b|your\\b|our\\b|it\\b|its\\b|me\\b|you\\b)" +
         ")",
