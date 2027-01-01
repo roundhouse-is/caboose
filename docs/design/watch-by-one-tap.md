@@ -98,7 +98,7 @@ A model never decides that a price dropped, and no list of words decides that so
 
 ## Relationship to standing watch
 
-Non-price watches for pages, blogs, feeds, topics, and day-window events are a separate model described in [Standing watch](watching.md) (not a `PriceWatch` clone). Both share polite fetching, `robots.txt` rules, `Closed` host handling, quiet hours (`22:00-07:00`), redacted lock-screen notices, `Undo`, and `WatchStill` check-ins.
+Non-price watches for pages, blogs, feeds, topics, and day-window events are a separate model described in [Standing watch](watching.md) (not a `PriceWatch` clone). Both share polite fetching, `robots.txt` rules, `Closed` host handling, quiet hours (`22:00-07:00`), redacted lock-screen notices, `Undo`, and `WatchStill` check-ins (3 months quiet or 6 months old, with **Keep watching**, **Pause**, and **Stop**).
 
-- In Slice 1, price watches stay in `price_watches` / `PriceWatch` and continue to appear under **Your shopping**.
-- In Slice 2, the **All watches** screen under **Timetable -> Watching** unifies the display of price watches alongside non-price watches (`Prices` filter chip), while preserving `ActionKind.DEAL` in **Your turn** (`Today`), the **Your shopping** shortcut, and gift-idea watches (`GiftLooks`) with zero duplicate stores or rows.
+- Price watches stay in `price_watches` / `PriceWatch` with their existing engine, rules, checks, caps, and quiet hours (no duplicate store or engine).
+- The **All watches** screen under **Timetable -> Watching** surfaces price watches alongside non-price watches (`Prices` filter chip when there are more than 5 watches or more than one type) and links to the existing price watch page, while preserving `ActionKind.DEAL` in **Your turn** (`Today`) and morning notices, the **Your shopping** shortcut, and gift-idea watches (`GiftLooks`) with zero duplicate rows.

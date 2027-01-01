@@ -20,7 +20,7 @@ All examples below are invented. For the design reference, see [Standing watch](
 | **Topic or news** | `"EU right-to-repair battery rules"` | One daily search for unseen articles that match your goal | When you stop it |
 | **Compound** | `kestrel.example/log/winter-build-log` plus external news | Official page/feed and an external search leg inside one watch | Same as a page watch |
 | **Flight, game, or event** | Flight `NV 412` (not in mail), `Harbour Wolves vs Cedar City` | Public web search summaries and readable pages on the day or event window | Automatically once landed, final, or cancelled |
-| **Price** | `Orrin T3 headphones` under `180 EUR` | Shop pages and mail alerts (see [Your shopping](shopping.md)) | When bought or stopped |
+| **Price** | `Orrin T3 headphones` under `180 EUR` | Shop pages and mail alerts (also shown in **All watches** under **Prices**, keeping [Your shopping](shopping.md) and gift ideas intact) | When bought or stopped |
 
 If an order, parcel, or booking is already tracked from your mail in **Your shopping** or a trip folder, Caboose links to that tracker instead of making a second watch.
 
@@ -32,7 +32,7 @@ If an order, parcel, or booking is already tracked from your mail in **Your shop
 | **Share or paste a link** | Tap **Watch this page** under the link. It starts checking that page right away with **Undo**. Shop links also keep **Watch its price** and **Check listing**. |
 | **Timetable -> Watching -> Add a watch** | Paste a link or type a topic, flight, or game in one field and tap **Start watching**. |
 
-Tap **Change settings** on a draft card to edit the target, the **Goal**, whether an **External search** runs alongside a link, and how notices arrive. Giving only a URL never turns on external web search unless you ask for it or switch it on.
+Tap **Change settings** on a draft card to edit the target, the **Goal**, whether an **External search** runs alongside a link, the **Follow-up mode** (**Report updates** by default or opt-in **Report & look deeper**), and how notices arrive. Giving only a URL never turns on external web search unless you ask for it or switch it on.
 
 ## What arrives and where it lives
 
@@ -41,7 +41,9 @@ Open **Timetable** on either Android or iPhone. **Watching** sits between **Your
 - **Nothing changed:** Zero notices and zero chat messages. Checking `"2 days ago"` changing to `"3 days ago"` or a new comment count is ignored.
 - **FYI update (`NEW`):** Appears in the compact **Watching** strip and **All watches**, and at most once a day in a quiet watch digest.
 - **Action needed (`ACTION`):** Appears once in **Your turn** (never repeated inside the **Watching** strip below it), with a quote from the source, **Done**, and **Open page**. If the quote names a deadline such as `"by 18 Jan"`, you can tap **Remind me 17 Jan** inside the watch detail view.
-- **All watches:** Groups watches into **Needs you**, **New updates**, **Quietly watching**, and **Paused & past**. When there are more than 5 watches or more than one type, filter chips (`All`, `Pages & topics`, `Prices`, `Ended`) appear (price watches stay under **Your shopping** in Slice 1 and join **All watches** in Slice 2).
+- **All watches:** Groups watches into **Needs you**, **New updates**, **Quietly watching**, and **Paused & past**. When there are more than 5 watches or more than one type, filter chips (`All`, `Pages & topics`, `Prices`, `Ended`) appear. Price watches show alongside non-price watches and open their existing price watch page, while **Your shopping**, gift-idea watches, and price-drop rows in **Your turn** stay intact with no duplicates.
+- **Follow-up mode:** **Report updates** is the default. Turn on **Report & look deeper** per watch (in setup, **Change settings**, or watch detail) to let Caboose run one bounded read-only pass (up to 3 linked official pages or 1 confirming search) after a verified update. It can prepare an **Open page** link when a verified quote names a portal or action page, a due-date reminder, or an unsent mail draft card. It never sends, submits, cancels, or books anything automatically, and it is unavailable when offline, local-only, or in a temporary chat.
+- **Still-watching check-ins:** If an active watch has been quiet for 3 months or running for 6 months since it started, Caboose shows a calm check-in in notifications, **Your turn**, and watch detail with **Keep watching**, **Pause**, and **Stop**. It asks once per window and respects quiet hours and lock-screen privacy.
 - **Ask follow-ups:** Reply directly under an update card in chat, or tap **Ask about this** in watch details. If the watch started from a share chip or **Add a watch**, Caboose opens a new chat seeded with the watch goal and the verified quote.
 
 ## Notices and quiet hours

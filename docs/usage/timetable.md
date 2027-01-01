@@ -16,9 +16,9 @@ Timetable opens on your day: what is booked and what waits for you, in one list 
 
 When at least one [standing watch](standing-watch.md) exists, **Watching** appears between **Your turn** and **Runs** on both Android and iPhone (hidden when empty; still reachable from chat, a shared link, or `... -> Watches`). The top-bar `+` button stays **New run**, while **Add a watch** sits inside **Watching** and the pushed **All watches** screen.
 
-- **Your turn** shows watch items that need you (`ACTION`, `BLOCKED`, `FAILED`, and price drops) once, never repeated inside the **Watching** strip below it.
+- **Your turn** shows watch items that need you (`ACTION`, `BLOCKED`, `FAILED`, price drops, and quiet or older **Still watching** check-ins) once, never repeated inside the **Watching** strip below it.
 - The **Watching** strip shows unread `FYI` updates (`NEW`) plus one summary count line (quiet, in **Your turn**, paused or past), **Add a watch**, and **All watches**.
-- **All watches** groups watches into **Needs you**, **New updates**, **Quietly watching**, and **Paused & past**. When there are more than 5 watches or more than one type, filter chips (`All`, `Pages & topics`, `Prices`, `Ended`) appear (price watches stay under **Your shopping** in Slice 1 and join **All watches** in Slice 2).
+- **All watches** groups watches into **Needs you**, **New updates**, **Quietly watching**, and **Paused & past**. When there are more than 5 watches or more than one type, filter chips (`All`, `Pages & topics`, `Prices`, `Ended`) appear. Price watches show alongside non-price watches and open their existing price watch page, while **Your shopping**, gift-idea watches, and price-drop rows in **Your turn** stay intact with no duplicates.
 - An immediate `ACTION` watch notice (for example at `08:12`) marks its morning key as already said, so a later watch digest (for example at `08:20`) carries only unsaid `FYI` updates and the `09:00` [notice of the morning](#the-notice-of-the-morning) skips it. Every watch notice on a locked screen hides names, sites, and quotes.
 
 ## The list by day
