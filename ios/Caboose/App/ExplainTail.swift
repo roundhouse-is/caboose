@@ -2,9 +2,9 @@ import Foundation
 
 /// Builds the one-time tail attached to the first user message of an Explain this report chat.
 nonisolated enum ExplainTail {
-    /// Returns `explain.guide` followed immediately by the person-language line.
+    /// Returns `explain.guide` separated from the background and the person-language line by `\n\n`, matching Android.
     static func firstMessageTail(language: String) -> String {
-        "\n\n" + HealthWords.explainGuide + "\n" + PersonLanguage.line(language)
+        "\n\n" + HealthWords.explainGuide + "\n\n" + PersonLanguage.line(language)
     }
 }
 

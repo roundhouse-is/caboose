@@ -1686,13 +1686,29 @@ struct FolderWork {
         billsAgain(f)
         var pendingPaid: [BillMail.PaidRead] = []
         let todo = Self.unread(f)
-        if !todo.isEmpty {
+        if f.isHealth {
+            if !todo.isEmpty {
+                progress(0, todo.count)
+                _ = try? await copy(id, todo)
+                if let cur = open(id) {
+                    let ids = Set(todo.map(\.id)), readAt = now()
+                    cur.mails = cur.mails.map { old in
+                        var o = old
+                        if ids.contains(o.id) { o.read = true; o.readAt = readAt }
+                        return o
+                    }
+                    save()
+                }
+                progress(todo.count, todo.count)
+            }
+            try await readHealth(id)
+        } else if !todo.isEmpty {
             progress(0, todo.count)
             let files = try await copy(id, todo)
             pendingPaid = try await entries(id, todo.map(\.id), files, progress)
         }
         if open(id)?.isBills == true { try await sideBills(id, fresh: Set(todo.map(\.id))); await joinBills(id); settlePaid(id, pendingPaid); await sectionBills(id); subscribeBills(id); try await kindsAgain(id); await resolveMerchants?(id) }
-        if let cur = open(id) {
+        if let cur = open(id), !cur.isHealth {
             let st = FolderState(cur.mails, cur.entries, zone: zone)
             if cur.kindName == Folder.tripKind || !st.plans.isEmpty || st.trip != nil || st.dayTrip != nil {
                 await termsRead(id)
@@ -1705,7 +1721,6 @@ struct FolderWork {
         await numbersAgain(id)
         await owedRead(id, came: !todo.isEmpty)
         if open(id)?.said == "" { progress(0, 0); try await say(id) }
-        if open(id)?.isHealth == true { try await readHealth(id) }
     }
 
     /// Checks already-read own mails against open non-visit, non-bill steps so reading order and
@@ -2674,13 +2689,26 @@ struct FolderWork {
                 date: Day(mail.at, zone).iso,
                 body: String(mail.text.prefix(m.room))
             )
-            let raw = try await m.ask(system, input)
-            let checked = await Self.beside { HealthCheck.check(raw, page: mail.text) }
+            var got: HealthCheck.Result?
+            for _ in 0..<2 where got == nil {
+                let raw: String
+                do {
+                    raw = try await m.ask(system, input)
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    try Task.checkCancellation()
+                    break
+                }
+                got = await Self.beside { HealthCheck.checkOrNil(raw, page: mail.text) }
+            }
+            guard let checked = got else { continue }
             try Task.checkCancellation()
 
             guard let f = open(id) else { return }
             let letterDay = checked.date ?? Day(mail.at, zone)
             let letterAt = checked.date.map { Moment($0, 720).date(zone) } ?? mail.at
+            let dateStr = checked.date?.iso ?? ""
 
             // The words may have gone to another row of the file, or be new ones by now. Then it is read again, or was.
             guard let home = (f.mails.first { $0.id == mail.id && $0.text == mail.text } ?? f.mails.first { $0.isPaper && $0.file != nil && $0.file == mail.file && $0.text == mail.text })?.id,
@@ -2726,6 +2754,49 @@ struct FolderWork {
                 var entry = new
                 entry.id = f.numbered()
                 diagIdsByCheckedIndex[i] = entry.id
+                newEntries.append(entry)
+            }
+
+            let findings = checked.findings.map { fn in
+                FolderEntry(
+                    kind: .finding,
+                    words: fn.translation,
+                    value: fn.words,
+                    quote: fn.quote,
+                    mail: home,
+                    at: letterAt,
+                    doubt: .awaits,
+                    confirmed: false,
+                    plan: HealthOrders.encodeFinding(FindingInfo(side: fn.side, area: fn.area, date: dateStr, paperKind: checked.paperKind))
+                )
+            }
+            for new in unknown(findings) {
+                var entry = new
+                entry.id = f.numbered()
+                newEntries.append(entry)
+            }
+
+            let care = checked.careSteps.map { cs -> FolderEntry in
+                let isSafety = cs.kind == "safety_net"
+                let dueStr = isSafety ? "" : (cs.due?.iso ?? "")
+                return FolderEntry(
+                    kind: isSafety ? .safetyNet : .careStep,
+                    label: cs.kind,
+                    words: cs.translation,
+                    value: cs.words,
+                    yours: !isSafety,
+                    due: dueStr,
+                    quote: cs.quote,
+                    mail: home,
+                    at: letterAt,
+                    doubt: .awaits,
+                    confirmed: false,
+                    plan: HealthOrders.encodeCareStep(CareStepInfo(kind: cs.kind, due: dueStr, durationQuote: cs.durationQuote, date: dateStr, paperKind: checked.paperKind))
+                )
+            }
+            for new in unknown(care) {
+                var entry = new
+                entry.id = f.numbered()
                 newEntries.append(entry)
             }
 
@@ -2779,6 +2850,10 @@ struct FolderWork {
             if keptInfo.perDay == nil, let pd = waitInfo.perDay { keptInfo.perDay = pd }
             if keptInfo.pack == nil, let pk = waitInfo.pack { keptInfo.pack = pk }
             if !keptInfo.asNeeded && waitInfo.asNeeded { keptInfo.asNeeded = true }
+            if keptInfo.course.isEmpty, !waitInfo.course.isEmpty { keptInfo.course = waitInfo.course }
+            if keptInfo.durationDays == nil, let dd = waitInfo.durationDays { keptInfo.durationDays = dd }
+            if keptInfo.endDate.isEmpty, !waitInfo.endDate.isEmpty { keptInfo.endDate = waitInfo.endDate }
+            if keptInfo.durationQuote.isEmpty, !waitInfo.durationQuote.isEmpty { keptInfo.durationQuote = waitInfo.durationQuote }
             let haveLinks = Set(keptInfo.links.map(\.diagnosis))
             for link in waitInfo.links where !haveLinks.contains(link.diagnosis) {
                 keptInfo.links.append(link)

@@ -36,6 +36,33 @@ data class MedicineInfo(
     val written: String = "",
     /** Numbers whose two readings of a picture did not agree, by field (strength, per_day, pack): what was read. The field stays empty until the person fills it. */
     val unsure: Map<String, String> = emptyMap(),
+    /** Course lifecycle: ongoing, short_term, as_needed, unknown; blank for legacy pre-course entries. */
+    val course: String = "",
+    /** Finite duration in whole days, when stated on the paper or entered by the person. */
+    val duration_days: String = "",
+    /** YYYY-MM-DD end date for a short course, when stated or entered. */
+    val end_date: String = "",
+    /** Copied duration or course wording from the paper. */
+    val duration_quote: String = "",
+)
+
+/** Extra fields on a health care_step or safety_net entry, kept in [FolderEntry.plan]. */
+@Serializable
+data class CareStepInfo(
+    val kind: String = "",
+    val due: String = "",
+    val duration_quote: String = "",
+    val date: String = "",
+    val paper_kind: String = "",
+)
+
+/** Extra fields on a health report finding entry, kept in [FolderEntry.plan]. */
+@Serializable
+data class FindingInfo(
+    val side: String = "",
+    val area: String = "",
+    val date: String = "",
+    val paper_kind: String = "",
 )
 
 /** The health fields of a diagnosis entry, kept in [FolderEntry.plan]. */
@@ -91,11 +118,34 @@ data class NoticeInfo(
  * See docs/design/health-folder.md, "Counting" and "Order now".
  */
 object HealthOrders {
+    const val COURSE_ONGOING = "ongoing"
+    const val COURSE_SHORT_TERM = "short_term"
+    const val COURSE_AS_NEEDED = "as_needed"
+    const val COURSE_UNKNOWN = "unknown"
+
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
     private val shortDay = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
     private val plainDay = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
     private val longDay = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
     private val weekday = DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH)
+
+    /** Resolves a medicine's course lifecycle. Blank (legacy pre-course record) stays blank unless finite duration or as_needed is set. */
+    fun effectiveCourse(info: MedicineInfo): String {
+        if (info.as_needed) return COURSE_AS_NEEDED
+        return when (info.course.trim().lowercase()) {
+            COURSE_AS_NEEDED -> COURSE_AS_NEEDED
+            COURSE_SHORT_TERM -> COURSE_SHORT_TERM
+            COURSE_UNKNOWN -> COURSE_UNKNOWN
+            COURSE_ONGOING -> COURSE_ONGOING
+            else -> if (info.end_date.isNotBlank() || info.duration_days.isNotBlank()) COURSE_SHORT_TERM else ""
+        }
+    }
+
+    /** True only when a medicine may produce repeat-order math, reminders, or pack-size order prompts. */
+    fun repeats(info: MedicineInfo): Boolean {
+        val c = effectiveCourse(info)
+        return c == COURSE_ONGOING || c.isEmpty()
+    }
 
     fun parseInfo(e: FolderEntry): MedicineInfo = parseInfo(e.plan)
 
@@ -114,10 +164,31 @@ object HealthOrders {
             stage = s("stage").ifBlank { "order" }, ordered = s("ordered"), links = links, earliest = s("earliest"), way = s("way"),
             prescriber = s("prescriber"), written = s("written"),
             unsure = (o["unsure"] as? JsonObject).orEmpty().mapNotNull { (k, v) -> (v as? JsonPrimitive)?.contentOrNull?.let { k to it } }.toMap(),
+            course = s("course"), duration_days = s("duration_days"), end_date = s("end_date"), duration_quote = s("duration_quote"),
         )
     }
 
     fun encodeInfo(i: MedicineInfo): String = if (i == MedicineInfo()) "" else json.encodeToString(MedicineInfo.serializer(), i)
+
+    fun parseCareStep(e: FolderEntry): CareStepInfo = parseCareStep(e.plan)
+
+    fun parseCareStep(plan: String): CareStepInfo {
+        if (plan.isBlank() || !plan.trimStart().startsWith('{')) return CareStepInfo()
+        val o = runCatching { Json.parseToJsonElement(plan).jsonObject }.getOrNull() ?: return CareStepInfo()
+        return CareStepInfo(o.str("kind"), o.str("due"), o.str("duration_quote"), o.str("date"), o.str("paper_kind"))
+    }
+
+    fun encodeCareStep(i: CareStepInfo): String = if (i == CareStepInfo()) "" else json.encodeToString(CareStepInfo.serializer(), i)
+
+    fun parseFinding(e: FolderEntry): FindingInfo = parseFinding(e.plan)
+
+    fun parseFinding(plan: String): FindingInfo {
+        if (plan.isBlank() || !plan.trimStart().startsWith('{')) return FindingInfo()
+        val o = runCatching { Json.parseToJsonElement(plan).jsonObject }.getOrNull() ?: return FindingInfo()
+        return FindingInfo(o.str("side"), o.str("area"), o.str("date"), o.str("paper_kind"))
+    }
+
+    fun encodeFinding(i: FindingInfo): String = if (i == FindingInfo()) "" else json.encodeToString(FindingInfo.serializer(), i)
 
     fun parseDiagnosis(e: FolderEntry): DiagnosisInfo = parseDiagnosis(e.plan)
 
@@ -242,9 +313,9 @@ object HealthOrders {
     fun early(orderBy: LocalDate, region: String = "", closed: List<Closed> = emptyList()): LocalDate =
         workdaysBefore(orderBy, 3, region, closed)
 
-    /** The day it runs out from a pack start or pill count, or null when it cannot be counted. */
+    /** The day it runs out from a pack start or pill count, or null when it cannot be counted or is not an ongoing repeat. */
     fun runsOut(info: MedicineInfo): LocalDate? {
-        if (info.as_needed) return null
+        if (!repeats(info)) return null
         val per = decimal(info.per_day)?.takeIf { it > BigDecimal.ZERO } ?: return null
         val (base, units) = if (info.left.isNotBlank() && info.counted.isNotBlank()) {
             (FolderCheck.date(info.counted) ?: return null) to (decimal(info.left) ?: return null)
@@ -286,6 +357,7 @@ object HealthOrders {
     )
 
     fun order(name: String, info: MedicineInfo, region: String = Locale.getDefault().country, closed: List<Closed> = emptyList(), patient: String = "", trips: List<Away> = emptyList()): Order {
+        if (!repeats(info)) return Order(null, null, null, null, null, null)
         val out = runsOut(info)
         if (info.stage == "collect") {
             val r = ready(info, region)
@@ -407,9 +479,20 @@ object HealthOrders {
 
     /** Words for the spoken row: "Ramipril 5 milligrams, one a day. Order by Monday 14 December." */
     fun spoken(e: FolderEntry, info: MedicineInfo, region: String, today: LocalDate, closed: List<Closed> = emptyList(), trips: List<Away> = emptyList()): String {
-        val o = order(e.value, info, region, closed, trips = trips)
         val name = spokenName(e.value, e.words)
-        val dose = if (info.as_needed) "as needed" else spokenDose(info)
+        val course = effectiveCourse(info)
+        if (course == COURSE_AS_NEEDED) {
+            return listOf(name, "as needed").filter { it.isNotEmpty() }.joinToString(". ").let { if (it.isEmpty()) "" else "$it." }
+        }
+        if (course == COURSE_SHORT_TERM) {
+            val detail = shortCourseDetail(info, spoken = true)
+            return listOf(name, spokenDose(info), detail).filter { it.isNotEmpty() }.joinToString(". ").let { if (it.isEmpty()) "" else "$it." }
+        }
+        if (course == COURSE_UNKNOWN) {
+            return listOf(name, spokenDose(info), HealthWords.MED_COURSE_UNKNOWN).filter { it.isNotEmpty() }.joinToString(". ").let { if (it.isEmpty()) "" else "$it." }
+        }
+        val o = order(e.value, info, region, closed, trips = trips)
+        val dose = spokenDose(info)
         val line = o.turn?.let { t ->
             when {
                 info.stage == "collect" -> if (region.equals("DE", true)) "Pick up by ${spokenDay(t.due)}." else "Collect by ${spokenDay(t.due)}."
@@ -417,6 +500,16 @@ object HealthOrders {
             }
         }
         return listOfNotNull(name, dose, line).filter { it.isNotEmpty() }.joinToString(". ").let { if (it.isEmpty()) "" else "$it." }
+    }
+
+    private fun shortCourseDetail(info: MedicineInfo, spoken: Boolean): String {
+        val end = FolderCheck.date(info.end_date)
+        val days = info.duration_days.trim().toIntOrNull()?.takeIf { it > 0 }
+        return when {
+            end != null -> if (spoken) "${HealthWords.MED_SHORT_COURSE}, ends ${spokenDay(end)}" else "${HealthWords.MED_SHORT_COURSE}, ends ${end.format(shortDay)}"
+            days != null -> "${HealthWords.MED_SHORT_COURSE}, $days ${if (days == 1) "day" else "days"}"
+            else -> HealthWords.MED_SHORT_COURSE
+        }
     }
 
     /** "Ramipril 5 milligrams". */
@@ -456,8 +549,12 @@ object HealthOrders {
 
     /** Display of an order day in a row: "1 a day. Order by Mon 14 Dec". */
     fun rowLine(e: FolderEntry, info: MedicineInfo, region: String, today: LocalDate, closed: List<Closed> = emptyList(), trips: List<Away> = emptyList()): String {
-        val o = order(e.value, info, region, closed, trips = trips)
+        val course = effectiveCourse(info)
         val dose = dosePerDay(info).takeIf { it.isNotEmpty() }
+        if (course == COURSE_AS_NEEDED) return HealthWords.MED_AS_NEEDED_ROW
+        if (course == COURSE_SHORT_TERM) return listOfNotNull(dose, shortCourseDetail(info, spoken = false)).joinToString(". ")
+        if (course == COURSE_UNKNOWN) return listOfNotNull(dose, HealthWords.MED_COURSE_UNKNOWN).joinToString(". ")
+        val o = order(e.value, info, region, closed, trips = trips)
         val day = o.turn?.let { t ->
             val label = if (info.stage == "collect") (if (region.equals("DE", true)) "Pick up by" else "Collect by") else "Order by"
             val moved = if (info.stage == "collect" || t.line != null) null else closureThatMoved(e, info, region, closed)
@@ -466,7 +563,6 @@ object HealthOrders {
         }
         return listOfNotNull(dose, day).joinToString(". ").ifEmpty {
             when {
-                info.as_needed -> "As needed"
                 decimal(info.per_day) == null -> "Add how many a day to get an order day"
                 info.pack.isBlank() -> "Add the pack size to get an order day"
                 else -> ""

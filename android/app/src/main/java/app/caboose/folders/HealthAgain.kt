@@ -41,7 +41,11 @@ object HealthAgain {
     /** [old] as [new] has it, while the person has done nothing with it yet. Null when it stays as it is. */
     fun renewed(old: FolderEntry, new: FolderEntry): FolderEntry? {
         if (old.gone || old.mine || old.confirmed || old.doubt != FolderEntry.AWAITS || !named(old, new.value)) return null
-        val byPerson = if (old.kind == "medicine") HealthOrders.parseInfo(old).links.any { it.by == "person" } else HealthOrders.parseDiagnosis(old).chronic == "person"
+        val byPerson = when (old.kind) {
+            "medicine" -> HealthOrders.parseInfo(old).links.any { it.by == "person" }
+            "diagnosis" -> HealthOrders.parseDiagnosis(old).chronic == "person"
+            else -> false
+        }
         return if (byPerson) null else old.copy(value = new.value, words = new.words, quote = new.quote, at = new.at, plan = new.plan).takeIf { it != old }
     }
 }

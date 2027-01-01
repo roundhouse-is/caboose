@@ -184,8 +184,10 @@ internal fun clockWords(now: ZonedDateTime, shift: Boolean = true): String {
 /** The volatile suffix for one user message: the time, the phone's country and language, what About me has for it, and which language to write in. Every message has the time: "the next train" needs it in any language. The next days are there because models get the weekday of a date wrong, or want to run code to find it. */
 fun buildTail(userText: String, system: String, memories: List<String>, now: ZonedDateTime, /** See [clockWords]. */ shift: Boolean = true, ranked: Boolean = false, skillHint: String = "", spoken: Boolean = false, guide: String = "", phone: SearchWhere? = null, /** The town the phone is in, see [app.caboose.place.TownNow]. */ here: String = "", /** A scheduled run sent the message. */ run: Boolean = false, /** At most so many of [memories]. */ most: Int = 3, /** What no longer counts, see [AboutMe.gone]. */ note: String = ""): String {
     val parts = mutableListOf<String>()
-    parts += "Now: " + now.format(DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH:mm", Locale.ENGLISH)) + " " + clockWords(now, shift) +
-        ". Next days: tomorrow " + (1L..6L).joinToString(", ") { (if (it == 2L) "the day after tomorrow " else "") + now.plusDays(it).let { d -> d.format(DateTimeFormatter.ofPattern(if (d.year == now.year) "EEE d MMM" else "EEE d MMM yyyy", Locale.ENGLISH)) } } + "."
+    if (guide.isEmpty()) {
+        parts += "Now: " + now.format(DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH:mm", Locale.ENGLISH)) + " " + clockWords(now, shift) +
+            ". Next days: tomorrow " + (1L..6L).joinToString(", ") { (if (it == 2L) "the day after tomorrow " else "") + now.plusDays(it).let { d -> d.format(DateTimeFormatter.ofPattern(if (d.year == now.year) "EEE d MMM" else "EEE d MMM yyyy", Locale.ENGLISH)) } } + "."
+    }
     // Without it a postcode reads as a US ZIP and a doctor is looked for in another country's health service.
     phone?.let { SearchWhere.line(it) }?.takeIf { it.isNotEmpty() }?.let { parts += it }
     if (here.isNotEmpty()) parts += here

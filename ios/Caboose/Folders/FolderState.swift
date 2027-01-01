@@ -30,9 +30,12 @@ nonisolated struct FolderState: Sendable {
     private let emptied: Set<Int>
     /// The papers that the person sent, with the mails that brought them: nothing on them is theirs to pay.
     private let notOwed: Set<Int>
-    /// Health medicines and diagnoses kept separately from timeline, numbers and next step.
+    /// Health medicines, diagnoses, findings, care steps and safety-net items kept separately from timeline, numbers and next step.
     let medicines: [FolderEntry]
     let diagnoses: [FolderEntry]
+    let findings: [FolderEntry]
+    let careSteps: [FolderEntry]
+    let safetyNets: [FolderEntry]
     let notices: [FolderEntry]
     /// The folder's people, the practice and patient included; the People part reads this list.
     let people: [FolderEntry]
@@ -71,8 +74,8 @@ nonisolated struct FolderState: Sendable {
         return f.empty ? nil : f
     }
 
-    /// Medicines, diagnoses, notices, candidate cards, the practice and the patient stay out of the ordinary page; only the health parts read them.
-    static func health(_ e: FolderEntry) -> Bool { e.kind == .medicine || e.kind == .diagnosis || e.kind == .notice || e.kind == .candidate || (e.kind == .person && (e.label == "practice" || e.label == "patient")) }
+    /// Medicines, diagnoses, findings, care steps, safety nets, notices, candidate cards, the practice and the patient stay out of the ordinary page; only the health parts read them.
+    static func health(_ e: FolderEntry) -> Bool { e.kind == .medicine || e.kind == .diagnosis || e.kind == .finding || e.kind == .careStep || e.kind == .safetyNet || e.kind == .notice || e.kind == .candidate || (e.kind == .person && (e.label == "practice" || e.label == "patient")) }
 
     /// `cancels` is what was said about cancelled tickets, see `FolderTold.cancels`. Nil where nobody looked: then no booking goes with its ticket,
     /// since the person may have said that it stands.
@@ -96,6 +99,9 @@ nonisolated struct FolderState: Sendable {
         now = all.filter(\.current); payments = Self.shared(Self.payments(now, all), groups); byId = Dictionary(all.map { ($0.id, $0) }) { a, _ in a }
         medicines = visibleSorted.filter { $0.kind == .medicine }
         diagnoses = visibleSorted.filter { $0.kind == .diagnosis }
+        findings = visibleSorted.filter { $0.kind == .finding }
+        careSteps = visibleSorted.filter { $0.kind == .careStep }
+        safetyNets = visibleSorted.filter { $0.kind == .safetyNet }
         notices = visibleSorted.filter { $0.kind == .notice }
         people = visibleSorted.filter { $0.kind == .person && !$0.gone }
         candidates = visibleSorted.filter { $0.kind == .candidate && !$0.gone }
@@ -445,7 +451,7 @@ nonisolated struct FolderState: Sendable {
     private func openCards() -> [FolderEntry] {
         let all = activeSteps, done = endedSteps(all)
         return all.filter { e in
-            if done[e.id] != nil || (e.doubt == .new && !e.sure) { return false }
+            if e.kind == .safetyNet || done[e.id] != nil || (e.doubt == .new && !e.sure) { return false }
             if !e.yours { return true }
             let since = max(e.at, e.mine ? e.fixed ?? e.at : e.at)
             return answeredByMail(e, since) == nil && didAt(e, since) == nil
@@ -842,7 +848,7 @@ nonisolated struct FolderState: Sendable {
             case .number, .person:
                 let same = sure.filter { $0.kind == e.kind && FolderState.same($0, e) }
                 return (same.first(where: \.mine) ?? same.first).flatMap { $0.id == e.id ? nil : $0.id }
-            case .event, .money, .plan, .stage, .item, .act, .invoice, .medicine, .diagnosis, .bill, .subscription, .candidate, .term, .spend, .route, .closed, .date, .like, .allergy, .next, .owe: return nil
+            case .event, .money, .plan, .stage, .item, .act, .invoice, .medicine, .diagnosis, .finding, .careStep, .safetyNet, .bill, .subscription, .candidate, .term, .spend, .route, .closed, .date, .like, .allergy, .next, .owe: return nil
             }
         }
 

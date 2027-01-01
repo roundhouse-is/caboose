@@ -1061,7 +1061,9 @@ import SwiftData
                 try Task.checkCancellation()
                 let here = self.run == nil ? await app.townLine(chat: chat.id, about: about) : ""
                 try Task.checkCancellation()
-                let tail = Prompt.tail(question, system: sent, memories: matches ?? own.known, ranked: true, now: .now, spoken: spokenTurn, phone: .phone(app.settings.language), here: here, run: self.run != nil, most: matches == nil ? own.known.count : 3, note: own.note)
+                let explainTail = ExplainTailStore.shared.take(self.id.uuidString, language: app.settings.spoken)
+                explained = explainTail
+                let tail = Prompt.tail(question, system: sent, memories: matches ?? own.known, ranked: true, now: .now, spoken: spokenTurn, guide: explainTail.isEmpty ? "" : HealthWords.explainGuide, phone: .phone(app.settings.language), here: here, run: self.run != nil, most: matches == nil ? own.known.count : 3, note: own.note)
                 let reads = has(DocRead.name), before = entries.last { $0.role == .user && $0.kind == .text && $0 != asked }?.created ?? .distantPast
                 let written = DocRead.tail(chat.papers, open: reading?.doc, kept: reads && !app.plain(model, on: on) ? entries.compactMap(\.kept) : [], since: before, reads: reads, writes: has(DocWrite.name), pictures: DocPictures.of(chat).count)
                 let places = places(asked, budget, reads: reads && !app.plain(model, on: on))
@@ -1072,8 +1074,6 @@ import SwiftData
                 try Task.checkCancellation()
                 let shut = caps.tools ? app.connections.shutTail(id, only: self.run?.tools) : ""
                 let changed = await SelfHelpTailStore.shared.take(self.id.uuidString, app: app)
-                let explainTail = ExplainTailStore.shared.take(self.id.uuidString, language: app.settings.spoken)
-                explained = explainTail
                 try Task.checkCancellation()
                 let notForMe = asked.map { suggestsPlaces.contains($0.id) } == true ? NotForMe.tail(NotSuggestedStore(context: app.store.context).all) : ""
                 let card = has(LetterTool.name) || has("bill_read") ? PaperTail.line(entries, before: asked, locked: app.lock.isLocked(chatId: chat.id, about: about, store: store, links: app.links)) : ""

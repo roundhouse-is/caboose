@@ -32,6 +32,14 @@ nonisolated struct MedicineInfo: Codable, Equatable, Sendable {
     var written = ""
     /// Numbers whose two readings of a picture did not agree, by field (strength, per_day, pack): what was read. The field stays empty until the person fills it.
     var unsure: [String: String] = [:]
+    /// Course lifecycle: ongoing, short_term, as_needed, unknown; empty for legacy pre-course entries.
+    var course = ""
+    /// Finite duration in whole days, when stated on the paper or entered by the person.
+    var durationDays: Int?
+    /// YYYY-MM-DD end date for a short course, when stated or entered.
+    var endDate = ""
+    /// Copied duration or course wording from the paper.
+    var durationQuote = ""
 
     enum CodingKeys: String, CodingKey {
         case perDay = "per_day"
@@ -49,6 +57,10 @@ nonisolated struct MedicineInfo: Codable, Equatable, Sendable {
         case prescriber
         case written
         case unsure
+        case course
+        case durationDays = "duration_days"
+        case endDate = "end_date"
+        case durationQuote = "duration_quote"
     }
 
     init() {}
@@ -75,6 +87,74 @@ nonisolated struct MedicineInfo: Codable, Equatable, Sendable {
         prescriber = (try? c.decodeIfPresent(String.self, forKey: .prescriber)) ?? ""
         written = (try? c.decodeIfPresent(String.self, forKey: .written)) ?? ""
         unsure = (try? c.decodeIfPresent([String: String].self, forKey: .unsure)) ?? [:]
+        course = (try? c.decodeIfPresent(String.self, forKey: .course)) ?? ""
+        if let n = try? c.decodeIfPresent(Int.self, forKey: .durationDays) {
+            durationDays = n
+        } else if let s = try? c.decodeIfPresent(String.self, forKey: .durationDays), let n = Int(s.trimmingCharacters(in: .whitespacesAndNewlines)) {
+            durationDays = n
+        }
+        endDate = (try? c.decodeIfPresent(String.self, forKey: .endDate)) ?? ""
+        durationQuote = (try? c.decodeIfPresent(String.self, forKey: .durationQuote)) ?? ""
+    }
+}
+
+/// Extra fields on a health `care_step` or `safety_net` entry, stored as JSON in `FolderEntry.plan`.
+nonisolated struct CareStepInfo: Codable, Equatable, Sendable {
+    var kind = ""
+    var due = ""
+    var durationQuote = ""
+    var date = ""
+    var paperKind = ""
+
+    enum CodingKeys: String, CodingKey {
+        case kind, due, date
+        case durationQuote = "duration_quote"
+        case paperKind = "paper_kind"
+    }
+
+    init(kind: String = "", due: String = "", durationQuote: String = "", date: String = "", paperKind: String = "") {
+        self.kind = kind
+        self.due = due
+        self.durationQuote = durationQuote
+        self.date = date
+        self.paperKind = paperKind
+    }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = (try? c.decodeIfPresent(String.self, forKey: .kind)) ?? ""
+        due = (try? c.decodeIfPresent(String.self, forKey: .due)) ?? ""
+        durationQuote = (try? c.decodeIfPresent(String.self, forKey: .durationQuote)) ?? ""
+        date = (try? c.decodeIfPresent(String.self, forKey: .date)) ?? ""
+        paperKind = (try? c.decodeIfPresent(String.self, forKey: .paperKind)) ?? ""
+    }
+}
+
+/// Extra fields on a health report `finding` entry, stored as JSON in `FolderEntry.plan`.
+nonisolated struct FindingInfo: Codable, Equatable, Sendable {
+    var side = ""
+    var area = ""
+    var date = ""
+    var paperKind = ""
+
+    enum CodingKeys: String, CodingKey {
+        case side, area, date
+        case paperKind = "paper_kind"
+    }
+
+    init(side: String = "", area: String = "", date: String = "", paperKind: String = "") {
+        self.side = side
+        self.area = area
+        self.date = date
+        self.paperKind = paperKind
+    }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        side = (try? c.decodeIfPresent(String.self, forKey: .side)) ?? ""
+        area = (try? c.decodeIfPresent(String.self, forKey: .area)) ?? ""
+        date = (try? c.decodeIfPresent(String.self, forKey: .date)) ?? ""
+        paperKind = (try? c.decodeIfPresent(String.self, forKey: .paperKind)) ?? ""
     }
 }
 
@@ -165,11 +245,37 @@ nonisolated enum HealthRegion {
 
 /// Pure repeat-order math, wording, sorting, and accessibility text for health medicines.
 nonisolated enum HealthOrders {
+    static let courseOngoing = "ongoing"
+    static let courseShortTerm = "short_term"
+    static let courseAsNeeded = "as_needed"
+    static let courseUnknown = "unknown"
     static let defaultNeeds = 5
     private static let shortWeekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
     private static let longWeekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
     private static let shortMonths = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
     private static let longMonths = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+
+    /// Resolves a medicine's course lifecycle. Empty (legacy pre-course record) stays empty unless finite duration or as-needed is set.
+    static func effectiveCourse(_ info: MedicineInfo) -> String {
+        if info.asNeeded { return courseAsNeeded }
+        switch info.course.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case courseAsNeeded: return courseAsNeeded
+        case courseShortTerm: return courseShortTerm
+        case courseUnknown: return courseUnknown
+        case courseOngoing: return courseOngoing
+        default:
+            if !info.endDate.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (info.durationDays ?? 0) > 0 {
+                return courseShortTerm
+            }
+            return ""
+        }
+    }
+
+    /// True only when a medicine may produce repeat-order math, reminders, or pack-size order prompts.
+    static func repeats(_ info: MedicineInfo) -> Bool {
+        let c = effectiveCourse(info)
+        return c == courseOngoing || c.isEmpty
+    }
 
     struct OrderPlan: Equatable, Sendable {
         var runsOut: Day?
@@ -284,6 +390,40 @@ nonisolated enum HealthOrders {
         return String(decoding: data, as: UTF8.self)
     }
 
+    static func parseCareStep(_ e: FolderEntry) -> CareStepInfo {
+        guard let raw = e.plan, raw.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("{"),
+              let data = raw.data(using: .utf8),
+              let info = try? JSONDecoder().decode(CareStepInfo.self, from: data) else {
+            return CareStepInfo()
+        }
+        return info
+    }
+
+    static func encodeCareStep(_ info: CareStepInfo) -> String {
+        if info == CareStepInfo() { return "" }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard let data = try? encoder.encode(info) else { return "{}" }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    static func parseFinding(_ e: FolderEntry) -> FindingInfo {
+        guard let raw = e.plan, raw.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("{"),
+              let data = raw.data(using: .utf8),
+              let info = try? JSONDecoder().decode(FindingInfo.self, from: data) else {
+            return FindingInfo()
+        }
+        return info
+    }
+
+    static func encodeFinding(_ info: FindingInfo) -> String {
+        if info == FindingInfo() { return "" }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard let data = try? encoder.encode(info) else { return "{}" }
+        return String(decoding: data, as: UTF8.self)
+    }
+
     static func practice(in entries: [FolderEntry]) -> (entry: FolderEntry, phone: String)? {
         guard let e = entries.last(where: { $0.kind == .person && $0.label == "practice" && $0.sure && !$0.gone }) else {
             return nil
@@ -368,9 +508,9 @@ nonisolated enum HealthOrders {
         return d
     }
 
-    /// The day the current pack or pill count runs out.
+    /// The day the current pack or pill count runs out, or nil when not an ongoing repeat.
     static func runsOut(_ info: MedicineInfo) -> Day? {
-        guard !info.asNeeded, let perDay = info.perDay, perDay > 0 else { return nil }
+        guard repeats(info), let perDay = info.perDay, perDay > 0 else { return nil }
         let start: Day
         let units: Int
         if let countDay = Day(info.counted), let left = info.left, left > 0 {
@@ -399,6 +539,9 @@ nonisolated enum HealthOrders {
     }
 
     static func plan(name: String, info: MedicineInfo, region: String, closed: [Closed] = [], patient: String = "", trips: [Away] = []) -> OrderPlan {
+        guard repeats(info) else {
+            return OrderPlan(runsOut: nil, orderBy: nil, early: nil, ready: nil, turnTitle: nil, turnDue: nil, line: nil)
+        }
         let needs = info.needs ?? defaultNeeds
         let runs = runsOut(info)
         if info.stage == "collect" {
@@ -516,10 +659,30 @@ nonisolated enum HealthOrders {
         }
     }
 
+    private static func shortCourseDetail(_ info: MedicineInfo, spoken: Bool) -> String {
+        if let end = Day(info.endDate) {
+            let dayText = spoken ? "\(end.weekdayNameLong) \(end.day) \(longMonths[end.month - 1])" : shortDay(end)
+            return "\(HealthWords.shortCourse), ends \(dayText)"
+        }
+        if let days = info.durationDays, days > 0 {
+            return "\(HealthWords.shortCourse), \(days) \(days == 1 ? "day" : "days")"
+        }
+        return HealthWords.shortCourse
+    }
+
     static func spokenRow(name: String, strength: String, info: MedicineInfo, plan: OrderPlan, region: String) -> String {
         let head = [name, spokenUnit(strength)].filter { !$0.isEmpty }.joined(separator: " ")
-        if info.asNeeded {
+        let course = effectiveCourse(info)
+        if course == courseAsNeeded {
             return "\(head). \(HealthWords.asNeeded)."
+        }
+        if course == courseShortTerm {
+            let dosePart = info.perDay.map { ", \(spokenDose($0))" } ?? ""
+            return "\(head)\(dosePart). \(shortCourseDetail(info, spoken: true))."
+        }
+        if course == courseUnknown {
+            let dosePart = info.perDay.map { ", \(spokenDose($0))" } ?? ""
+            return "\(head)\(dosePart). \(HealthWords.courseNotConfirmed)."
         }
         let dosePart = info.perDay.map { ", \(spokenDose($0))" } ?? ""
         if info.stage == "collect", let ready = plan.ready {
@@ -542,7 +705,17 @@ nonisolated enum HealthOrders {
     }
 
     static func rowSubtitle(info: MedicineInfo, plan: OrderPlan, region: String, closed: [Closed] = []) -> String {
-        if info.asNeeded { return HealthWords.asNeeded }
+        let course = effectiveCourse(info)
+        if course == courseAsNeeded { return HealthWords.asNeeded }
+        if course == courseShortTerm {
+            let detail = shortCourseDetail(info, spoken: false)
+            if let perDay = info.perDay, perDay > 0 { return "\(formatDose(perDay)). \(detail)" }
+            return detail
+        }
+        if course == courseUnknown {
+            if let perDay = info.perDay, perDay > 0 { return "\(formatDose(perDay)). \(HealthWords.courseNotConfirmed)" }
+            return HealthWords.courseNotConfirmed
+        }
         guard let perDay = info.perDay, perDay > 0 else { return HealthWords.addPerDay }
         let dose = formatDose(perDay)
         if info.stage == "collect", let ready = plan.ready {

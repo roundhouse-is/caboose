@@ -45,6 +45,28 @@ object HealthRead {
         val quote: String,
         /** The dose as printed, like 1-0-1, when it stands in the quote. */
         val doseWords: String = "",
+        /** Resolved course: ongoing, short_term, as_needed, or unknown. Never inferred ongoing silently. */
+        val course: String = HealthOrders.COURSE_SHORT_TERM,
+        val durationDays: Int? = null,
+        val endDate: LocalDate? = null,
+        val durationQuote: String = "",
+    )
+
+    data class ReadFinding(
+        val words: String,
+        val translation: String,
+        val side: String,
+        val area: String,
+        val quote: String,
+    )
+
+    data class ReadCareStep(
+        val kind: String,
+        val words: String,
+        val translation: String,
+        val due: LocalDate?,
+        val durationQuote: String,
+        val quote: String,
     )
 
     data class ReadReferral(val kind: String, val reason: String, val code: String, val quote: String)
@@ -56,7 +78,51 @@ object HealthRead {
         val referrals: List<ReadReferral> = emptyList(),
         /** Who wrote a prescription, when it stands on the paper. */
         val prescriber: String = "",
+        val findings: List<ReadFinding> = emptyList(),
+        val careSteps: List<ReadCareStep> = emptyList(),
+        val paperKind: String = "",
     )
+
+    private val paperKinds = setOf("er_report", "discharge", "imaging", "prescription", "letter", "lab")
+    private val careKinds = setOf("self_care", "device", "follow_up", "appointment", "safety_net")
+    private val longTermHint = Regex("(?iu)\\b(dauermedik\\p{L}*|dauerhaft|langzeit\\p{L}*|ongoing|long[- ]?term|repeat(?:\\s+prescription)?|folgerezept|chronic|chronisch)\\b")
+    private val safetyNetPattern = Regex(
+        "(?iu)(\\bseek immediate\\b|\\bimmediate(?:ly)?\\s+(?:medical\\s+)?(?:help|attention|care|evaluation|review)\\b|" +
+            "\\bgo to\\s+(?:the\\s+)?(?:er|emergency|a&e)\\b|\\bcall\\s+(?:an ambulance|emergency|911|999|112)\\b|" +
+            "\\bemergency\\s+(?:department|room|care|help)\\b|\\bred[- ]flag\\b|" +
+            "\\bif\\b[^.]{0,80}\\b(?:worsens?|worse|severe|fever|numbness|weakness|trouble breathing|shortness of breath|chest pain|neuro(?:logical)?\\s+symptoms?)\\b|" +
+            "\\b(?:worsening|new)\\s+(?:neuro(?:logical)?\\s+)?symptoms?\\b|" +
+            "\\bbei\\s+(?:einer\\s+)?verschlechterung\\b|\\bbei\\s+verschlimmerung\\b|" +
+            "\\bwenn\\b[^.]{0,80}\\b(?:schlimmer|st[äa]rker|verschlechter\\p{L}*|fieber|taubheit|l[äa]hmung|atemnot|brustschmerz|neurologisch\\p{L}*)\\b|" +
+            "\\bsofort(?:ige)?\\b[^.]{0,40}\\b(?:hilfe|[äa]rztlich\\p{L}*|arzt|notaufnahme|klinik|krankenhaus|vorstellung|abkl[äa]rung)\\b|" +
+            "\\bnotaufnahme\\b|\\bnotfall\\b|\\bnotarzt\\b|\\balarmzeichen\\b|\\bwarnzeichen\\b|" +
+            "\\bunverz[üu]glich\\b[^.]{0,40}\\b(?:arzt|klinik|notaufnahme|vorstellen)\\b)"
+    )
+
+    /** True when wording states conditional urgent or red-flag precautions that must never become a task. */
+    fun isSafetyNet(text: String): Boolean = text.isNotBlank() && safetyNetPattern.containsMatchIn(text)
+
+    /** Resolves a medicine's course from extracted fields. Finite duration, ER/discharge without explicit long-term text, and unclear values default to short_term. */
+    fun resolveCourse(
+        rawCourse: String,
+        asNeeded: Boolean,
+        durationDays: Int?,
+        endDate: LocalDate?,
+        durationQuote: String,
+        paperKind: String,
+        quote: String,
+    ): String {
+        val norm = rawCourse.trim().lowercase()
+        if (asNeeded || norm == HealthOrders.COURSE_AS_NEEDED) return HealthOrders.COURSE_AS_NEEDED
+        if (durationDays != null || endDate != null || norm == HealthOrders.COURSE_SHORT_TERM) return HealthOrders.COURSE_SHORT_TERM
+        if (norm == HealthOrders.COURSE_ONGOING) {
+            val isVisit = paperKind == "er_report" || paperKind == "discharge"
+            val explicitLong = longTermHint.containsMatchIn(durationQuote) || longTermHint.containsMatchIn(quote)
+            return if (isVisit && !explicitLong) HealthOrders.COURSE_SHORT_TERM else HealthOrders.COURSE_ONGOING
+        }
+        if (norm == HealthOrders.COURSE_UNKNOWN) return HealthOrders.COURSE_UNKNOWN
+        return HealthOrders.COURSE_SHORT_TERM
+    }
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -166,6 +232,8 @@ object HealthRead {
     fun read(page: String, answer: String, added: LocalDate, region: String = Locale.getDefault().country): Read? {
         val o = runCatching { Json.parseToJsonElement(answer.substring(answer.indexOf('{'), answer.lastIndexOf('}') + 1)).jsonObject }.getOrNull() ?: return null
         val date = checkedDate(page, str(o, "letter_date"), str(o, "date_quote"))
+        val paperKindRaw = str(o, "paper_kind").lowercase()
+        val paperKind = if (paperKindRaw in paperKinds) paperKindRaw else ""
         val rawDiagnoses = (o["diagnoses"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
         val keptByRaw = HashMap<Int, Int>()
         val diagnoses = ArrayList<ReadDiagnosis>()
@@ -202,9 +270,16 @@ object HealthRead {
                 modelPer.isNotEmpty() && (tokenStands(quote, modelPer) || stands(quote, modelPer)) -> parseNumber(modelPer)
                 else -> null
             }?.stripTrailingZeros()
-            val asNeeded = bool(m, "as_needed")
+            val asNeeded = bool(m, "as_needed") || str(m, "course").equals(HealthOrders.COURSE_AS_NEEDED, ignoreCase = true)
             val packRaw = str(m, "pack")
             val pack = if (packRaw.isNotEmpty() && (tokenStands(quote, packRaw) || stands(quote, packRaw))) (parseNumber(packRaw)?.stripTrailingZeros()?.toPlainString() ?: packRaw) else null
+            val durationQuoteRaw = str(m, "duration_quote")
+            val durationQuote = if (durationQuoteRaw.isNotEmpty() && FolderCheck.find(page, durationQuoteRaw) != null) durationQuoteRaw else ""
+            val durationHay = if (durationQuote.isNotEmpty()) durationQuote else quote
+            val daysRaw = str(m, "duration_days")
+            val durationDays = daysRaw.toIntOrNull()?.takeIf { it > 0 && tokenStands(durationHay, it.toString()) }
+            val endDate = checkedDate(page, str(m, "end_date"), durationHay) ?: checkedDate(page, str(m, "end_date"), quote)
+            val course = resolveCourse(str(m, "course"), asNeeded, durationDays, endDate, durationQuote, paperKind, quote)
             val links = ArrayList<Int>()
             val forRaw = str(m, "for")
             val forN = forRaw.toIntOrNull()
@@ -212,7 +287,34 @@ object HealthRead {
             if (forN != null && forQuote.isNotEmpty() && FolderCheck.find(quote, forQuote) != null) {
                 keptByRaw[forN]?.let { links += it }
             }
-            medicines += ReadMedicine(name, strength, perDay, asNeeded, pack, links, quote, doseKept)
+            medicines += ReadMedicine(name, strength, perDay, asNeeded, pack, links, quote, doseKept, course, durationDays, endDate, durationQuote)
+        }
+        val findings = ArrayList<ReadFinding>()
+        (o["findings"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.forEach { f ->
+            val quote = str(f, "quote")
+            if (quote.isEmpty() || FolderCheck.find(page, quote) == null || MailText.suspicious(quote)) return@forEach
+            val wordsRaw = str(f, "words")
+            if (wordsRaw.isEmpty() || !stands(quote, wordsRaw)) return@forEach
+            val sideRaw = str(f, "side")
+            val side = if (sideRaw.isNotEmpty() && stands(quote, sideRaw)) sideRaw else ""
+            val areaRaw = str(f, "area")
+            val area = if (areaRaw.isNotEmpty() && stands(quote, areaRaw)) areaRaw else ""
+            findings += ReadFinding(wordsRaw, str(f, "translation"), side, area, quote)
+        }
+        val careSteps = ArrayList<ReadCareStep>()
+        (o["care_steps"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.forEach { c ->
+            val quote = str(c, "quote")
+            if (quote.isEmpty() || FolderCheck.find(page, quote) == null || MailText.suspicious(quote)) return@forEach
+            val wordsRaw = str(c, "words")
+            if (wordsRaw.isEmpty() || !stands(quote, wordsRaw)) return@forEach
+            val translation = str(c, "translation")
+            val rawKind = str(c, "kind").lowercase()
+            if (rawKind !in careKinds) return@forEach
+            val kind = if (rawKind == "safety_net" || isSafetyNet(quote) || isSafetyNet(wordsRaw) || isSafetyNet(translation)) "safety_net" else rawKind
+            val durationQuoteRaw = str(c, "duration_quote")
+            val durationQuote = if (durationQuoteRaw.isNotEmpty() && FolderCheck.find(page, durationQuoteRaw) != null) durationQuoteRaw else ""
+            val due = if (kind == "safety_net") null else checkedDate(page, str(c, "due"), quote)
+            careSteps += ReadCareStep(kind, wordsRaw, translation, due, durationQuote, quote)
         }
         val referrals = ArrayList<ReadReferral>()
         val digits12 = Regex("^\\d{12}$")
@@ -228,7 +330,7 @@ object HealthRead {
             referrals += ReadReferral(kindRaw, reason, code, quote)
         }
         val prescriber = str(o, "prescriber").takeIf { it.isNotEmpty() && FolderCheck.find(page, it) != null }.orEmpty()
-        return Read(date, medicines, diagnoses, referrals, prescriber)
+        return Read(date, medicines, diagnoses, referrals, prescriber, findings, careSteps, paperKind)
     }
 
     /** The rows of the Diagnoses part from kept diagnosis entries. */
@@ -439,5 +541,83 @@ object HealthCheck {
             if (phoneOk) phoneRaw else "",
             if (phoneOk) phoneQuoteRaw else "",
         )
+    }
+}
+
+/** Pure visit/source-paper grouping helper for health episodes. UI lanes read these groups directly. */
+object HealthEpisodes {
+    data class Episode(
+        val sourceId: Long,
+        val title: String,
+        val paperKind: String,
+        val date: LocalDate?,
+        val paper: FolderMail?,
+        val medicines: List<FolderEntry>,
+        val careSteps: List<FolderEntry>,
+        val safetyNets: List<FolderEntry>,
+        val findings: List<FolderEntry>,
+        val diagnoses: List<FolderEntry>,
+        val referrals: List<FolderEntry>,
+        val entries: List<FolderEntry>,
+    )
+
+    fun paperKindTitle(kind: String): String = when (kind.trim().lowercase()) {
+        "er_report" -> HealthWords.EPISODE_ER_REPORT
+        "discharge" -> HealthWords.EPISODE_DISCHARGE
+        "imaging" -> HealthWords.EPISODE_IMAGING
+        "prescription" -> HealthWords.EPISODE_PRESCRIPTION
+        "letter" -> HealthWords.EPISODE_LETTER
+        "lab" -> HealthWords.EPISODE_LAB
+        else -> ""
+    }
+
+    private fun entryPaperKind(e: FolderEntry): String = when (e.kind) {
+        "care_step", "safety_net" -> HealthOrders.parseCareStep(e).paper_kind
+        "finding" -> HealthOrders.parseFinding(e).paper_kind
+        else -> ""
+    }
+
+    private fun entryDate(e: FolderEntry): LocalDate? = when (e.kind) {
+        "diagnosis" -> FolderCheck.date(HealthOrders.parseDiagnosis(e).date)
+        "finding" -> FolderCheck.date(HealthOrders.parseFinding(e).date)
+        "care_step", "safety_net" -> FolderCheck.date(HealthOrders.parseCareStep(e).date)
+        "medicine" -> FolderCheck.date(HealthOrders.parseInfo(e).written)
+        else -> null
+    }
+
+    /** Groups non-gone visit entries by source paper/mail ID. Longitudinal ongoing and as-needed medicines stay outside episodes. */
+    fun group(mails: List<FolderMail>, entries: List<FolderEntry>, zone: ZoneId = ZoneId.systemDefault()): List<Episode> {
+        val mailById = mails.associateBy { it.id }
+        val grouped = LinkedHashMap<Long, MutableList<FolderEntry>>()
+        for (e in entries) {
+            if (e.gone || e.source != FolderEntry.MAIL || e.sourceId <= 0L) continue
+            val eligible = when (e.kind) {
+                "medicine" -> {
+                    val c = HealthOrders.effectiveCourse(HealthOrders.parseInfo(e))
+                    c == HealthOrders.COURSE_SHORT_TERM || c == HealthOrders.COURSE_UNKNOWN
+                }
+                "care_step", "safety_net", "finding", "diagnosis" -> true
+                "person" -> e.label == "referral"
+                else -> false
+            }
+            if (!eligible) continue
+            grouped.getOrPut(e.sourceId) { ArrayList() } += e
+        }
+        return grouped.map { (sourceId, list) ->
+            val paper = mailById[sourceId]
+            val paperKind = list.firstNotNullOfOrNull { entryPaperKind(it).takeIf(String::isNotEmpty) }.orEmpty()
+            val date = list.firstNotNullOfOrNull(::entryDate)
+                ?: paper?.let { java.time.Instant.ofEpochMilli(it.at).atZone(zone).toLocalDate() }
+            val title = paper?.title?.trim().orEmpty()
+                .ifEmpty { paperKindTitle(paperKind) }
+                .ifEmpty { paper?.subject?.trim().orEmpty() }
+            val meds = list.filter { it.kind == "medicine" }
+            val care = list.filter { it.kind == "care_step" }
+            val safety = list.filter { it.kind == "safety_net" }
+            val findings = list.filter { it.kind == "finding" }
+            val diags = list.filter { it.kind == "diagnosis" }
+            val refs = list.filter { it.kind == "person" && it.label == "referral" }
+            Episode(sourceId, title, paperKind, date, paper, meds, care, safety, findings, diags, refs, list)
+        }.sortedWith(compareByDescending<Episode> { it.date ?: LocalDate.MIN }.thenByDescending { it.sourceId })
     }
 }

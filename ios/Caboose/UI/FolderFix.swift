@@ -153,7 +153,7 @@ struct FolderFix: View {
     private var whole: Bool {
         switch entry.kind {
         case .money: FolderCheck.amount(new.value) != nil
-        case .number, .person, .medicine, .diagnosis, .notice, .bill, .subscription, .candidate, .spend, .route: !new.value.isBlank
+        case .number, .person, .medicine, .diagnosis, .finding, .careStep, .safetyNet, .notice, .bill, .subscription, .candidate, .spend, .route: !new.value.isBlank
         case .deadline, .appointment: FolderCheck.date(new.value) != nil && !new.words.isBlank
         case .event, .step, .date, .like, .allergy, .next, .owe: !new.words.isBlank
         case .plan, .expect: FolderCheck.date(new.value) != nil

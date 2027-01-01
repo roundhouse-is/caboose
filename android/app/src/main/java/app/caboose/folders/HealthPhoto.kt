@@ -36,6 +36,10 @@ object HealthPhoto {
             val plan = HealthOrders.encodeInfo(MedicineInfo(
                 per_day = day, as_needed = med.asNeeded, pack = pack, stage = "order", links = links(med),
                 prescriber = read.prescriber, written = read.date?.toString().orEmpty(), unsure = unsure,
+                course = med.course.ifBlank { if (med.asNeeded) HealthOrders.COURSE_AS_NEEDED else HealthOrders.COURSE_SHORT_TERM },
+                duration_days = med.durationDays?.toString().orEmpty(),
+                end_date = med.endDate?.toString().orEmpty(),
+                duration_quote = med.durationQuote,
             ))
             FolderEntry(folderId = folderId, kind = "medicine", value = med.name, words = strength, quote = med.quote,
                 source = FolderEntry.MAIL, sourceId = paperId, at = at, doubt = FolderEntry.AWAITS, plan = plan)

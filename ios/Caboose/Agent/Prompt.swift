@@ -195,11 +195,14 @@ nonisolated enum Prompt {
     /// in any language. The next days are there because models get the weekday of a date wrong. `ranked` memories were already matched to this message and to
     /// what the chat was told. What counts again is told again, also when `system` names it.
     /// At most `most` of `memories` go along. `note` is what no longer counts, see `AboutMe.gone`. `run`: a scheduled run sent the message. `here`: see `TownNow`.
-    static func tail(_ text: String, system: String, memories: [String], ranked: Bool = false, now: Date, zone: TimeZone = .current, shift: Bool = true, spoken: Bool = false, phone: SearchWhere? = nil, here: String = "", run: Bool = false, most: Int = 3, note: String = "") -> String {
+    static func tail(_ text: String, system: String, memories: [String], ranked: Bool = false, now: Date, zone: TimeZone = .current, shift: Bool = true, spoken: Bool = false, guide: String = "", phone: SearchWhere? = nil, here: String = "", run: Bool = false, most: Int = 3, note: String = "") -> String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
-        let days = (1...6).compactMap { calendar.date(byAdding: .day, value: $0, to: now) }.map { stamp($0, calendar.component(.year, from: $0) == calendar.component(.year, from: now) ? "EEE d MMM" : "EEE d MMM yyyy", zone) }.enumerated().map { ($0 == 1 ? "the day after tomorrow " : "") + $1 }.joined(separator: ", ")
-        var parts = ["Now: \(stamp(now, "EEE d MMM yyyy, HH:mm", zone)) \(clock(now, zone, shift: shift)). Next days: tomorrow \(days)."]
+        var parts: [String] = []
+        if guide.isEmpty {
+            let days = (1...6).compactMap { calendar.date(byAdding: .day, value: $0, to: now) }.map { stamp($0, calendar.component(.year, from: $0) == calendar.component(.year, from: now) ? "EEE d MMM" : "EEE d MMM yyyy", zone) }.enumerated().map { ($0 == 1 ? "the day after tomorrow " : "") + $1 }.joined(separator: ", ")
+            parts.append("Now: \(stamp(now, "EEE d MMM yyyy, HH:mm", zone)) \(clock(now, zone, shift: shift)). Next days: tomorrow \(days).")
+        }
         // Without it a postcode reads as a US ZIP and a doctor is looked for in another country's health service.
         if let phone, case let line = SearchWhere.line(phone), !line.isEmpty { parts.append(line) }
         if !here.isEmpty { parts.append(here) }
@@ -212,8 +215,8 @@ nonisolated enum Prompt {
         }.joined(separator: "; ") + ".") }
         if !note.isEmpty { parts.append(note) }
         // A photo alone has no words to go by.
-        if text.contains(where: \.isLetter) { parts.append(tongue) }
-        let background = "\n\n[Background, do not mention unless asked. \(parts.joined(separator: " "))]"
+        if text.contains(where: \.isLetter), guide.isEmpty { parts.append(tongue) }
+        let background = parts.isEmpty ? "" : "\n\n[Background, do not mention unless asked. \(parts.joined(separator: " "))]"
         return background + (spoken ? "\n\n" + LiveText.tail : "") + (run ? "\n\n" + RunCheck.line : "")
     }
 

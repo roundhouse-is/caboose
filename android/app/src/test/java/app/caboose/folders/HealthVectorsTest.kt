@@ -61,6 +61,32 @@ class HealthVectorsTest {
         assertEquals(date(expect, "early"), o.early)
     }
 
+    @Test fun courseCasesMatchTheSharedCases() {
+        for (c in doc.o("orders").a("course_cases")) {
+            val n = c.s("name")
+            val med = c.o("medicine")
+            val name = med.s("name")
+            val region = c.s("region")
+            val info = HealthOrders.parseInfo(med.toString())
+            val want = c.o("expect")
+            assertEquals("$n effective_course", want.s("effective_course"), HealthOrders.effectiveCourse(info))
+            assertEquals("$n repeats", want.boolean("repeats"), HealthOrders.repeats(info))
+            val got = HealthOrders.order(name, info, region)
+            assertEquals("$n runs_out", date(want, "runs_out"), got.runsOut)
+            assertEquals("$n order_by", date(want, "order_by"), got.orderBy)
+            assertEquals("$n early", date(want, "early"), got.early)
+            val t = want["turn"] as? JsonObject
+            if (t == null) assertNull("$n turn", got.turn)
+            else {
+                assertNotNull("$n turn", got.turn)
+                assertEquals("$n title", t.s("title"), got.turn!!.title)
+                assertEquals("$n due", date(t, "due"), got.turn!!.due)
+            }
+            val row = HealthOrders.rowLine(FolderEntry(kind = "medicine", value = name, words = med.s("strength"), quote = ""), info, region, LocalDate.parse("2026-12-14"))
+            assertEquals("$n row_line", want.s("row_line"), row)
+        }
+    }
+
     @Test fun iOrderedMakesItCollectFromThatDay() {
         val c = doc.o("orders").o("ordered")
         val got = HealthOrders.ordered(HealthOrders.parseInfo(c.o("before").toString()), LocalDate.parse(c.s("on")))
@@ -89,6 +115,7 @@ class HealthVectorsTest {
             assertNotNull(c.s("name"), got)
             val expect = c.o("expect")
             assertEquals(c.s("name") + " date", expect.strOrNull("date")?.let(LocalDate::parse), got!!.date)
+            expect["paper_kind"]?.jsonPrimitive?.contentOrNull?.let { assertEquals(c.s("name") + " paper_kind", it, got.paperKind) }
             val wantMeds = expect.a("medicines"); assertEquals(c.s("name") + " medicines", wantMeds.size, got.medicines.size)
             wantMeds.zip(got.medicines).forEach { (w, g) ->
                 assertEquals(c.s("name") + " name", w.s("name"), g.name)
@@ -97,6 +124,8 @@ class HealthVectorsTest {
                 assertEquals(c.s("name") + " as_needed", w.boolean("as_needed"), g.asNeeded)
                 assertEquals(c.s("name") + " pack", w.strOrNull("pack"), g.pack)
                 assertEquals(c.s("name") + " links", w.getValue("links").jsonArray.map { it.jsonPrimitive.int }, g.links)
+                w.strOrNull("course")?.let { assertEquals(c.s("name") + " course", it, g.course) }
+                if ("duration_days" in w) assertEquals(c.s("name") + " duration_days", w["duration_days"]?.jsonPrimitive?.intOrNull, g.durationDays)
             }
             val wantDiags = expect.a("diagnoses"); assertEquals(c.s("name") + " diagnoses", wantDiags.size, got.diagnoses.size)
             wantDiags.zip(got.diagnoses).forEach { (w, g) ->
@@ -106,6 +135,23 @@ class HealthVectorsTest {
                 assertEquals(c.s("name") + " certainty", w.s("certainty"), g.certainty)
                 assertEquals(c.s("name") + " side", w.s("side"), g.side)
                 assertEquals(c.s("name") + " chronic", w.boolean("chronic"), g.chronic)
+            }
+            (expect["findings"] as? JsonArray)?.map { it.jsonObject }?.let { wantFindings ->
+                assertEquals(c.s("name") + " findings", wantFindings.size, got.findings.size)
+                wantFindings.zip(got.findings).forEach { (w, g) ->
+                    assertEquals(c.s("name") + " finding words", w.s("words"), g.words)
+                    assertEquals(c.s("name") + " finding translation", w.s("translation"), g.translation)
+                    assertEquals(c.s("name") + " finding side", w.s("side"), g.side)
+                    assertEquals(c.s("name") + " finding area", w.s("area"), g.area)
+                }
+            }
+            (expect["care_steps"] as? JsonArray)?.map { it.jsonObject }?.let { wantCare ->
+                assertEquals(c.s("name") + " care_steps", wantCare.size, got.careSteps.size)
+                wantCare.zip(got.careSteps).forEach { (w, g) ->
+                    assertEquals(c.s("name") + " care kind", w.s("kind"), g.kind)
+                    assertEquals(c.s("name") + " care words", w.s("words"), g.words)
+                    assertEquals(c.s("name") + " care due", date(w, "due"), g.due)
+                }
             }
             val wantRefs = (expect["referrals"] as? JsonArray)?.map { it.jsonObject }.orEmpty()
             assertEquals(c.s("name") + " referrals", wantRefs.size, got.referrals.size)
@@ -145,11 +191,11 @@ class HealthVectorsTest {
     }
 
     @Test fun instructionsAreTheFixedTextWithTheLanguageLine() {
+        val want = doc.o("reads").s("instructions").replace("{language}", "German") + "\n" + app.caboose.data.PersonLanguage.line("German")
         val text = HealthRead.instructions("German")
+        assertEquals(want, text)
         assertTrue(text, text.contains("""translation: the same in German, in plain words."""))
-        assertTrue(text.endsWith("\n" + app.caboose.data.PersonLanguage.line("German")))
         assertFalse(text, text.contains("{language}"))
-        // The same bytes every time.
         assertEquals(text, HealthRead.instructions("German"))
     }
 
@@ -197,6 +243,8 @@ class HealthVectorsTest {
         assertEquals(ex.s("ask"), HealthWords.EXPLAIN_ASK)
         assertEquals(ex.s("guide"), HealthWords.EXPLAIN_GUIDE)
         assertEquals(ex.s("note"), HealthWords.EXPLAIN_NOTE)
+        assertEquals(ex.strList("headings"), ExplainParse.CANONICAL_HEADINGS.map { it.title })
+        assertEquals(ex.s("tail_separator"), "\n\n")
         for (c in ex.a("cards")) {
             val got = HealthWords.explainCard(c.s("region")).map { listOf(it.first, it.second) }
             val want = c.getValue("rows").jsonArray.map { row -> row.jsonArray.map { e -> if (e is JsonNull) null else e.jsonPrimitive.content } }
@@ -207,6 +255,62 @@ class HealthVectorsTest {
         for (s in HealthWords.visible()) for (w in never) {
             val r = Regex("(?i)(?<![\\p{L}\\p{N}])" + Regex.escape(w) + "(?![\\p{L}\\p{N}])")
             assertFalse("\"$w\" in \"$s\"", r.containsMatchIn(s))
+        }
+    }
+
+    @Test fun explainParseMatchesSharedVectors() {
+        for (c in doc.o("explain").a("parse_cases")) {
+            val n = c.s("name")
+            val got = ExplainParse.parse(c.s("text"), streaming = c.boolean("streaming"))
+            val want = c.o("expect")
+            assertEquals("$n structured", want.boolean("structured"), got.structured)
+            assertEquals("$n urgent", want.strOrNull("urgent"), got.urgent)
+            assertEquals("$n section_keys", want.strList("section_keys"), got.sections.map { it.key })
+            assertEquals("$n refs", want.getValue("refs").jsonArray.map { it.jsonPrimitive.int }, got.refs)
+            assertEquals("$n check_banner", want.strOrNull("check_banner"), got.checkBanner)
+            (want["counts"] as? JsonObject)?.forEach { (k, v) ->
+                assertEquals("$n count $k", v.jsonPrimitive.int, got.section(k)?.count)
+            }
+            want.strOrNull("words_preview")?.let { assertEquals("$n words_preview", it, got.wordsExplained?.preview) }
+            want.strOrNull("bottom_line_body")?.let { assertEquals("$n bottom_line_body", it, got.bottomLine?.body) }
+            want.strOrNull("fallback_contains")?.let { assertTrue("$n fallback", got.fallbackText.contains(it)) }
+        }
+    }
+
+    @Test fun healthEpisodesMatchSharedVectors() {
+        val zone = ZoneOffset.UTC
+        for (c in doc.o("episodes").a("cases")) {
+            val n = c.s("name")
+            val papers = c.a("papers").map { p ->
+                val d = LocalDate.parse(p.s("at"))
+                FolderMail(id = p["id"]!!.jsonPrimitive.long, folderId = 1, account = "", box = FolderPapers.BOX, uid = 0, sender = "", subject = p.s("subject"), title = p.s("title"), at = d.atStartOfDay(zone).toInstant().toEpochMilli(), text = "x", place = FolderMail.IN, paper = FolderMail.DOC)
+            }
+            val entries = c.a("entries").mapIndexed { idx, e ->
+                val kind = e.s("kind")
+                val date = e.s("date")
+                val pk = e.s("paper_kind")
+                val plan = when (kind) {
+                    "medicine" -> HealthOrders.encodeInfo(MedicineInfo(course = e.s("course"), written = date))
+                    "care_step", "safety_net" -> HealthOrders.encodeCareStep(CareStepInfo(kind = e.s("label"), date = date, paper_kind = pk))
+                    "finding" -> HealthOrders.encodeFinding(FindingInfo(date = date, paper_kind = pk))
+                    else -> ""
+                }
+                FolderEntry(id = idx + 1L, folderId = 1, kind = kind, label = e.s("label"), value = e.s("value"), quote = e.s("value"), source = FolderEntry.MAIL, sourceId = e["source_id"]!!.jsonPrimitive.long, at = LocalDate.parse(date).atStartOfDay(zone).toInstant().toEpochMilli(), plan = plan)
+            }
+            val got = HealthEpisodes.group(papers, entries, zone)
+            val want = c.a("expect")
+            assertEquals("$n count", want.size, got.size)
+            want.zip(got).forEach { (w, g) ->
+                assertEquals("$n source_id", w["source_id"]!!.jsonPrimitive.long, g.sourceId)
+                assertEquals("$n title", w.s("title"), g.title)
+                assertEquals("$n paper_kind", w.s("paper_kind"), g.paperKind)
+                assertEquals("$n date", LocalDate.parse(w.s("date")), g.date)
+                assertEquals("$n medicines", w["medicines"]!!.jsonPrimitive.int, g.medicines.size)
+                assertEquals("$n care_steps", w["care_steps"]!!.jsonPrimitive.int, g.careSteps.size)
+                assertEquals("$n safety_nets", w["safety_nets"]!!.jsonPrimitive.int, g.safetyNets.size)
+                assertEquals("$n findings", w["findings"]!!.jsonPrimitive.int, g.findings.size)
+                assertEquals("$n diagnoses", w["diagnoses"]!!.jsonPrimitive.int, g.diagnoses.size)
+            }
         }
     }
 

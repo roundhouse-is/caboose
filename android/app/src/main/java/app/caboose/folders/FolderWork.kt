@@ -1045,6 +1045,10 @@ class FolderWork(
                     as_needed = if (existing.mine) ei.as_needed else ni.as_needed || ei.as_needed,
                     pack = ei.pack.ifBlank { ni.pack },
                     links = (ei.links + ni.links).distinctBy { it.diagnosis to it.by },
+                    course = ei.course.ifBlank { ni.course },
+                    duration_days = ei.duration_days.ifBlank { ni.duration_days },
+                    end_date = ei.end_date.ifBlank { ni.end_date },
+                    duration_quote = ei.duration_quote.ifBlank { ni.duration_quote },
                 )
                 val updated = existing.copy(words = existing.words.ifBlank { e.words }, plan = HealthOrders.encodeInfo(merged))
                 // Marked and not deleted, so that a second reading of its paper knows it and does not bring it back.
@@ -1509,10 +1513,33 @@ class FolderWork(
         val freed = writing.withLock { if (invited(id) or gather(id)) settled(id); relink(id) }
         if (freed.size > 1) retwin(id, freed)
         val isBills = dao.one(id)?.kind == Folder.BILLS
+        val isHealth = dao.one(id)?.kind == Folder.HEALTH
         if (isBills) { billsBack(id); billsAgain(id) }
         val pendingPaid = ArrayList<BillMail.PaidRead>()
         val todo = dao.mailsOnce(id).let { all -> all.filter { it.place == FolderMail.IN && it.readAt == 0L && FolderPapers.ready(it, all) } }.sortedBy { it.at }
         if (isOrder(id)) readOrder(id, todo, first, progress)
+        else if (isHealth) {
+            if (todo.isNotEmpty()) {
+                progress(0, todo.size)
+                val fetched = try {
+                    Held(accounts()).use { held -> todo.map { m -> whole(m, held, false).first } }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    todo
+                }
+                val texts = fetched.associateBy { it.id }
+                val readNow = clock()
+                writing.withLock {
+                    if (dao.one(id)?.state != Folder.KEPT) return@withLock
+                    dao.updateMails(dao.mailsOnce(id).filter { it.id in texts }.map { row ->
+                        val n = texts.getValue(row.id)
+                        row.copy(text = n.text, hosts = n.hosts, data = n.data, look = n.look, sender = n.sender, senderName = n.senderName, readAt = readNow)
+                    })
+                }
+                progress(todo.size, todo.size)
+            }
+        }
         else if (todo.isNotEmpty()) {
             progress(0, todo.size)
             val fetched = Held(accounts()).use { held -> todo.map { m -> whole(m, held, isBills) } }; val whole = fetched.map { it.first }
@@ -1676,9 +1703,9 @@ class FolderWork(
             if (lost.isNotEmpty()) throw RhException(if (lost.size == 1) "1 mail could not be read." else "${lost.size} mails could not be read.")
         }
         if (isBills) { sideBills(id, todo.map { it.id }.toSet()); joinBills(id); settlePaid(id, pendingPaid); sectionBills(id); subscribeBills(id); kindsAgain(id) }
-        if (dao.one(id)?.kind == Folder.HEALTH) healthRead(id)
+        if (isHealth) healthRead(id)
         val folderNow = dao.one(id)
-        if (folderNow != null && folderNow.state == Folder.KEPT) {
+        if (folderNow != null && folderNow.state == Folder.KEPT && !isHealth) {
             val stateNow = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)
             if (folderNow.kind == Folder.TRIP || stateNow.plans.isNotEmpty() || stateNow.trip != null || stateNow.dayTrip != null) {
                 termsRead(id)
@@ -2398,13 +2425,19 @@ class FolderWork(
         val told = FolderTold.of(f)
         val todo = dao.mailsOnce(id).filter { it.place == FolderMail.IN && it.text.isNotBlank() && it.readAt > 0L && FolderPapers.terms(it) && it.id !in told.health && (onlyIds == null || it.id in onlyIds) }.sortedBy { it.at }
         if (todo.isEmpty()) return
-        val m = model()
+        val m = try { model() } catch (e: CancellationException) { throw e } catch (_: Exception) { return }
         for (p in todo) {
             if (dao.one(id)?.state != Folder.KEPT) return
             val added = Instant.ofEpochMilli(p.at).atZone(zone).toLocalDate()
             val system = HealthRead.instructions(language)
             val input = HealthRead.input(p.text)
-            val got = HealthCheck.of(p.text, m.ask(system, input), added) ?: HealthCheck.of(p.text, m.ask(system, input), added) ?: continue
+            val got = try {
+                HealthCheck.of(p.text, m.ask(system, input), added) ?: HealthCheck.of(p.text, m.ask(system, input), added)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            } ?: continue
             writing.withLock {
                 if (dao.one(id)?.state != Folder.KEPT) return@withLock
                 // The words may have gone to another row of the file, or be new ones by now. Then it is read again, or was.
@@ -2419,11 +2452,12 @@ class FolderWork(
                 }
                 val again = existing.any { it.source == FolderEntry.MAIL && it.sourceId == home }
                 fun unknown(news: List<FolderEntry>): List<FolderEntry> = known(news).let { olds -> news.filterIndexed { i, _ -> olds[i] == null && (!again || HealthAgain.first(news, i) == i) } }
+                val dateStr = got.date?.toString().orEmpty()
                 val diags = got.diagnoses.map { d ->
                     val plan = HealthOrders.encodeDiagnosis(DiagnosisInfo(
                         code = d.code, certainty = d.certainty, side = d.side,
                         chronic = if (d.chronic) "letter" else "", chronic_quote = if (d.chronic) d.chronicQuote else "",
-                        date = got.date?.toString().orEmpty(),
+                        date = dateStr,
                     ))
                     FolderEntry(folderId = id, kind = "diagnosis", value = d.words, words = d.translation, quote = d.quote,
                         source = FolderEntry.MAIL, sourceId = home, at = p.at, doubt = FolderEntry.AWAITS, plan = plan)
@@ -2435,6 +2469,30 @@ class FolderWork(
                     var cursor = 0
                     got.diagnoses.forEachIndexed { i, _ -> if (diagIds[i] == 0L) diagIds[i] = ids[cursor++] }
                 }
+                val newFindings = unknown(got.findings.map { fn ->
+                    FolderEntry(folderId = id, kind = "finding", value = fn.words, words = fn.translation, quote = fn.quote,
+                        source = FolderEntry.MAIL, sourceId = home, at = p.at, doubt = FolderEntry.AWAITS,
+                        plan = HealthOrders.encodeFinding(FindingInfo(side = fn.side, area = fn.area, date = dateStr, paper_kind = got.paperKind)))
+                })
+                val newCare = unknown(got.careSteps.map { cs ->
+                    val isSafety = cs.kind == "safety_net"
+                    val dueStr = if (isSafety) "" else cs.due?.toString().orEmpty()
+                    FolderEntry(
+                        folderId = id,
+                        kind = if (isSafety) "safety_net" else "care_step",
+                        label = cs.kind,
+                        value = cs.words,
+                        words = cs.translation,
+                        who = if (isSafety) "" else "person",
+                        due = dueStr,
+                        quote = cs.quote,
+                        source = FolderEntry.MAIL,
+                        sourceId = home,
+                        at = p.at,
+                        doubt = FolderEntry.AWAITS,
+                        plan = HealthOrders.encodeCareStep(CareStepInfo(kind = cs.kind, due = dueStr, duration_quote = cs.durationQuote, date = dateStr, paper_kind = got.paperKind)),
+                    )
+                })
                 val newRefs = unknown(got.referrals.map { ref ->
                     FolderEntry(folderId = id, kind = "person", label = "referral", value = ref.kind, words = ref.reason, quote = ref.quote,
                         source = FolderEntry.MAIL, sourceId = home, at = p.at, confirmed = true, plan = HealthPeople.encode(HealthPeople.PersonInfo(code = ref.code)))
@@ -2443,6 +2501,8 @@ class FolderWork(
                 val newMeds = unknown(HealthPhoto.medicines(got, id, home, p.at, phone[p.id]) { med -> med.links.mapNotNull { idx -> diagIds.getOrNull(idx)?.takeIf { it > 0L } }.map { MedLink(it, "letter", linkDay) } })
                 if (renewed.isNotEmpty()) dao.updateEntries(renewed.values.toList())
                 if (newMeds.isNotEmpty()) dao.insertEntries(newMeds)
+                if (newFindings.isNotEmpty()) dao.insertEntries(newFindings)
+                if (newCare.isNotEmpty()) dao.insertEntries(newCare)
                 if (newRefs.isNotEmpty()) dao.insertEntries(newRefs)
                 val cur = dao.one(id) ?: return@withLock
                 val t = FolderTold.of(cur)
@@ -2791,7 +2851,9 @@ class FolderWork(
 
     /** Asks for the sentences, and once more when they hold something that no entry has. After that the app's own words stand. */
     suspend fun say(id: Long) {
-        val name = dao.one(id)?.shown ?: return
+        val folder = dao.one(id) ?: return
+        if (folder.kind == Folder.HEALTH) { dao.setSaid(id, Folder.NONE); return }
+        val name = folder.shown
         suspend fun state() = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone, owed = dao.one(id)?.let { FolderTold.of(it).owed })
         val state = state(); if (state.timeline.none { it.current }) { if (isOrder(id)) dao.setSaid(id, Folder.NONE); return }
         // What comes next on a journey changes with the hour, so the app says it.

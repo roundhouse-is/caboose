@@ -40,6 +40,10 @@ nonisolated enum HealthPhoto {
             info.prescriber = read.prescriber
             info.written = read.date?.iso ?? ""
             info.unsure = unsure
+            info.course = med.course.isEmpty ? (med.asNeeded ? HealthOrders.courseAsNeeded : HealthOrders.courseShortTerm) : med.course
+            info.durationDays = med.durationDays
+            info.endDate = med.endDate?.iso ?? ""
+            info.durationQuote = med.durationQuote
             return FolderEntry(id: next(), kind: .medicine, words: strength, value: med.name, quote: med.quote, mail: mail, at: at,
                                doubt: .awaits, confirmed: false, plan: HealthOrders.encode(info))
         }

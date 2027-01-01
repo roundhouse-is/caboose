@@ -287,7 +287,7 @@ class FolderState(val mails: List<FolderMail>, read: List<FolderEntry>, val zone
     private val endedSteps = (activeSteps + pendingSteps).mapNotNull { e -> (ended(e) ?: redone(e))?.let { e.id to it } }.toMap()
     /** Every open step of the folder, the person's first and then the others, soonest first. */
     val stepCards: List<FolderEntry> = activeSteps.filter { e ->
-        if (e.id in endedSteps || (e.doubt == FolderEntry.NEW && !e.sure)) return@filter false
+        if (e.kind == "safety_net" || e.id in endedSteps || (e.doubt == FolderEntry.NEW && !e.sure)) return@filter false
         if (e.who != "person") return@filter true
         val since = maxOf(e.at, if (e.mine) e.fixedAt else 0)
         answeredByMail(e, since) == null && did(e, since) == null
@@ -507,7 +507,9 @@ class FolderState(val mails: List<FolderMail>, read: List<FolderEntry>, val zone
 
         private fun base(host: String) = host.lowercase().split('.').takeLast(2).joinToString(".")
 
-        internal fun health(e: FolderEntry): Boolean = e.kind == "medicine" || e.kind == "diagnosis" || e.kind == "notice" || e.kind == "candidate" || (e.kind == "person" && (e.label == "practice" || e.label == "patient"))
+        internal fun health(e: FolderEntry): Boolean =
+            e.kind == "medicine" || e.kind == "diagnosis" || e.kind == "finding" || e.kind == "care_step" || e.kind == "safety_net" ||
+                e.kind == "notice" || e.kind == "candidate" || (e.kind == "person" && (e.label == "practice" || e.label == "patient"))
 
         /** The mails of others that gave the page something after [since]. None before the first look. */
         fun fresh(mails: List<FolderMail>, since: Long): List<FolderMail> = if (since == 0L) emptyList() else mails.filter { !it.own && !it.isPaper && it.news > since }

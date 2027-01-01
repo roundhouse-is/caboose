@@ -52,7 +52,11 @@ nonisolated enum HealthAgain {
     /// `old` as `new` has it, while the person has done nothing with it yet. Nil when it stays as it is.
     static func renewed(_ old: FolderEntry, _ new: FolderEntry) -> FolderEntry? {
         guard !old.gone, !old.mine, !old.confirmed, old.doubt == .awaits, named(old, new.value) else { return nil }
-        let byPerson = old.kind == .medicine ? HealthOrders.parseInfo(old).links.contains { $0.by == "person" } : HealthRead.parseInfo(old).chronic == "person"
+        let byPerson: Bool = switch old.kind {
+        case .medicine: HealthOrders.parseInfo(old).links.contains { $0.by == "person" }
+        case .diagnosis: HealthRead.parseInfo(old).chronic == "person"
+        default: false
+        }
         guard !byPerson else { return nil }
         var o = old
         o.value = new.value; o.words = new.words; o.quote = new.quote; o.at = new.at; o.plan = new.plan
