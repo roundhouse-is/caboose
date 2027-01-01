@@ -119,7 +119,7 @@ import Testing
         #expect(chat.displayText(for: userEntry) == sent)
         #expect(chat.displayText(for: assistantEntry) == "Sent to Nora Lind (nora.lind@example.test).")
 
-        chat.streaming = "Drafting reply for [NAME_1]"
+        chat.seedParts([], "Drafting reply for [NAME_1]")
         #expect(chat.displayStreaming == "Drafting reply for Nora Lind")
         #expect(TempPrivacyUI.placeholderCount(in: "Unmapped [OTHER_9]", vault: chat.redactionVault) == 0)
     }

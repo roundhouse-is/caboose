@@ -2,6 +2,8 @@ import Foundation
 import Testing
 @testable import Caboose
 
+private nonisolated struct Boom: Error, Sendable {}
+
 /// Tests for #480 (redaction engine, placeholder reuse, review decisions, RAM-only vault,
 /// per-attachment opt-in toggle, search query redaction, and follow-up isolation).
 struct RedactionTests {
@@ -160,7 +162,6 @@ struct RedactionTests {
     }
 
     @Test func pipelineFallsBackWhenModelFailsAndHonorsAttachmentToggle() async throws {
-        struct Boom: Error {}
         let vault = RedactionVault()
         let fileOff = FileText(lines: "From Nora Lind, nora.lind@example.test")
         let fileOn = FileText(lines: "From Lukas Weber, lukas.weber@example.test")

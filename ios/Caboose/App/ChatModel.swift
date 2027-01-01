@@ -164,11 +164,12 @@ import SwiftData
         let store = store ?? app.store
         self.app = app; self.store = store; self.chat = chat
         let isNew = chat == nil
-        self.tempPrivacy = TempPrivacyState.defaults(webSearch: app.settings.tempWebSearch)
-        self.initialEphemeral = !store.temporary && isNew && app.settings.privateMode
+        var initialPrivacy = TempPrivacyState.defaults(webSearch: app.settings.tempWebSearch)
         if !store.temporary {
-            self.tempPrivacy.redactText = isNew && app.settings.defaultRedactNewChats
+            initialPrivacy.redactText = isNew && app.settings.defaultRedactNewChats
         }
+        self.tempPrivacy = initialPrivacy
+        self.initialEphemeral = !store.temporary && isNew && app.settings.privateMode
         removal = Removal { store.delete($0) }
         entries = chat?.ordered ?? []
         about = FolderChats.of(chat?.id, app.links)
