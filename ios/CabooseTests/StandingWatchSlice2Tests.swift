@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import Synchronization
 import Testing
 import UserNotifications
 @testable import Caboose
@@ -296,10 +297,10 @@ import UserNotifications
         let portal = "https://kestrel.example/account/confirm-address"
         let html = "<html><body><main><h1>Winter Log</h1><p>Batch 2 delayed 3 weeks. Confirm your shipping address by 18 Jan to keep your Batch 2 slot. Visit our portal below for shipping address confirmation, updated production notes, component inspection results, and dispatch tracking milestones for subscribers across all regions.</p><a href=\"/account/confirm-address\">Confirm address</a></main></body></html>"
 
-        var fetchedUrls: [String] = []
+        let fetchedUrls = Mutex<[String]>([])
         app.watching.checker = WatchCheck(defaults: defaults) { req in
             let u = req.url?.absoluteString ?? ""
-            fetchedUrls.append(u)
+            fetchedUrls.withLock { $0.append(u) }
             if u == portal {
                 return WatchCheck.FetchOutcome(status: .ok, httpCode: 200, finalUrl: u, body: Data("<html><body><main><p>Confirm your shipping address here by writing to support@kestrel.example if needed.</p></main></body></html>".utf8), contentType: "text/html")
             }
@@ -560,12 +561,12 @@ import UserNotifications
         let now = Date(timeIntervalSince1970: 1_799_611_200)
         let articleUrl = "https://northline.example/articles/eu-battery-rules"
         let snippet = "EU battery rule vote moved to 18 Jan 2027. Confirm your committee attendance by 18 Jan 2027 to vote."
-        var fetchedUrls: [String] = []
+        let fetchedUrls = Mutex<[String]>([])
         var capturedToday: Day?
 
         app.watching.checker = WatchCheck(defaults: defaults) { req in
             let u = req.url?.absoluteString ?? ""
-            fetchedUrls.append(u)
+            fetchedUrls.withLock { $0.append(u) }
             if u.hasSuffix("/robots.txt") {
                 return WatchCheck.FetchOutcome(status: .ok, httpCode: 200, finalUrl: u, body: Data("User-agent: *\nDisallow: /\n".utf8), contentType: "text/plain")
             }
@@ -599,7 +600,7 @@ import UserNotifications
         try app.store.context.save()
 
         await app.watching.checkWatch(w.id, onOpen: true, now: now, zone: plus14)
-        #expect(fetchedUrls.contains(articleUrl))
+        #expect(fetchedUrls.withLock { $0.contains(articleUrl) })
         #expect(capturedToday == Day("2027-01-11"))
     }
 
