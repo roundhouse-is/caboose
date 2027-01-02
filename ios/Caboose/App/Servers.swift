@@ -64,7 +64,18 @@ import Foundation
                 let current = was.checks?.filter { id, c in c.isCurrent && list.models.contains { $0.id == id } }
                 list.checks = current?.isEmpty == true ? nil : current
             }
-            if list.probed == nil, let source = list.source, was.source == source, let found = was.probed, !found.isEmpty { list = list.marking(Dictionary(found.map { id in (id, was.models.first { $0.id == id }?.voices ?? []) }) { a, _ in a }) }
+            if let source = list.source, was.source == source {
+                if list.probed == nil, let found = was.probed, !found.isEmpty {
+                    list = list.marking(Dictionary(found.map { id in (id, was.models.first { $0.id == id }?.voices ?? []) }) { a, _ in a })
+                }
+                let voiced = Dictionary(was.models.compactMap { m -> (String, [String])? in
+                    guard m.ttsProbed == true, let voices = m.voices, !voices.isEmpty,
+                          let cur = list.models.first(where: { $0.id == m.id }),
+                          cur.ttsProbed != true, cur.voices?.isEmpty != false else { return nil }
+                    return (m.id, voices)
+                }) { a, _ in a }
+                if !voiced.isEmpty { list = list.markingVoices(voiced) }
+            }
         }
         guard all[url]?.list != list else { return }
         all[url, default: State()].list = list; save()
@@ -410,12 +421,20 @@ extension AppModel {
     func probeRealtime(_ s: ModelServer, _ list: ModelList?, key given: String? = nil, found: ((ModelList) -> Void)? = nil) {
         guard let list, !list.models.isEmpty, s.computer == nil else { return }
         let at = s.url, key = given ?? states[at].key
-        RealtimeProbe.shared.consider(s, list, key: key) { [weak self] talks, source in
-            found?(list.marking(talks))
+        var latest = list
+        RealtimeProbe.shared.consider(s, list, key: key, apply: { [weak self] talks, source in
+            latest = latest.marking(talks)
+            found?(latest)
             guard let self, self.settings.server(at: at) != nil, self.states[at].key == key,
                   let cur = self.states[at].list, (cur.source ?? RealtimeProbeRules.fingerprint(cur.models)) == source else { return }
             self.states.set(at, list: cur.marking(talks))
-        }
+        }, applyVoices: { [weak self] voiced, source in
+            latest = latest.markingVoices(voiced)
+            found?(latest)
+            guard let self, self.settings.server(at: at) != nil, self.states[at].key == key,
+                  let cur = self.states[at].list, (cur.source ?? RealtimeProbeRules.fingerprint(cur.models)) == source else { return }
+            self.states.set(at, list: cur.markingVoices(voiced))
+        })
     }
     private func learnVoices(_ url: String) { Task { await voices(url) } }
     private func voices(_ url: String) async {

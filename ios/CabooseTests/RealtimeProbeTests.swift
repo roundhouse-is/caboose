@@ -315,4 +315,164 @@ import Testing
         _ = try await run(s, "k", body)
         #expect(modelProbes(s).count == RealtimeProbeRules.maximum)
     }
+
+    @Test func llamaCppTtsOnlyModelIsProbedAndOfferedWithoutRealtime() async throws {
+        let body = #"{"object":"list","data":[{"id":"kokoro","owned_by":"llamacpp"}]}"#
+        let s = try server(body)
+        s.models(body)
+        s.on("/props") { _ in .json(200, #"{"voices":["af_heart","am_adam"]}"#) }
+        s.on("/v1/audio/speech") { _ in .init(type: "audio/pcm;rate=24000;encoding=signed-int;bits=16", pieces: [Data(count: 480)]) }
+        let raw = try #require(ModelList.parse(Data(body.utf8), url: s.url))
+        #expect(raw.models.first?.llamaCpp == true && raw.models.first?.ttsProbed != true && raw.models.first?.speaks == false)
+        #expect(raw.offered(for: .speak).isEmpty)
+
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
+        try a.connect(url: s.url, key: "k", list: raw, chatModel: "kokoro")
+        // Set after connect because connecting the first server clears any previous voice.
+        a.settings.voice = "alloy"
+        await a.refresh()
+        await RealtimeProbe.shared.idle()
+
+        let propsRequests = s.requests.filter { $0.path.hasPrefix("/props?model=") }
+        #expect(propsRequests.map(\.path) == ["/props?model=kokoro"])
+        let kokoro = try #require(a.states[s.url].list?.models.first { $0.id == "kokoro" })
+        #expect(kokoro.kind == Job.chat.kind)
+        #expect(kokoro.llamaCpp == true && kokoro.ttsProbed == true && kokoro.speaks == true)
+        #expect(kokoro.voices == ["af_heart", "am_adam"])
+        #expect(kokoro.realtime != true && kokoro.realtimeProbed != true)
+        #expect(a.states[s.url].list?.probed == nil)
+        #expect(a.model(.speak).isEmpty, "TTS-only model never auto-takes over")
+        #expect(a.states[s.url].list?.offered(for: .speak).map(\.id) == ["kokoro"])
+        #expect(a.others(.speak).map(\.model) == ["kokoro"])
+
+        a.choose(.speak, "kokoro", on: a.settings.main)
+        #expect(a.caps.speak && a.allVoices == ["af_heart", "am_adam"] && a.voice == "af_heart")
+        _ = try await a.speak("Hello.", voice: a.voice)
+        let sent = try #require(s.requests.last { $0.path == "/v1/audio/speech" }?.body)
+        #expect(sent == #"{"model":"kokoro","input":"Hello.","voice":"af_heart","response_format":"pcm","stream":true,"stream_format":"audio"}"#)
+
+        // Same-source reload and realtime marking preserve voices and ttsProbed.
+        a.states.set(s.url, list: raw)
+        let kept = try #require(a.states[s.url].list?.models.first { $0.id == "kokoro" })
+        #expect(kept.voices == ["af_heart", "am_adam"] && kept.ttsProbed == true && kept.realtime != true && kept.realtimeProbed != true && kept.kind == Job.chat.kind)
+        let marked = try #require(a.states[s.url].list?.marking(["kokoro": []]).models.first { $0.id == "kokoro" })
+        #expect(marked.voices == ["af_heart", "am_adam"] && marked.ttsProbed == true)
+
+        // Second refresh on the unchanged list does not probe /props again.
+        await a.refresh()
+        await RealtimeProbe.shared.idle()
+        #expect(s.requests.filter { $0.path.hasPrefix("/props?model=") }.count == 1)
+
+        // Changed source drops stale voice probe state.
+        let changedBody = #"{"object":"list","data":[{"id":"kokoro","owned_by":"llamacpp"},{"id":"other","owned_by":"llamacpp"}]}"#
+        let changed = try #require(ModelList.parse(Data(changedBody.utf8), url: s.url))
+        a.states.set(s.url, list: changed)
+        let reset = try #require(a.states[s.url].list?.models.first { $0.id == "kokoro" })
+        #expect(reset.voices == nil && reset.ttsProbed != true)
+    }
+
+    @Test func llamaCppTtsOnlyModelStillFoundWhenRealtimeRefuses() async throws {
+        let body = #"{"object":"list","data":[{"id":"kokoro","owned_by":"llamacpp"}]}"#
+        let s = try server(body)
+        s.models(body)
+        s.realtime = RealtimeStandIn(serves: [])
+        s.on("/props") { _ in .json(200, #"{"voices":["af_heart","am_adam"]}"#) }
+        let list = try #require(ModelList.parse(Data(body.utf8), url: s.url))
+        var rtFound: [String: [String]] = [:]
+        var voiced: [String: [String]] = [:]
+        RealtimeProbe.shared.consider(ModelServer(id: "first", url: s.url), list, key: "k", apply: { all, _ in
+            rtFound = all
+        }, applyVoices: { all, _ in
+            voiced = all
+        })
+        await RealtimeProbe.shared.idle()
+        #expect(rtFound.isEmpty)
+        #expect(voiced == ["kokoro": ["af_heart", "am_adam"]])
+        let updated = list.markingVoices(voiced)
+        let kokoro = try #require(updated.models.first { $0.id == "kokoro" })
+        #expect(kokoro.kind == Job.chat.kind && kokoro.ttsProbed == true && kokoro.voices == ["af_heart", "am_adam"])
+        #expect(kokoro.realtime != true && kokoro.realtimeProbed != true && updated.probed == nil)
+    }
+
+    @Test func emptyOrFailedPropsMarksNothingAndUnchangedListIsNotProbedTwice() async throws {
+        let body = #"{"object":"list","data":[{"id":"kokoro","owned_by":"llamacpp"}]}"#
+        let s = try server(body)
+        s.models(body)
+        s.on("/props") { _ in .json(200, #"{"voices":[]}"#) }
+        let list = try #require(ModelList.parse(Data(body.utf8), url: s.url))
+        func probe(_ target: ModelList) async -> [String: [String]] {
+            var voiced: [String: [String]] = [:]
+            RealtimeProbe.shared.consider(ModelServer(id: "first", url: s.url), target, key: "k", apply: { _, _ in }, applyVoices: { all, _ in
+                voiced = all
+            })
+            await RealtimeProbe.shared.idle()
+            return voiced
+        }
+        #expect(await probe(list).isEmpty)
+        #expect(list.markingVoices([:]).offered(for: .speak).isEmpty)
+        #expect(s.requests.filter { $0.path.hasPrefix("/props?model=") }.count == 1)
+
+        // Same unchanged list is not probed twice in the same run.
+        #expect(await probe(list).isEmpty)
+        #expect(s.requests.filter { $0.path.hasPrefix("/props?model=") }.count == 1)
+
+        // Fresh run retries: failed /props marks nothing.
+        RealtimeProbe.shared.forget()
+        s.on("/props") { _ in .json(500, "{}") }
+        #expect(await probe(list).isEmpty)
+        #expect(s.requests.filter { $0.path.hasPrefix("/props?model=") }.count == 2)
+
+        // Fresh run retries once more and picks up voices when /props answers.
+        RealtimeProbe.shared.forget()
+        s.on("/props") { _ in .json(200, #"{"voices":["af_heart"]}"#) }
+        #expect(await probe(list) == ["kokoro": ["af_heart"]])
+        #expect(s.requests.filter { $0.path.hasPrefix("/props?model=") }.count == 3)
+
+        // Non-llama.cpp rows are never probed via /props when realtime is absent.
+        RealtimeProbe.shared.forget()
+        let plain = try #require(ModelList.parse(Data(chat.utf8), url: s.url))
+        #expect(await probe(plain).isEmpty)
+        #expect(s.requests.filter { $0.path.hasPrefix("/props?model=") }.count == 3)
+    }
+
+    @Test func llamaCppVoiceProbeIsBoundedToMaximum() async throws {
+        let body = #"{"data":["# + (0..<12).map { #"{"id":"chat-\#($0)","owned_by":"llamacpp"}"# }.joined(separator: ",") + "]}"
+        let s = try server(body)
+        s.models(body)
+        s.on("/props") { _ in .json(200, #"{"voices":[]}"#) }
+        let list = try #require(ModelList.parse(Data(body.utf8), url: s.url))
+        RealtimeProbe.shared.consider(ModelServer(id: "first", url: s.url), list, key: "k", apply: { _, _ in }, applyVoices: { _, _ in })
+        await RealtimeProbe.shared.idle()
+        #expect(s.requests.filter { $0.path.hasPrefix("/props?model=") }.count == RealtimeProbeRules.maximum)
+    }
+
+    @Test func llamaCppRealtimeModelWithVoicesSetsTtsProbedAndSkipsSecondProps() async throws {
+        let body = #"{"object":"list","data":[{"id":"talk-2b","owned_by":"llamacpp"}]}"#
+        let s = try server(body)
+        s.models(body)
+        s.realtime = RealtimeStandIn(serves: ["talk-2b"])
+        s.on("/props") { _ in .json(200, #"{"voices":["female","male"]}"#) }
+        let list = try #require(ModelList.parse(Data(body.utf8), url: s.url))
+        var rtFound: [String: [String]] = [:]
+        var voiced: [String: [String]] = [:]
+        RealtimeProbe.shared.consider(ModelServer(id: "first", url: s.url), list, key: "k", apply: { all, _ in
+            rtFound = all
+        }, applyVoices: { all, _ in
+            voiced = all
+        })
+        await RealtimeProbe.shared.idle()
+        #expect(rtFound == ["talk-2b": ["female", "male"]])
+        #expect(voiced.isEmpty)
+        #expect(s.requests.filter { $0.path == "/props?model=talk-2b" }.count == 1)
+        let talk = try #require(list.marking(rtFound).models.first { $0.id == "talk-2b" })
+        #expect(talk.realtime == true && talk.realtimeProbed == true && talk.ttsProbed == true && talk.voices == ["female", "male"])
+    }
+
+    @Test func oldSavedModelListWithoutTtsFlagsDecodes() throws {
+        let old = #"{"models":[{"id":"kokoro","kind":"text","alias":false,"window":0,"decision":false}],"kinds":true,"roundhouse":false,"url":"http://127.0.0.1:8080"}"#
+        let decoded = try JSONDecoder().decode(ModelList.self, from: Data(old.utf8))
+        let kokoro = try #require(decoded.models.first)
+        #expect(kokoro.id == "kokoro")
+        #expect(kokoro.llamaCpp != true && kokoro.ttsProbed != true && kokoro.speaks == false)
+    }
 }

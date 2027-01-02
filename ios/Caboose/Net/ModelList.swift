@@ -19,10 +19,10 @@ nonisolated struct ServerModel: Codable, Equatable, Identifiable {
     var seed: Bool?
     /// How many pictures an image model takes for one change. Nil when nothing says so.
     var pictures: Int?
-    /// The voices of a speech model, when the list names them, or those a server named for one that talks in realtime, see `speaks`.
+    /// The voices of a speech model, when the list names them, or those a server named for one that talks in realtime or reads aloud, see `speaks`.
     var voices: [String]?
-    /// A model that talks in realtime and reads text aloud too, as the voices say that its server named for it.
-    var speaks: Bool { realtimeProbed == true && voices?.isEmpty == false }
+    /// A model that reads text aloud with server-named voices, found by probing `/v1/realtime` or `/props`.
+    var speaks: Bool { (realtimeProbed == true || ttsProbed == true) && voices?.isEmpty == false }
     /// The server only passes it on to a service, which may bill each question. Nil when the list does not say.
     var remote: Bool?
     /// What it is called for people, when the list has another name for that.
@@ -31,6 +31,10 @@ nonisolated struct ServerModel: Codable, Equatable, Identifiable {
     var realtime: Bool?
     /// A probe found that it opens a realtime session, not the list.
     var realtimeProbed: Bool?
+    /// A probe of `/props` (or realtime) found voices for a model that reads text aloud.
+    var ttsProbed: Bool?
+    /// The list states `owned_by == "llamacpp"`.
+    var llamaCpp: Bool?
     /// The list states audio among its input or output modalities.
     var audio: Bool?
     /// The name the list gives it, where that is not its id. Live says it for the model it talks to.
@@ -141,9 +145,25 @@ nonisolated struct ModelList: Codable, Equatable {
         for i in l.models.indices {
             guard let voices = found[l.models[i].id] else { continue }
             if l.models[i].realtime != true { l.models[i].realtime = true; l.models[i].realtimeProbed = true }
-            if l.models[i].realtimeProbed == true, !voices.isEmpty { l.models[i].voices = voices }
+            if l.models[i].realtimeProbed == true, !voices.isEmpty {
+                l.models[i].voices = voices
+                if l.models[i].llamaCpp == true { l.models[i].ttsProbed = true }
+            }
         }
         l.probed = Array(Set(l.probed ?? []).union(found.keys)).sorted()
+        return l
+    }
+
+    /// Marks the models whose `/props` named voices, without changing `kind` or realtime flags.
+    func markingVoices(_ found: [String: [String]]) -> ModelList {
+        let voiced = found.filter { !$0.value.isEmpty }
+        guard !voiced.isEmpty else { return self }
+        var l = self
+        for i in l.models.indices {
+            guard let voices = voiced[l.models[i].id] else { continue }
+            l.models[i].voices = voices
+            l.models[i].ttsProbed = true
+        }
         return l
     }
 
@@ -205,6 +225,8 @@ nonisolated private struct ModelRow {
     var roundhouse: Bool { own != nil || (o["owned_by"]?.text ?? "").hasPrefix("roundhouse") }
 
     var lemonade: Bool { o["owned_by"]?.text == "lemonade" }
+
+    var llamaCpp: Bool { o["owned_by"]?.text == "llamacpp" }
 
     private static func kind(in said: [String]) -> String? {
         let k = said.compactMap { kinds[$0] }
@@ -307,7 +329,7 @@ nonisolated private struct ModelRow {
             // A decision model that states no kind is not a chat model. One that is also listed as text stays one. A chat model in a format
             // Caboose does not speak can do no job here.
             kind: said == Self.chat && !Wire.spoken(wires) ? Self.other : said,
-            alias: o["owned_by"]?.text == "roundhouse-alias", window: window, tools: tools, vision: vision, strict: strict, decision: decision, loaded: loaded, seed: params?.contains("seed") == true, voices: o.texts("supported_voices"), remote: o["remote_host"] != nil || own?["runs"]?.text == "cloud" ? true : nil,
+            alias: o["owned_by"]?.text == "roundhouse-alias", window: window, tools: tools, vision: vision, strict: strict, decision: decision, loaded: loaded, seed: params?.contains("seed") == true, voices: o.texts("supported_voices"), remote: o["remote_host"] != nil || own?["runs"]?.text == "cloud" ? true : nil, llamaCpp: llamaCpp ? true : nil,
             audio: audio ? true : nil, named: (o["name"]?.text ?? o["display_name"]?.text).flatMap { $0.isBlank || $0 == id ? nil : $0 }, wires: wires, price: price,
             searches: searchesFlag ? true : nil, ocr: ocr ? true : nil,
             role: (own?["role"]?.text ?? o["role"]?.text)?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty)

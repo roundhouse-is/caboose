@@ -156,8 +156,10 @@ nonisolated struct Server: ChatBackend, Sendable {
     private let accounts: ChatGptAccounts?
     /// It keeps its endpoints right under its address, with no `/v1`, as its list showed.
     private let bare: Bool
-    /// The models its list says it serves only in the Responses format.
+    /// The models that speak with server-named voices (realtime or TTS-only probes).
     private let talkers: Set<String>
+    /// `llama.cpp` models with no known voices, where `voice` is omitted so the server uses its default.
+    private let voicelessLlamaCpp: Set<String>
     private let responsesOnly: Set<String>
     private let windows: [String: Int]
     /// There is a key, and it does not open now. Nothing is sent without it.
@@ -175,6 +177,7 @@ nonisolated struct Server: ChatBackend, Sendable {
         let mine = list?.url == url ? list : nil
         bare = service == nil && mine?.bare == true
         talkers = Set(mine?.models.filter(\.speaks).map(\.id) ?? [])
+        voicelessLlamaCpp = Set(mine?.models.filter { $0.llamaCpp == true && $0.voices?.isEmpty != false }.map(\.id) ?? [])
         windows = Dictionary(mine?.models.map { ($0.id, $0.window) } ?? [], uniquingKeysWith: { a, _ in a })
         responsesOnly = Set(mine?.models.filter { Wire.onlyResponses($0.wires) }.map(\.id) ?? [])
     }
@@ -705,7 +708,7 @@ nonisolated struct Server: ChatBackend, Sendable {
     /// Opens a 16-bit mono PCM stream and its sample rate. Bounded buffer with task backpressure.
     func speechStream(_ text: String, model: String, voice: String) async throws -> SpeechStream {
         if model.isEmpty { throw Job.speak.unnamed }
-        let who: [JSON.Field] = voice.isEmpty ? [] : [.init("voice", .string(voice))]
+        let who: [JSON.Field] = voice.isEmpty || voicelessLlamaCpp.contains(model) ? [] : [.init("voice", .string(voice))]
         let body = JSON.object([.init("model", .string(model)), .init("input", .string(text))] + who + [.init("response_format", .string("pcm"))]
             // llama.cpp makes the whole sound first unless it is asked for a stream.
             + (talkers.contains(model) ? [.init("stream", .bool(true)), .init("stream_format", .string("audio"))] : []))

@@ -297,6 +297,32 @@ import Testing
         }
     }
 
+    @Test func llamaCppModelWithoutVoicesOmitsVoice() async throws {
+        let server = try StandIn()
+        server.on("/v1/audio/speech") { _ in .init(type: "audio/pcm;rate=24000;encoding=signed-int;bits=16", pieces: [Data(count: 480)]) }
+        for voices in [nil, []] as [[String]?] {
+            let list = ModelList(models: [ServerModel(id: "kokoro", kind: Job.speak.kind, voices: voices, llamaCpp: true)], roundhouse: false, url: server.url)
+            let stream = try await Server(url: server.url, key: "", list: list).speechStream("Hello.", model: "kokoro", voice: "alloy")
+            stream.cancel()
+            let body = try #require(server.requests.last { $0.path == "/v1/audio/speech" }?.body)
+            #expect(body == #"{"model":"kokoro","input":"Hello.","response_format":"pcm"}"#)
+        }
+    }
+
+    @Test func speechStreamKeepsVoiceForNonLlamaCppAndStreamsForTtsProbedLlamaCpp() async throws {
+        let server = try StandIn()
+        server.on("/v1/audio/speech") { _ in .init(type: "audio/pcm;rate=24000;encoding=signed-int;bits=16", pieces: [Data(count: 480)]) }
+        let plain = ModelList(models: [ServerModel(id: "tts", kind: Job.speak.kind)], roundhouse: false, url: server.url)
+        let first = try await Server(url: server.url, key: "", list: plain).speechStream("Hello.", model: "tts", voice: "alloy")
+        first.cancel()
+        #expect(server.requests.last { $0.path == "/v1/audio/speech" }?.body == #"{"model":"tts","input":"Hello.","voice":"alloy","response_format":"pcm"}"#)
+
+        let probed = ModelList(models: [ServerModel(id: "kokoro", kind: Job.chat.kind, voices: ["af_heart"], ttsProbed: true, llamaCpp: true)], roundhouse: false, url: server.url)
+        let second = try await Server(url: server.url, key: "", list: probed).speechStream("Hello.", model: "kokoro", voice: "af_heart")
+        second.cancel()
+        #expect(server.requests.last { $0.path == "/v1/audio/speech" }?.body == #"{"model":"kokoro","input":"Hello.","voice":"af_heart","response_format":"pcm","stream":true,"stream_format":"audio"}"#)
+    }
+
     private nonisolated final class Box: @unchecked Sendable {
         var value: Int
         init(_ value: Int) { self.value = value }

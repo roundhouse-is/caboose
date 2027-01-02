@@ -105,6 +105,11 @@ nonisolated enum RealtimeProbeRules {
         }.map(\.element).prefix(maximum))
     }
 
+    /// Candidate llama.cpp chat rows that have not yet been voice-probed, ordered by the hint rule and bounded to `maximum`.
+    static func voiceOrder(_ models: [ServerModel]) -> [ServerModel] {
+        order(models.filter { $0.kind == Job.chat.kind && $0.llamaCpp == true && $0.ttsProbed != true })
+    }
+
     /// A stable fingerprint of the rows a list states, without anything a probe added, so an unchanged list is never probed twice.
     static func fingerprint(_ models: [ServerModel]) -> String {
         let text = models.map { m in
@@ -269,6 +274,7 @@ nonisolated enum RealtimeProbeWire {
     private var active: [String: Task<Void, Never>] = [:]
     /// Who else waits for a look that runs already, such as a page that was left and opened again.
     private var waiting: [String: [([String: [String]], String) -> Void]] = [:]
+    private var waitingVoices: [String: [([String: [String]], String) -> Void]] = [:]
     /// For tests: a clock and bounds they can move.
     var now: () -> Date = { .now }
     var timeout: Duration = RealtimeProbeRules.timeout
@@ -277,9 +283,11 @@ nonisolated enum RealtimeProbeWire {
     private var asked: Set<String> = []
     /// The lists a look was begun for.
     private var begun: Set<String> = []
+    /// The unchanged llama.cpp lists already probed for `/props` voices in this run.
+    private var voiceProbed: Set<String> = []
     /// Whether a look for this list was begun, by the page for adding the server or by a check.
     func looked(_ url: String, _ list: ModelList, key: String) -> Bool { begun.contains(bookKey(url, hash(key), source(list))) }
-    func forget() { asked = []; begun = []; servers = [:]; models = [:]; books = [:]; active = [:]; waiting = [:] }
+    func forget() { asked = []; begun = []; voiceProbed = []; servers = [:]; models = [:]; books = [:]; active = [:]; waiting = [:]; waitingVoices = [:] }
 
     private func hash(_ key: String) -> String { SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined() }
     private func source(_ l: ModelList) -> String { l.source ?? RealtimeProbeRules.fingerprint(l.models) }
@@ -319,25 +327,58 @@ nonisolated enum RealtimeProbeWire {
         return all
     }
 
-    /// Starts the probe beside the screen, if this list still has something to ask. `apply` gets the models that opened a session, each with its voices.
-    func consider(_ s: ModelServer, _ list: ModelList, key: String, apply: @escaping ([String: [String]], String) -> Void) {
+    /// Starts the probe beside the screen, if this list still has something to ask. `apply` gets the models that opened a session, each with its voices; `applyVoices` gets TTS-only llama.cpp models whose `/props` named voices.
+    func consider(_ s: ModelServer, _ list: ModelList, key: String, apply: @escaping ([String: [String]], String) -> Void, applyVoices: (([String: [String]], String) -> Void)? = nil) {
         // Found by an earlier version, which did not ask for the voices: they are asked for once while the app runs.
         let unasked = list.probed?.isEmpty == false && !list.models.contains(where: \.speaks) && !asked.contains(s.url)
-        guard needsProbe(list) || unasked else { return }
+        let runRealtime = needsProbe(list) || unasked
         let src = source(list), kh = hash(key), k = bookKey(s.url, kh, src)
+        let runVoices = applyVoices != nil && !RealtimeProbeRules.voiceOrder(list.models).isEmpty && !voiceProbed.contains(k)
+        guard runRealtime || runVoices else { return }
         let path = realtimePath(s, list)
         begun.insert(k)
-        guard active[k] == nil else { waiting[k, default: []].append(apply); return }
+        guard active[k] == nil else {
+            waiting[k, default: []].append(apply)
+            if let applyVoices { waitingVoices[k, default: []].append(applyVoices) }
+            return
+        }
         let task = Task { @MainActor [weak self] in
             guard let self else { return }
-            let found = await self.look(s, list, key, path, k, kh, unasked)
+            let found = runRealtime ? await self.look(s, list, key, path, k, kh, unasked) : [:]
+            let skip = Set(found.keys).union(unasked ? Set(list.probed ?? []) : [])
+            let voiced = runVoices && !Task.isCancelled ? await self.lookVoices(s, list, key, k, skip: skip) : [:]
             let more = self.waiting.removeValue(forKey: k) ?? []
+            let moreVoices = self.waitingVoices.removeValue(forKey: k) ?? []
             self.active[k] = nil
             if !found.isEmpty { for tell in [apply] + more { tell(found, src) } }
+            if !voiced.isEmpty { for tell in [applyVoices].compactMap(\.self) + moreVoices { tell(voiced, src) } }
             // This look may have run out of time. What is known by now is not asked again.
-            else if !more.isEmpty, !Task.isCancelled { self.consider(s, list, key: key) { all, src in for tell in more { tell(all, src) } } }
+            if !Task.isCancelled, (found.isEmpty && !more.isEmpty) || (!runVoices && !moreVoices.isEmpty) {
+                let rtMore = found.isEmpty ? more : []
+                let voiceRetry: (([String: [String]], String) -> Void)? = moreVoices.isEmpty ? nil : { all, src in for tell in moreVoices { tell(all, src) } }
+                self.consider(s, list, key: key, apply: { all, src in for tell in rtMore { tell(all, src) } }, applyVoices: voiceRetry)
+            }
         }
         active[k] = task
+    }
+    /// Queries `/props?model=<id>` for bounded llama.cpp chat rows not already asked in this pass.
+    private func lookVoices(_ s: ModelServer, _ list: ModelList, _ key: String, _ k: String, skip: Set<String>) async -> [String: [String]] {
+        let ordered = RealtimeProbeRules.voiceOrder(list.models)
+        guard !ordered.isEmpty else { return [:] }
+        voiceProbed.insert(k)
+        let candidates = ordered.filter { !skip.contains($0.id) }
+        guard !candidates.isEmpty else { return [:] }
+        let server = Server(url: s.url, key: key, list: list)
+        var found: [String: [String]] = [:]
+        var firstAttempt = true
+        for m in candidates {
+            if Task.isCancelled { return [:] }
+            if !firstAttempt { try? await Task.sleep(for: spread) }
+            firstAttempt = false
+            let v = await first(within: timeout) { await server.voices(of: m.id) } ?? []
+            if !v.isEmpty { found[m.id] = v }
+        }
+        return found
     }
     /// The models that open a session, each with its voices.
     private func look(_ s: ModelServer, _ list: ModelList, _ key: String, _ path: String, _ k: String, _ kh: String, _ unasked: Bool) async -> [String: [String]] {
