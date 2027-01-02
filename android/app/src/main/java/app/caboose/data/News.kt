@@ -18,6 +18,14 @@ object News {
     const val PHONE = "Android"
     /** The last version that did not keep what was seen. An app that kept nothing had this one or an older one, and nothing on the phone says which. */
     const val LAST_SILENT = "0.18.1"
+    /** How long the update line stays on Chats from the first time it is shown for a version. */
+    const val LINE_DAYS = 7L
+    const val LINE_MS = LINE_DAYS * 24L * 60L * 60L * 1000L
+
+    /** The local-only window during which the update line may show for [version], until epoch millis [until]. */
+    data class Window(val version: String = "", val until: Long = 0L) {
+        val empty: Boolean get() = version.isEmpty() || until <= 0L
+    }
 
     private val HEAD = Regex("## (\\d+\\.\\d+\\.\\d+) \\((.+)\\)")
 
@@ -48,6 +56,17 @@ object News {
 
     /** Whether Chats says that the app was updated. [seen] is the last version whose news was seen, empty for an app that kept none. */
     fun line(shown: List<Release>, seen: String): Boolean = shown.any { it.new.isNotEmpty() && order(it.version, seen.ifEmpty { LAST_SILENT }) > 0 }
+
+    /** Starts a 7-day window the first time the line is due for [app] and leaves an existing window for [app] unchanged. */
+    fun startWindow(current: Window, app: String, due: Boolean, now: Long): Window = when {
+        !due || app.isEmpty() -> current
+        current.version == app && current.until > 0L -> current
+        else -> Window(app, now + LINE_MS)
+    }
+
+    /** Whether the update line shows now: base rule is due, [window] belongs to [app], and [now] is before [Window.until]. */
+    fun lineVisible(shown: List<Release>, seen: String, app: String, window: Window, now: Long): Boolean =
+        line(shown, seen) && window.version == app && window.until > 0L && now < window.until
 
     /** What is kept as seen when the news of [app] is. An older app than the kept one changes nothing, so a closed line stays closed when the newer one is back. */
     fun seen(kept: String, app: String): String = if (kept.isEmpty() || order(app, kept) > 0) app else kept

@@ -440,9 +440,9 @@ fun ChatsScreen(
                     Column(Modifier.padding(bottom = 8.dp)) {
                         steps.note?.let { note -> TurnBanner(note) { steps.note = null } }
                         if (steps.replying?.third == true) ReplyWaits()
+                        NewsLine(onOpen = onNews)
                         DaySection(day, dayNow, openGates, win, bookings, steps, limit = 3, onAll = onOpenTimetable)
                         if (day.items.isNotEmpty()) Spacer(Modifier.height(8.dp))
-                        NewsLine(onOpen = onNews)
                         WayRow("About me", if (mems.isEmpty()) "None yet" else "${mems.size} saved", onOpenMemory)
                         Rule()
                         WayRow("Files", entries.count { it.chat !in lockedChats }.let { if (it > 0) "$it kept" else if (entries.isEmpty()) "None yet" else "Locked" }, onOpenFiles)

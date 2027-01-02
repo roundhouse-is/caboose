@@ -378,6 +378,29 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
     /** Once for each start of the app. */
     fun started() = apply { keep(News.start(ran, version, fresh = fresh())) }
     fun keep(r: News.Ran) { if (r != ran) { ran = r; sp.edit().putString("newsRan", r.last).putString("newsBefore", r.before).apply() } }
+    /** Local-only expiry window for the What's new line. Apart from `Settings` and backups. */
+    private val _newsWindow = MutableStateFlow(News.Window(sp.getString("newsVersion", "").orEmpty(), sp.getLong("newsUntil", 0L)))
+    val newsWindowFlow: StateFlow<News.Window> = _newsWindow
+    val newsWindow: News.Window get() = _newsWindow.value
+    @Synchronized fun keepNewsWindow(w: News.Window) {
+        if (w == newsWindow) return
+        _newsWindow.value = w
+        sp.edit().apply {
+            if (w.empty) remove("newsVersion").remove("newsUntil")
+            else putString("newsVersion", w.version).putLong("newsUntil", w.until)
+        }.apply()
+    }
+    /** Ensures a 7-day window exists when the line is due for the running version, without resetting an existing one. */
+    @Synchronized fun ensureNewsWindow(due: Boolean, now: Long = System.currentTimeMillis()): News.Window =
+        News.startWindow(newsWindow, version, due, now).also(::keepNewsWindow)
+    /** Clears any stored update-line expiry window. */
+    @Synchronized fun clearNewsWindow() = keepNewsWindow(News.Window())
+    /** Marks the running version's news seen and clears its expiry window (or an older version's). */
+    @Synchronized fun markNewsSeen() {
+        val seen = News.seen(value.newsSeen, version)
+        if (value.newsSeen != seen) update { it.copy(newsSeen = seen) }
+        if (!newsWindow.empty && News.order(version, newsWindow.version) >= 0) clearNewsWindow()
+    }
     /** An app that was set up without keeping what was seen was updated. One without a server was just installed, and nothing in it is news. */
     private fun fresh() = !sp.contains("newsSeen") && !sp.getBoolean("onboarded", false) && store.servers().isEmpty()
 

@@ -24,27 +24,42 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.BuildConfig
 import app.caboose.data.News
 import app.caboose.data.Prefs
 
-/** The news of this version was seen, or the line about it closed. */
-private fun Prefs.newsSeen() { val seen = News.seen(value.newsSeen, BuildConfig.VERSION_NAME); if (value.newsSeen != seen) update { it.copy(newsSeen = seen) } }
-
 /**
- * One line that says that the app was updated, until its news is opened or the line is closed. With [keepsRoom] its room stays empty after
- * that for as long as this screen is open, so what is under it does not move under a finger.
+ * One line that says that the app was updated, until its news is opened, the line is closed, or its 7-day window expires.
+ * With [keepsRoom] its room stays empty after closing for as long as this screen is open, so what is under it does not move under a finger.
  */
 @Composable
 fun NewsLine(inset: Dp = 0.dp, keepsRoom: Boolean = true, onOpen: () -> Unit) {
     val ctx = LocalContext.current
     val prefs = remember { Prefs.get(ctx) }
     val s by prefs.flow.collectAsStateWithLifecycle()
+    val window by prefs.newsWindowFlow.collectAsStateWithLifecycle()
     val news = remember { News.of(ctx) }
-    val on = News.line(news, s.newsSeen)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var resumed by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) resumed++
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    val due = News.line(news, s.newsSeen)
+    val now = remember(due, BuildConfig.VERSION_NAME, resumed) { System.currentTimeMillis() }
+    val effective = News.startWindow(window, BuildConfig.VERSION_NAME, due, now)
+    LaunchedEffect(due, BuildConfig.VERSION_NAME) { if (due) prefs.ensureNewsWindow(due = true, now = now) }
+    val on = News.lineVisible(news, s.newsSeen, BuildConfig.VERSION_NAME, effective, now)
     val room = remember { on }
-    if (!on && !(room && keepsRoom)) return
+    var closed by remember { mutableStateOf(false) }
+    if (!on && !(room && keepsRoom && closed)) return
     Column(Modifier.fillMaxWidth().then(if (on) Modifier else Modifier.clearAndSetSemantics {}.drawWithContent {})) {
         Rule()
         Row(Modifier.fillMaxWidth().padding(start = inset), verticalAlignment = if (bigText()) Alignment.Top else Alignment.CenterVertically) {
@@ -57,7 +72,7 @@ fun NewsLine(inset: Dp = 0.dp, keepsRoom: Boolean = true, onOpen: () -> Unit) {
                 style = T.bold, color = C.text,
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp).focusRing(CardShape).clickable(enabled = on, role = Role.Button, onClick = onOpen).padding(vertical = 12.dp),
             )
-            if (on) IconBtn(Ic.Close, "Close: Caboose was updated", C.text2) { prefs.newsSeen() } else Spacer(Modifier.size(48.dp))
+            if (on) IconBtn(Ic.Close, "Close: Caboose was updated", C.text2) { closed = true; prefs.markNewsSeen() } else Spacer(Modifier.size(48.dp))
         }
         Rule()
     }
@@ -70,7 +85,7 @@ fun WhatsNewPage(news: List<News.Release> = News.of(LocalContext.current)) {
     val prefs = remember { Prefs.get(ctx) }
     // As it was when the page was opened, so the rule stays for as long as somebody reads. The next time it is gone.
     val was = rememberSaveable { prefs.ran.before }
-    LaunchedEffect(Unit) { prefs.newsSeen(); prefs.keep(prefs.ran.copy(before = "")) }
+    LaunchedEffect(Unit) { prefs.markNewsSeen(); prefs.keep(prefs.ran.copy(before = "")) }
     val had = remember(news, was) { News.had(news, was) }
     val size = Adaptive.headingSp(24, LocalConfiguration.current.fontScale)
     Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {

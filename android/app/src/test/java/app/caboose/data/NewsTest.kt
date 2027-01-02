@@ -15,6 +15,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -81,15 +82,17 @@ class NewsTest {
     }
 
     @Test fun aRestoreLeavesWhatWasSeenAndWhatRan() = runBlocking {
-        val ctx = ApplicationProvider.getApplicationContext<Context>(); val prefs = Prefs.get(ctx); val file = File(ctx.cacheDir, "news-test.cbk"); val seen = prefs.value.newsSeen; val ran = prefs.ran
-        fun keeps(seen: String, ran: News.Ran) { prefs.update { it.copy(newsSeen = seen) }; prefs.keep(ran) }
+        val ctx = ApplicationProvider.getApplicationContext<Context>(); val prefs = Prefs.get(ctx); val file = File(ctx.cacheDir, "news-test.cbk"); val seen = prefs.value.newsSeen; val ran = prefs.ran; val win = prefs.newsWindow
+        fun keeps(seen: String, ran: News.Ran, win: News.Window) { prefs.update { it.copy(newsSeen = seen) }; prefs.keep(ran); prefs.keepNewsWindow(win) }
         try {
-            keeps("1.0.0", News.Ran("1.2.0", "1.1.0"))
+            val oldWin = News.Window("1.2.0", 1_700_000_000_000L)
+            val newWin = News.Window("2.2.0", 1_700_500_000_000L)
+            keeps("1.0.0", News.Ran("1.2.0", "1.1.0"), oldWin)
             Backup.build(ctx, "a good passphrase", file)
-            keeps("2.0.0", News.Ran("2.2.0", "2.1.0"))
+            keeps("2.0.0", News.Ran("2.2.0", "2.1.0"), newWin)
             Backup.restore(ctx, file, "a good passphrase")
-            assertEquals("2.0.0" to News.Ran("2.2.0", "2.1.0"), prefs.value.newsSeen to prefs.ran)
-        } finally { file.delete(); keeps(seen, ran) }
+            assertEquals(Triple("2.0.0", News.Ran("2.2.0", "2.1.0"), newWin), Triple(prefs.value.newsSeen, prefs.ran, prefs.newsWindow))
+        } finally { file.delete(); keeps(seen, ran, win) }
     }
 
     // The file itself, as it is in the app.
@@ -148,5 +151,75 @@ class NewsTest {
         val sp = FakePrefs(updated)
         Prefs(sp, version = "2.0.0").update { it.copy(newsSeen = "2.0.0") }
         assertEquals("2.0.0", Prefs(sp, version = "2.0.1").value.newsSeen)
+    }
+
+    @Test fun lineWindowStartsOncePerVersionAndExpiresAfterSevenDays() {
+        val shown = News.shown(News.read(doc.s("text")!!), "2.10.0", "Android")
+        val t0 = 1_800_000_000_000L
+        val sp = FakePrefs(updated + ("newsSeen" to "2.9.0"))
+
+        val first = Prefs(sp, version = "2.10.0").started()
+        val w0 = first.ensureNewsWindow(due = News.line(shown, first.value.newsSeen), now = t0)
+        assertEquals(News.Window("2.10.0", t0 + News.LINE_MS), w0)
+        assertEquals("2.10.0", sp.getString("newsVersion", ""))
+        assertEquals(t0 + News.LINE_MS, sp.getLong("newsUntil", 0L))
+        assertTrue(News.lineVisible(shown, first.value.newsSeen, "2.10.0", w0, t0))
+        assertTrue(News.lineVisible(shown, first.value.newsSeen, "2.10.0", w0, t0 + News.LINE_MS - 1L))
+
+        // Same-version restart keeps the original deadline and does not touch newsSeen.
+        val restarted = Prefs(sp, version = "2.10.0").started()
+        val w1 = restarted.ensureNewsWindow(due = true, now = t0 + 2L * 24L * 60L * 60L * 1000L)
+        assertEquals(w0, w1)
+        assertEquals("2.9.0", restarted.value.newsSeen)
+
+        // At and after 7 days the line hides, and a restart does not reset the expired window.
+        assertFalse(News.lineVisible(shown, restarted.value.newsSeen, "2.10.0", w1, t0 + News.LINE_MS))
+        assertFalse(News.lineVisible(shown, restarted.value.newsSeen, "2.10.0", w1, t0 + News.LINE_MS + 1L))
+        val afterExpiry = Prefs(sp, version = "2.10.0").started()
+        val w2 = afterExpiry.ensureNewsWindow(due = true, now = t0 + News.LINE_MS + 86_400_000L)
+        assertEquals(w0, w2)
+        assertFalse(News.lineVisible(shown, afterExpiry.value.newsSeen, "2.10.0", w2, t0 + News.LINE_MS + 86_400_000L))
+    }
+
+    @Test fun nextVersionStartsANewWindowAndNotDueLeavesItEmpty() {
+        val t0 = 1_800_000_000_000L
+        val sp = FakePrefs(updated + ("newsSeen" to "2.9.0"))
+        val p1 = Prefs(sp, version = "2.10.0").started()
+        val w1 = p1.ensureNewsWindow(due = true, now = t0)
+        assertEquals(News.Window("2.10.0", t0 + News.LINE_MS), w1)
+
+        // A non-due start for a new version does not open a window, and an old window cannot show for it.
+        val pNoNews = Prefs(sp, version = "2.10.1").started()
+        assertEquals(w1, pNoNews.ensureNewsWindow(due = false, now = t0 + 1_000L))
+        val shown210 = News.shown(News.read(doc.s("text")!!), "2.10.0", "Android")
+        assertFalse(News.lineVisible(shown210, pNoNews.value.newsSeen, "2.10.1", pNoNews.newsWindow, t0 + 1_000L))
+
+        // Next version with due news gets a fresh 7-day window.
+        val tNext = t0 + News.LINE_MS + 3_600_000L
+        val p2 = Prefs(sp, version = "2.11.0").started()
+        val w2 = p2.ensureNewsWindow(due = true, now = tNext)
+        assertEquals(News.Window("2.11.0", tNext + News.LINE_MS), w2)
+    }
+
+    @Test fun markingNewsSeenClearsWindowAndRespectsOlderVersions() {
+        val t0 = 1_800_000_000_000L
+        val sp = FakePrefs(updated + ("newsSeen" to "2.9.0"))
+        val p = Prefs(sp, version = "2.10.0").started()
+        val active = p.ensureNewsWindow(due = true, now = t0)
+        assertFalse(active.empty)
+
+        // An older version marking news seen does not clear the newer version's window.
+        val older = Prefs(sp, version = "2.9.0").started()
+        older.markNewsSeen()
+        assertEquals(active, older.newsWindow)
+        assertEquals("2.9.0", older.value.newsSeen)
+
+        // Opening What's new or tapping cross on the current version marks seen and clears expiry state.
+        val current = Prefs(sp, version = "2.10.0").started()
+        current.markNewsSeen()
+        assertEquals("2.10.0", current.value.newsSeen)
+        assertTrue(current.newsWindow.empty)
+        assertFalse(sp.contains("newsVersion"))
+        assertFalse(sp.contains("newsUntil"))
     }
 }
