@@ -593,7 +593,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         useChat(id)
         // The store is switched before the id, so the message flows never look a saved id up in the temporary database.
         if (convId.value == id && temp == null) { if (id == null) pickAbout(""); return }
-        stash(); endTemporary(); convId.value = id; keep["chat"] = id; turn.value = id?.let(Turns::of) ?: Turn(chat = id); quote.value = ""
+        stash(); endTemporary(); turn.value = id?.let(Turns::of) ?: Turn(chat = id); convId.value = id; keep["chat"] = id; quote.value = ""
         about.value = app.caboose.folders.FolderChats.of(ctx, id); keep["about"] = null
         show(drafts.of(draftKey(id)))
     }
@@ -650,7 +650,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 }
             }
         }
-        convId.value = null; keep["chat"] = null; turn.value = Turn(temporary = true); quote.value = ""; about.value = ""
+        turn.value = Turn(temporary = true); convId.value = null; keep["chat"] = null; quote.value = ""; about.value = ""
         show(Draft())
     }
 
@@ -1224,7 +1224,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             if (!s.temp) PrivatePapers.prune(ctx, candidates, db = s.db)
             // A chat that never held anything else goes with its last waiting message.
             if (s.db.queue().countIn(q.conversationId) == 0 && s.dao.messagesOnce(q.conversationId).isEmpty()) {
-                if (convId.value == q.conversationId) { convId.value = null; turn.value = Turn(s.temp) }
+                if (convId.value == q.conversationId) { turn.value = Turn(s.temp); convId.value = null }
                 s.dao.deleteConversation(q.conversationId)
             }
         }
