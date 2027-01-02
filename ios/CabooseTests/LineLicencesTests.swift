@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import Caboose
 
@@ -22,5 +23,22 @@ struct LineLicencesTests {
         #expect(all.about.contains { $0.contains("jna") })
         #expect(all.parts.allSatisfy { !$0.licence.isEmpty && !$0.packages.isEmpty && !$0.text.isEmpty })
         #expect(packages.allSatisfy { $0.wholeMatch(of: /[A-Za-z0-9_-]+ [0-9]+\.[0-9]+\S*(, https?:\/\/\S+)?/) != nil })
+    }
+
+    @Test func theLicencesAreBuiltAndShownInRelease() throws {
+        let ios = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "..").standardizedFileURL
+        let licences = try String(contentsOf: ios.appending(path: "Caboose/UI/LineLicences.swift"), encoding: .utf8)
+        #expect(!licences.contains("#if DEBUG"))
+        let shippedLicences = ComputerRulesTests.release(licences)
+        for line in ["nonisolated enum LineLicences", "static func here() -> All?", "struct LineLicencesPage: View"] {
+            #expect(shippedLicences.contains(line), "\(line)")
+        }
+        let credits = ComputerRulesTests.release(try String(contentsOf: ios.appending(path: "Caboose/UI/EarView.swift"), encoding: .utf8))
+        for line in ["if ComputerSwitch.on", "LineLicences.words", "LineLicencesPage()", "LineLicences.title", "LineLicences.section"] {
+            #expect(credits.contains(line), "\(line)")
+        }
+        let project = ComputerRulesTests.nonCommentLines(try String(contentsOf: ios.appending(path: "project.yml"), encoding: .utf8))
+        #expect(project.contains { $0.trimmingCharacters(in: .whitespaces) == "- path: ../line/LICENCES.txt" })
+        #expect(!project.contains { $0.contains("EXCLUDED_SOURCE_FILE_NAMES") && $0.contains("LICENCES.txt") })
     }
 }

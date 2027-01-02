@@ -15,10 +15,8 @@ settings:
     SWIFT_APPROACHABLE_CONCURRENCY: YES
     MARKETING_VERSION: "0.29.1" # x-release-please-version
     CURRENT_PROJECT_VERSION: "1"
-  configs:
-    Debug:
-      # What is below the calls of the line to a computer, for all that imports them.
-      SWIFT_INCLUDE_PATHS: $(SRCROOT)/ComputerLine/include
+    # What is below the calls of the line to a computer, for all that imports them.
+    SWIFT_INCLUDE_PATHS: $(SRCROOT)/ComputerLine/include
 targets:
   Caboose:
     type: application
@@ -42,7 +40,7 @@ targets:
       - target: Widgets
       - package: Hearing
       - target: ComputerLine
-      # The library of the line to a computer, from `make line/ios`. The settings below take the one that fits, and none for a release.
+      # The library of the line to a computer, from `make line/ios`. The settings below take the one that fits.
       - framework: build/libComputerLineFFI-iphoneos.a
         embed: false
       - framework: build/libComputerLineFFI-iphonesimulator.a
@@ -56,18 +54,15 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # Set by the Makefile for simulator builds without a signature, which would have no Keychain otherwise.
         OTHER_LDFLAGS: $(inherited) $(UNSIGNED_LDFLAGS)
+        LIBRARY_SEARCH_PATHS: $(inherited) $(SRCROOT)/build
+        "EXCLUDED_SOURCE_FILE_NAMES[sdk=iphoneos*]": libComputerLineFFI-iphonesimulator.a
+        "EXCLUDED_SOURCE_FILE_NAMES[sdk=iphonesimulator*]": libComputerLineFFI-iphoneos.a
       configs:
         Debug:
           # An iPhone gives the main thread 1 MB of stack and the simulator 8, so a page that needs more would only end the app of a person.
           # The tests run with the stack of the iPhone. The linker sets it for a program and not for the library that Xcode makes of it.
           ENABLE_DEBUG_DYLIB: NO
           "OTHER_LDFLAGS[sdk=iphonesimulator*]": $(inherited) -Wl,-stack_size,0x100000
-          LIBRARY_SEARCH_PATHS: $(inherited) $(SRCROOT)/build
-          "EXCLUDED_SOURCE_FILE_NAMES[sdk=iphoneos*]": libComputerLineFFI-iphonesimulator.a
-          "EXCLUDED_SOURCE_FILE_NAMES[sdk=iphonesimulator*]": libComputerLineFFI-iphoneos.a
-        # The line to a computer is in debug builds alone. A release needs no Rust and does not name its packages.
-        Release:
-          EXCLUDED_SOURCE_FILE_NAMES: libComputerLine.a libComputerLineFFI-*.a LICENCES.txt
     info:
       path: Generated/Info.plist
       properties:
@@ -78,10 +73,10 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         # The server is the user's own, often plain http at home or over a VPN, and the page reader opens http pages.
         NSAppTransportSecurity: { NSAllowsArbitraryLoads: true }
-        NSLocalNetworkUsageDescription: Caboose connects to your model server when it runs on your own network.
+        NSLocalNetworkUsageDescription: Caboose connects to your model server and your computer when they run on your own network.
         NSMicrophoneUsageDescription: Live listens while it is open, also with the screen off. The sound goes to your server to be written down, or stays on this iPhone when the iPhone listens.
         NSSpeechRecognitionUsageDescription: Caboose asks the iPhone's speech recognition to write down what you say when it cannot use its own listening model.
-        NSCameraUsageDescription: Caboose reads the pages you photograph in a chat on this iPhone. Their words go to your server with your message, and a page without words goes as a picture. Live shows what the camera sees and sends a picture only when you tap Look or turn on sending one each time you speak.
+        NSCameraUsageDescription: Caboose reads the pages you photograph in a chat on this iPhone. Their words go to your server with your message, and a page without words goes as a picture. Live shows what the camera sees and sends a picture only when you tap Look or turn on sending one each time you speak. It also reads the code to connect a computer.
         NSPhotoLibraryAddUsageDescription: Caboose saves the picture you choose to Photos. It cannot see your other photos.
         NSSupportsLiveActivities: true
         NSCalendarsWriteOnlyAccessUsageDescription: Caboose adds the events you approve. With this access it cannot read your calendar.
@@ -110,10 +105,6 @@ targets:
         SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
         # Nothing in Objective-C calls it.
         SWIFT_INSTALL_OBJC_HEADER: NO
-      configs:
-        # Nothing of it is in a release, see above.
-        Release:
-          EXCLUDED_SOURCE_FILE_NAMES: "*"
   Share:
     type: app-extension
     platform: iOS

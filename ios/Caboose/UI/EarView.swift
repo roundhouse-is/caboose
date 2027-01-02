@@ -171,13 +171,11 @@ struct Credits: View {
                 link("ONNX Runtime licence", "https://github.com/microsoft/onnxruntime/blob/main/LICENSE")
             } header: { head("Listening on this iPhone") }
             .listRowBackground(Ink.surface) }
-            #if DEBUG
             if ComputerSwitch.on { Section {
                 Text(LineLicences.words).voice(.body)
                 NavigationLink { LineLicencesPage() } label: { Text(LineLicences.title).voice(.body).frame(minHeight: 48) }
             } header: { head(LineLicences.section) }
             .listRowBackground(Ink.surface) }
-            #endif
         }
         .settingsPage("Credits")
     }

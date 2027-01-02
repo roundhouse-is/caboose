@@ -738,17 +738,33 @@ private final class Here {}
         return try files.map { ($0.lastPathComponent, try String(contentsOf: $0, encoding: .utf8)) }
     }
 
-    /// These tests run on a debug build without an address, which is what a release always is. What it compiles is checked in its sources.
-    @Test func aReleaseHasNoWayToThePages() throws {
+    /// These tests run on a debug build without an address, so it stays off here. What a release build compiles is checked in its sources.
+    @Test func aReleaseUsesTheRealLineWithoutPretend() throws {
         #expect(!ComputerSwitch.on && ComputerBuild.meeting == nil && ComputerBuild.standIn == nil)
         #expect(!SettingsView.result(AppModel(store: try Store.temporary(), defaults: UserDefaults(suiteName: "pages-\(UUID().uuidString)")!)).top.contains { $0.id == "computer" })
         let drawn = ImageRenderer(content: ComputerPages(place: .home, path: .constant([]))).uiImage
         #expect(drawn == nil || drawn?.size == .zero, "the page shows something")
         let all = try sources(), build = try #require(all.first { $0.name == "ComputerSwitch.swift" }).text
         let release = try #require(build.components(separatedBy: "#else").last)
-        for line in ["static let door: String? = nil", "static let typedCodes = false", "static var meeting: (any ComputerMeeting)? { nil }", "static var standIn: (any ComputerStandIn)? { nil }"] { #expect(release.contains(line)) }
-        let pretend = try #require(all.first { $0.name == "PretendComputers.swift" }).text
-        #expect(pretend.hasPrefix("#if DEBUG\n") && pretend.hasSuffix("#endif\n"))
+        for line in [
+            "static let door: String? = \"line\"",
+            "static let typedCodes = false",
+            "static let real: RealLines? = { let lines = RealLines(model: PhoneName.model(PhoneName.code)); lines.follow(); return lines }()",
+            "static var meeting: (any ComputerMeeting)? { real }",
+            "@MainActor static var standIn: (any ComputerStandIn)? { nil }",
+            "@MainActor static var mobile: Bool? { nil }",
+            "@MainActor static var free: Int64? { nil }",
+            "static var pickKey: (any PickKey)? { nil }",
+            "static func line(_ id: ComputerId, _ key: String) -> (any ComputerLine)? { real?.line(id, key) }",
+        ] { #expect(release.contains(line), "\(line)") }
+        for name in ["PretendComputers.swift", "PretendJobs.swift", "PlainLine.swift"] {
+            let text = try #require(all.first { $0.name == name }).text
+            #expect(text.hasPrefix("#if DEBUG\n") && text.hasSuffix("#endif\n"), "\(name)")
+        }
+        for name in ["RealLines.swift", "LineRules.swift", "LineLicences.swift"] {
+            let text = try #require(all.first { $0.name == name }).text
+            #expect(!text.contains("#if DEBUG"), "\(name)")
+        }
         // One way in, and the page itself asks the switch too.
         #expect(all.filter { $0.text.contains("ComputerPages(") }.map(\.name) == ["SettingsView.swift"])
         #expect(try #require(all.first { $0.name == "ComputerPages.swift" }).text.contains("if ComputerSwitch.on {"))

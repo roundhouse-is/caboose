@@ -1,6 +1,6 @@
 import Foundation
 
-/// Whether "Your computer" exists in this app. Everything of it asks here and nowhere else. No release has an address, so there it is off for good.
+/// Whether "Your computer" exists in this app. Everything of it asks here and nowhere else.
 nonisolated enum ComputerSwitch {
     static var on: Bool { ComputerBuild.door != nil }
 }
@@ -42,14 +42,16 @@ nonisolated enum ComputerBuild {
         return s.isEmpty ? nil : s
     }
     #else
-    /// A release build, TestFlight too, knows no pretend computer and has no way to be given one. Nor does it hold the line to a real one, see `ios/project.yml`.
-    static let door: String? = nil
+    /// A release build, TestFlight too, knows no pretend computer and has no way to be given one. It uses the real line alone.
+    static let door: String? = "line"
     static let typedCodes = false
-    static var meeting: (any ComputerMeeting)? { nil }
+    /// The lines to real computers.
+    static let real: RealLines? = { let lines = RealLines(model: PhoneName.model(PhoneName.code)); lines.follow(); return lines }()
+    static var meeting: (any ComputerMeeting)? { real }
     @MainActor static var standIn: (any ComputerStandIn)? { nil }
     @MainActor static var mobile: Bool? { nil }
     @MainActor static var free: Int64? { nil }
     static var pickKey: (any PickKey)? { nil }
-    static func line(_ id: ComputerId, _ key: String) -> (any ComputerLine)? { nil }
+    static func line(_ id: ComputerId, _ key: String) -> (any ComputerLine)? { real?.line(id, key) }
     #endif
 }

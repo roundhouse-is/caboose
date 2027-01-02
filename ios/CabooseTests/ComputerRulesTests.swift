@@ -175,9 +175,10 @@ private final class Here {}
         #expect(ComputerBuild.address(" http://127.0.0.1:5185/ ") == "http://127.0.0.1:5185")
     }
 
-    /// The unit tests run on debug builds, so what a release build leaves out is checked in its sources.
-    @Test func aReleaseBuildCannotSwitchItOn() throws {
-        let app = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../Caboose").standardizedFileURL
+    /// The unit tests run on debug builds, so what a release build ships is checked in its sources and project file.
+    @Test func aReleaseBuildUsesTheRealLineOnly() throws {
+        let ios = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "..").standardizedFileURL
+        let app = ios.appending(path: "Caboose")
         let files = try #require(FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil)).compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
         #expect(files.count > 100)
         var asks: [String] = [], debug = 0
@@ -191,11 +192,59 @@ private final class Here {}
         }
         #expect(debug >= 3)
         #expect(asks == ["ComputerSwitch.swift"])
-        #expect(try Self.release(String(contentsOf: app.appending(path: "Computer/ComputerSwitch.swift"), encoding: .utf8)).contains("static let door: String? = nil"))
+        let build = try Self.release(String(contentsOf: app.appending(path: "Computer/ComputerSwitch.swift"), encoding: .utf8))
+        for line in [
+            "static let door: String? = \"line\"",
+            "static let typedCodes = false",
+            "static let real: RealLines? = { let lines = RealLines(model: PhoneName.model(PhoneName.code)); lines.follow(); return lines }()",
+            "static var meeting: (any ComputerMeeting)? { real }",
+            "@MainActor static var standIn: (any ComputerStandIn)? { nil }",
+            "@MainActor static var mobile: Bool? { nil }",
+            "@MainActor static var free: Int64? { nil }",
+            "static var pickKey: (any PickKey)? { nil }",
+            "static func line(_ id: ComputerId, _ key: String) -> (any ComputerLine)? { real?.line(id, key) }",
+        ] { #expect(build.contains(line), "\(line)") }
+        for (path, marker) in [
+            ("Computer/RealLines.swift", "nonisolated final class RealLines: ComputerMeeting"),
+            ("Computer/LineRules.swift", "nonisolated enum LineRules"),
+            ("UI/LineLicences.swift", "nonisolated enum LineLicences"),
+        ] {
+            let source = try String(contentsOf: app.appending(path: path), encoding: .utf8)
+            #expect(!source.contains("#if DEBUG"), "\(path)")
+            #expect(Self.release(source).contains(marker), "\(path)")
+        }
+        let project = try Self.nonCommentLines(String(contentsOf: ios.appending(path: "project.yml"), encoding: .utf8))
+        #expect(Self.section(project, path: ["settings", "base"]).contains("SWIFT_INCLUDE_PATHS: $(SRCROOT)/ComputerLine/include"))
+        #expect(!Self.section(project, path: ["settings", "configs", "Debug"]).contains { $0.hasPrefix("SWIFT_INCLUDE_PATHS:") })
+        let cabooseBase = Self.section(project, path: ["targets", "Caboose", "settings", "base"])
+        for line in [
+            "LIBRARY_SEARCH_PATHS: $(inherited) $(SRCROOT)/build",
+            "\"EXCLUDED_SOURCE_FILE_NAMES[sdk=iphoneos*]\": libComputerLineFFI-iphonesimulator.a",
+            "\"EXCLUDED_SOURCE_FILE_NAMES[sdk=iphonesimulator*]\": libComputerLineFFI-iphoneos.a",
+        ] { #expect(cabooseBase.contains(line), "\(line)") }
+        let cabooseSources = Self.section(project, path: ["targets", "Caboose", "sources"])
+        #expect(cabooseSources.contains("- path: ../line/LICENCES.txt"))
+        let cabooseDeps = Self.section(project, path: ["targets", "Caboose", "dependencies"])
+        for line in [
+            "- target: ComputerLine",
+            "- framework: build/libComputerLineFFI-iphoneos.a",
+            "- framework: build/libComputerLineFFI-iphonesimulator.a",
+        ] { #expect(cabooseDeps.contains(line), "\(line)") }
+        #expect(Self.section(project, path: ["targets", "Caboose", "settings", "configs", "Release"]).isEmpty)
+        #expect(Self.section(project, path: ["targets", "ComputerLine", "settings", "configs", "Release"]).isEmpty)
+        let projectText = project.joined(separator: "\n")
+        #expect(!projectText.contains("libComputerLine.a"))
+        #expect(!projectText.contains("libComputerLineFFI-*.a"))
+        #expect(!projectText.contains("EXCLUDED_SOURCE_FILE_NAMES: \"*\""))
+        let info = Self.section(project, path: ["targets", "Caboose", "info", "properties"])
+        let localNet = try #require(info.first { $0.hasPrefix("NSLocalNetworkUsageDescription: ") })
+        #expect(localNet.contains("model server") && localNet.contains("computer"))
+        let camera = try #require(info.first { $0.hasPrefix("NSCameraUsageDescription: ") })
+        #expect(camera.contains("pages") && camera.contains("Live") && camera.contains("code to connect a computer"))
     }
 
     /// The lines that a release build compiles, without comments.
-    private static func release(_ source: String) -> String {
+    nonisolated static func release(_ source: String) -> String {
         var open: [Bool?] = [], kept: [Substring] = []
         for line in source.split(separator: "\n") {
             let l = line.trimmingCharacters(in: .whitespaces)
@@ -205,5 +254,35 @@ private final class Here {}
             else if !open.contains(false), !l.hasPrefix("//") { kept.append(line) }
         }
         return kept.joined(separator: "\n")
+    }
+
+    nonisolated static func nonCommentLines(_ text: String) -> [String] {
+        text.split(separator: "\n").compactMap { raw in
+            let line = String(raw)
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            return trimmed.isEmpty || trimmed.hasPrefix("#") ? nil : line
+        }
+    }
+
+    private nonisolated static func section(_ lines: [String], path: [String]) -> [String] {
+        var start = 0, end = lines.count, minIndent = 0
+        for key in path {
+            let header = key + ":"
+            var found: (index: Int, indent: Int)?
+            for i in start..<end {
+                let raw = lines[i], indent = raw.prefix { $0 == " " }.count
+                if indent >= minIndent && raw.dropFirst(indent) == header { found = (i, indent); break }
+            }
+            guard let found else { return [] }
+            start = found.index + 1
+            minIndent = found.indent + 1
+            var nextEnd = end
+            for i in start..<end {
+                let indent = lines[i].prefix { $0 == " " }.count
+                if indent <= found.indent { nextEnd = i; break }
+            }
+            end = nextEnd
+        }
+        return lines[start..<end].map { $0.trimmingCharacters(in: .whitespaces) }
     }
 }

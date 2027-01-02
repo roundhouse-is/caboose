@@ -1,4 +1,3 @@
-#if DEBUG
 import ComputerLine
 import Foundation
 
@@ -140,4 +139,3 @@ nonisolated enum LineRules {
         }
     }
 }
-#endif

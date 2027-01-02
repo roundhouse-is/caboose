@@ -1,4 +1,3 @@
-#if DEBUG
 import SwiftUI
 
 /// Whose work the line to a computer is made of, from `line/LICENCES.txt`, which is made from its lock file. The Android app reads it by the same rules.
@@ -74,4 +73,3 @@ struct LineLicencesPage: View {
         .task { rows = await Task.detached { LineLicences.here()?.rows ?? [] }.value }
     }
 }
-#endif
