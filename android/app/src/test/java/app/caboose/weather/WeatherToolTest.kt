@@ -4,6 +4,9 @@ import app.caboose.net.RhException
 import app.caboose.place.Spot
 import app.caboose.place.Town
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -11,6 +14,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 /** One call, one result: the sources in order, the web path without a card, and a plain line when none answers. */
@@ -28,13 +32,13 @@ class WeatherToolTest {
         override val name = name
         override suspend fun get(ask: WeatherTool.Ask) = answer(ask)
     }
-    private val metOk = source("MET Norway") { a -> a.spot ?: throw MetFault("No position."); Met.read(met, a.now, a.zone, a.place, a.units).let { WeatherTool.Found(WeatherWords.text(it), it) } }
+    private val metOk = source("MET Norway") { a -> a.spot ?: throw MetFault("No position."); Met.read(met, a.now, a.zone, a.place, a.units, a.focus).let { WeatherTool.Found(WeatherWords.text(it), it) } }
     private val metDown = source("MET Norway") { throw MetFault("MET Norway answered 500.") }
     private val web = WeatherTool.WebSource(search = { q -> "1. $q - https://example.org/ostrelde" }, read = { "Ostrelde today: light rain, 4 °C." })
 
-    private fun ask(place: String, vararg sources: WeatherTool.WeatherSource, attended: Boolean = true): Pair<String, WeatherCard?> = runBlocking {
+    private fun ask(place: String, vararg sources: WeatherTool.WeatherSource, attended: Boolean = true, day: String = ""): Pair<String, WeatherCard?> = runBlocking {
         var card: WeatherCard? = null
-        WeatherTool.answer(place, attended, phone, sources.toList(), now, show = { card = it }) to card
+        WeatherTool.answer(place, attended, phone, sources.toList(), now, show = { card = it }, day = day) to card
     }
 
     @Test fun metGivesTheCard() {
@@ -73,5 +77,43 @@ class WeatherToolTest {
     @Test fun aScheduledRunNeedsAPlace() {
         val e = assertThrows(RhException::class.java) { ask("", metOk, attended = false) }
         assertEquals(WeatherTool.NO_POSITION, e.message)
+    }
+
+    @Test fun theToolSchemaOffersAnOptionalDayArgument() {
+        val props = WeatherTool.def.schema["properties"]!!.jsonObject
+        val day = props["day"]!!.jsonObject
+        assertEquals("string", day["type"]!!.jsonPrimitive.content)
+        assertEquals(WeatherTool.DAY, day["description"]!!.jsonPrimitive.content)
+        assertTrue(WeatherTool.def.schema["required"]!!.jsonArray.isEmpty())
+    }
+
+    @Test fun theDayResolvesInThePlacesTimeZone() {
+        val west = object : WeatherTool.Phone by phone {
+            override suspend fun named(words: String) = Result.success(Town(Spot(41.62, -88.21), "Lakemont", "Illinois"))
+        }
+        val late = Instant.parse("2026-12-22T05:30:00Z")
+        var asked: LocalDate? = null
+        val src = source("MET Norway") { a ->
+            asked = a.focus
+            WeatherTool.Found("ok")
+        }
+        runBlocking { WeatherTool.answer("Lakemont", true, west, listOf(src), late, show = {}, day = "tomorrow") }
+        assertEquals(LocalDate.parse("2026-12-22"), asked)
+    }
+
+    @Test fun anOutOfRangeDayFallsBackToTodayWithoutSecondForecast() {
+        var calls = 0
+        val src = source("MET Norway") { a ->
+            calls++
+            val c = Met.read(met, a.now, a.zone, a.place, a.units, a.focus)
+            WeatherTool.Found(WeatherWords.text(c), c)
+        }
+        val (plainText, _) = ask("Ostrelde", src)
+        calls = 0
+        val (text, card) = ask("Ostrelde", src, day = "2026-12-28")
+        assertEquals(1, calls)
+        assertNull(card?.focus)
+        assertTrue(card?.focusHours.orEmpty().isEmpty())
+        assertEquals(plainText, text)
     }
 }

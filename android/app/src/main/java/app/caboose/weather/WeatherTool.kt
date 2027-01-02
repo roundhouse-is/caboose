@@ -16,7 +16,9 @@ import app.caboose.place.Town
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
+import java.time.DayOfWeek
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.Locale
@@ -29,13 +31,41 @@ object WeatherTool {
     const val LABEL = "weather"
     const val DESCRIPTION = "The weather forecast from MET Norway: now, the next hours and the coming days, for a place or, without one, where the user is. The person sees the numbers on a card, so answer in one or two sentences."
     const val PLACE = "The town or area as the person said it, with the country when it helps. Leave out for where the user is"
+    const val DAY = "The day the person asked about: today, tomorrow, a weekday such as Friday, or a date as YYYY-MM-DD. Leave out for today"
     const val FAILED = "No weather source answered: MET Norway did not, and no web search was at hand. Say that the forecast cannot be had now."
     const val NO_POSITION = "A scheduled run has no position. Call weather again with place: the town or area."
     /** A position this young is where the person still is, as far as the weather goes. */
     private const val FRESH_MS = 30 * 60_000L
+    private val isoDate = Regex("\\d{4}-\\d{2}-\\d{2}")
+    private val weekdays = mapOf(
+        "monday" to DayOfWeek.MONDAY, "mon" to DayOfWeek.MONDAY,
+        "tuesday" to DayOfWeek.TUESDAY, "tue" to DayOfWeek.TUESDAY,
+        "wednesday" to DayOfWeek.WEDNESDAY, "wed" to DayOfWeek.WEDNESDAY,
+        "thursday" to DayOfWeek.THURSDAY, "thu" to DayOfWeek.THURSDAY,
+        "friday" to DayOfWeek.FRIDAY, "fri" to DayOfWeek.FRIDAY,
+        "saturday" to DayOfWeek.SATURDAY, "sat" to DayOfWeek.SATURDAY,
+        "sunday" to DayOfWeek.SUNDAY, "sun" to DayOfWeek.SUNDAY,
+    )
 
-    val def = ToolDef(NAME, LABEL, DESCRIPTION, obj("place" to PLACE, required = emptyList()), "read", "auto", "Built in") { a, env ->
-        run((a["place"] as? JsonPrimitive)?.contentOrNull.orEmpty().trim(), env)
+    val def = ToolDef(NAME, LABEL, DESCRIPTION, obj("place" to PLACE, "day" to DAY, required = emptyList()), "read", "auto", "Built in") { a, env ->
+        run((a["place"] as? JsonPrimitive)?.contentOrNull.orEmpty().trim(), (a["day"] as? JsonPrimitive)?.contentOrNull.orEmpty(), env)
+    }
+
+    /** Resolves an optional asked day against [now] in [zone]. Returns null for today, unknown, unparseable or out of range. */
+    fun day(said: String, now: Instant, zone: ZoneId): LocalDate? {
+        val s = said.trim().lowercase(Locale.ROOT)
+        if (s.isEmpty() || s == "today") return null
+        val today = now.atZone(zone).toLocalDate()
+        if (s == "tomorrow") return today.plusDays(1)
+        weekdays[s]?.let { dow ->
+            val diff = (dow.value - today.dayOfWeek.value + 7) % 7
+            return if (diff == 0) null else today.plusDays(diff.toLong())
+        }
+        if (isoDate.matches(s)) {
+            val d = runCatching { LocalDate.parse(s) }.getOrNull()?.takeIf { it.toString() == s } ?: return null
+            return d.takeIf { it.isAfter(today) && !it.isAfter(today.plusDays(6)) }
+        }
+        return null
     }
 
     /** What the tool needs of the phone, so its rules can be checked without one. */
@@ -49,7 +79,7 @@ object WeatherTool {
     }
 
     /** What one call asks of a source. [spot] is null when the phone could not find the place: only a source that goes by its name can answer. */
-    data class Ask(val words: String, val spot: Spot?, val place: Place, val zone: ZoneId, val units: Units, val now: Instant)
+    data class Ask(val words: String, val spot: Spot?, val place: Place, val zone: ZoneId, val units: Units, val now: Instant, val focus: LocalDate? = null)
 
     /** What a source gives: the words for the model, and the numbers for a card where they could be read reliably. */
     class Found(val text: String, val card: WeatherCard? = null)
@@ -68,7 +98,7 @@ object WeatherTool {
         override val name = WeatherWords.SOURCE
         override suspend fun get(ask: Ask): Found {
             val s = ask.spot ?: throw MetFault("No position.")
-            val card = Met.read(met.forecast(s.lat, s.lon), ask.now, ask.zone, ask.place, ask.units)
+            val card = Met.read(met.forecast(s.lat, s.lon), ask.now, ask.zone, ask.place, ask.units, ask.focus)
             return Found(WeatherWords.text(card), card)
         }
     }
@@ -90,8 +120,8 @@ object WeatherTool {
     }
 
     /** The forecast for [place], or where the person is, from the first of [sources] that answers. [show] puts the card on the step. */
-    suspend fun answer(place: String, attended: Boolean, phone: Phone, sources: List<WeatherSource>, now: Instant, show: suspend (WeatherCard) -> Unit, progress: suspend (String) -> Unit = {}): String {
-        val ask = if (place.isNotEmpty()) {
+    suspend fun answer(place: String, attended: Boolean, phone: Phone, sources: List<WeatherSource>, now: Instant, show: suspend (WeatherCard) -> Unit, progress: suspend (String) -> Unit = {}, day: String = ""): String {
+        val base = if (place.isNotEmpty()) {
             val t = phone.named(place).getOrNull()
             if (t != null) Ask(place, t.spot, Place(t.name, t.region), zoneOf(t.spot.lon, phone.zone, now), phone.units, now)
             else Ask(place, null, Place(PlaceText.flat(place, 60)), phone.zone, phone.units, now)
@@ -102,6 +132,7 @@ object WeatherTool {
             val t = runCatching { phone.townOf(s) }.getOrNull()
             Ask("", s, Place(t?.name.orEmpty(), t?.region.orEmpty(), near = true), phone.zone, phone.units, now)
         }
+        val ask = base.copy(focus = day(day, now, base.zone))
         for (source in sources) {
             progress("Asking ${source.name}")
             val found = try { source.get(ask) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { continue }
@@ -144,14 +175,14 @@ object WeatherTool {
     /** The same with the time until which it holds. */
     internal var held: suspend (android.content.Context, Double, Double) -> MetClient.Answer = { ctx, lat, lon -> client(app.caboose.data.Prefs.get(ctx).value.weatherUrl.trim()).answer(lat, lon) }
 
-    private suspend fun run(place: String, env: ToolEnv): String {
+    private suspend fun run(place: String, day: String, env: ToolEnv): String {
         val sources = listOfNotNull<WeatherSource>(MetSource(client(env.prefs.value.weatherUrl.trim())),
             // Only offer what the chat has: the web path needs a web search it may use.
             env.tools.firstOrNull { it.name == "web_search" }?.let { search -> WebSource(
                 search = { q -> search.run(kotlinx.serialization.json.buildJsonObject { put("query", JsonPrimitive(q)) }, env.within(4_000)) },
                 read = { url -> app.caboose.agent.WebPages.read(kotlinx.serialization.json.buildJsonObject { put("url", JsonPrimitive(url)); put("search", JsonPrimitive("weather forecast today")) }, 4_000, env) },
             ) })
-        return answer(place, env.attended, AndroidPhone(env), sources, Instant.now(), show = { card -> env.step { it.copy(weather = card) } }, progress = env.progress)
+        return answer(place, env.attended, AndroidPhone(env), sources, Instant.now(), show = { card -> env.step { it.copy(weather = card) } }, progress = env.progress, day = day)
     }
 
     private class AndroidPhone(private val env: ToolEnv) : Phone {

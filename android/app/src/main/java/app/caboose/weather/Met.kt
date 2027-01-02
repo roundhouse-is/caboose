@@ -59,6 +59,8 @@ enum class Units {
     val today: Day,
     val hours: List<Hour>,
     val days: List<Day>,
+    val focus: String? = null,
+    val focusHours: List<Hour> = emptyList(),
 ) {
     @Serializable data class Now(val temp: Double, val feels: Double? = null, val sky: String? = null, val wind: Double, val gust: Double? = null)
     /** [chance] in percent where MET gives one, else [mm]. */
@@ -80,7 +82,7 @@ object Met {
         val chance get() = n1?.chance ?: if (n1 == null) n6?.chance else null
     }
 
-    fun read(json: String, now: Instant, zone: ZoneId, place: Place, units: Units): WeatherCard {
+    fun read(json: String, now: Instant, zone: ZoneId, place: Place, units: Units, focus: LocalDate? = null): WeatherCard {
         val root = runCatching { Json.parseToJsonElement(json) as? JsonObject }.getOrNull() ?: throw MetFault("Not a forecast.")
         val series = ((root["properties"] as? JsonObject)?.get("timeseries") as? JsonArray) ?: throw MetFault("Not a forecast.")
         val all = series.mapNotNull { (it as? JsonObject)?.let(::entry) }
@@ -88,6 +90,13 @@ object Met {
         val first = es.firstOrNull { it.temp != null && it.wind != null } ?: throw MetFault("No forecast for now.")
         val byDay = es.groupBy { it.t.atZone(zone).toLocalDate() }
         val today = now.atZone(zone).toLocalDate()
+        val days = byDay.keys.filter { it > today }.sorted().take(6).mapNotNull { d -> day(d, byDay.getValue(d), zone) }
+        val kept = focus?.takeIf { f -> f > today && days.any { it.date == f.toString() } }
+        val focusHours = kept?.let { d ->
+            byDay[d].orEmpty().filter { it.n1 != null && it.temp != null }.sortedBy { it.t }.take(24).map { e ->
+                WeatherCard.Hour(e.t.toEpochMilli(), e.temp!!, e.n1!!.sky, e.n1.chance?.let(Units::up), e.n1.mm ?: 0.0)
+            }
+        }.orEmpty()
         return WeatherCard(
             place, zone.id, now.toEpochMilli(), units,
             WeatherCard.Now(first.temp!!, first.feels, (first.n1 ?: first.n6 ?: first.n12)?.sky, first.wind!!, first.gust),
@@ -95,7 +104,9 @@ object Met {
             es.drop(1).filter { it.n1 != null && it.temp != null }.take(6).map { e ->
                 WeatherCard.Hour(e.t.toEpochMilli(), e.temp!!, e.n1!!.sky, e.n1.chance?.let(Units::up), e.n1.mm ?: 0.0)
             },
-            byDay.keys.filter { it > today }.sorted().take(6).mapNotNull { d -> day(d, byDay.getValue(d), zone) },
+            days,
+            kept?.toString(),
+            focusHours,
         )
     }
 

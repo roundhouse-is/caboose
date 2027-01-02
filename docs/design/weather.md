@@ -17,7 +17,7 @@ The examples are invented: Ostrelde in Nordmark, Lakemont in Illinois, and every
 | Question | Decision |
 |---|---|
 | Source | MET Norway, Locationforecast 2.0, the `complete` answer, on both phones. No key, no account |
-| The tool | `weather`, with one optional argument, `place`. Without it the tool reads the approximate position itself: one step |
+| The tool | `weather`, with two optional arguments: `place` and `day` (`today`, `tomorrow`, an English weekday such as `Friday` or `Fri`, or `YYYY-MM-DD`). Without `place` the tool reads the approximate position itself: one step. Without `day` it shows today |
 | A place name | The phone's own geocoder: `Geocoder` on Android, `CLGeocoder` on iPhone. The first match is taken; the card and the words name its region |
 | The position | Approximate is enough. Rounded to 2 decimals, about 1 km, before it leaves the phone |
 | Scheduled runs | A place name only: a run has no position, see [Location](location.md) |
@@ -86,6 +86,7 @@ Both phones follow these rules, and the shared vectors in `android/app/src/test/
 | Sky words | MET's English legend in lower case, for each code without `_day`, `_night` or `_polartwilight`. Two codes MET spells with a double s are read too. An unknown code gives no words, never a guess |
 | Rain or snow | A sky code with snow in it labels the row Snow, every other Rain |
 | Time zone | iPhone: the zone of the place from `CLGeocoder`. Android's geocoder gives none: the phone's own zone when the place is within 2 hours of it by its longitude, else a fixed offset from the longitude. The words name the offset, so the model knows which clock it reads |
+| Asked day (`day`) | Trimmed and lowercased, then resolved against `now` in the place's time zone only after the place and zone are known. `tomorrow` is today + 1; full or short English weekdays (`monday`/`mon` ... `sunday`/`sun`) resolve to today if matching today, else the next match within today + 6; `YYYY-MM-DD` is accepted when between today and today + 6. Empty, `today`, unknown, unparseable, out of range, or a day not in the card's `days` all fall back to today with no focus, no error, and no second forecast. Tool result text for the model stays unchanged |
 
 What the model reads, for the invented example:
 
@@ -114,6 +115,21 @@ Drawn by the app from the numbers, never by the model, in the order of the mocku
 | Wind | "14 km/h, gusts 25" |
 | Next hours and 6 days | One row that opens: six hours with temperature and rain, then one row per day |
 | Foot | "Data from MET Norway". A tap opens the step details. Not in Live |
+
+When `day` resolves to a future day `d` in the card's `days`, the card focuses on `d` (today's card is unchanged):
+
+| Row | Shows (focus card) |
+|---|---|
+| Day label | `Tomorrow` when `d` is today + 1, else short English weekday and day number (`EEE d`, e.g. `Fri 25`). Used for the main row, the Live three-part row, and copied/shared lines |
+| Head | Unchanged (`Weather · Ostrelde`, `As of 10:02`) |
+| Main summary | High temperature in large type (`6°`), focus day's sky icon (or now sky only when there is no focus day), capitalised sky words (`Cloudy`), and `Low -1°` |
+| Day row | Label is the day label (`Tomorrow` or `Fri 25`); value is `High 6° · Low -1°` |
+| Rain or Snow | `Snow` when the focus day's sky has snow, else `Rain`; `20% chance` where MET gives one, else amount |
+| Wind | Highest wind of the focus day (`14 km/h`), no gusts |
+| Hours and 6 days | Row reads `Hours and 6 days`. When opened, hours show up to 24 hourly entries for that local date from the same MET answer (entries with temperature and next-1h data, in time order) under `<dayLabel> · rain chance` when non-empty and all have chance, else `<dayLabel> · rain`. Coming days are unchanged |
+| Saved card | Two optional persisted fields at the end: `focus` (`YYYY-MM-DD`, default null) and `focusHours` (list of hourly entries, default empty). Older saved cards without them load as ordinary today cards |
+
+For a focus card, the screen reader hears: "Weather for Ostrelde, as of 10:02. Tomorrow, cloudy, high 6, low -1, 20 percent chance of rain. Wind 14 kilometres per hour." When sky words are empty, the sky and its comma are omitted; gusts are omitted; empty place names still begin with "Weather where you are".
 
 At the largest text the sky moves under the temperature, the labels go above their values and the hours become rows; no strip scrolls sideways. A screen reader reads the card as one sentence, "Weather for Ostrelde, as of 10:02. 4 degrees, light rain, feels like 1. Today high 6, low 1, 70 percent chance of rain. Wind 14 kilometres per hour, gusts 25.", then the row that opens. A new card takes no focus.
 

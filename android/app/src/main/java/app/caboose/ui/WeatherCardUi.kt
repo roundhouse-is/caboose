@@ -76,7 +76,8 @@ fun WeatherCardView(card: WeatherCard, steps: List<ToolStep> = emptyList(), live
             val time = if (talk) l.source else l.asOf
             if (big) { Stencil(l.head); Text(time, style = T.small, color = C.text2) }
             else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Stencil(l.head, modifier = Modifier.weight(1f)); Text(time, style = T.small, color = C.text2) }
-            val icon = @Composable { Icon(skyIcon(card.now.sky), null, Modifier.size(if (big) 36.dp else 30.dp), tint = C.text) }
+            val focus = remember(card) { WeatherWords.focusDay(card) }
+            val icon = @Composable { Icon(skyIcon(if (focus != null) focus.sky else card.now.sky), null, Modifier.size(if (big) 36.dp else 30.dp), tint = C.text) }
             val temp = @Composable { Text(l.temp, style = T.display(if (big) 48 else 40), color = C.text) }
             val words = @Composable {
                 Column {
@@ -87,7 +88,7 @@ fun WeatherCardView(card: WeatherCard, steps: List<ToolStep> = emptyList(), live
             if (big) Column(Modifier.padding(vertical = 8.dp)) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { icon(); temp() }; words() }
             else Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { icon(); temp(); words() }
             Rule()
-            val rows = listOf("Today" to l.today, l.rainLabel to l.rain, "Wind" to l.wind)
+            val rows = listOf(l.dayLabel to l.today, l.rainLabel to l.rain, "Wind" to l.wind)
             if (talk && !big) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     rows.forEachIndexed { i, (label, value) -> Column(Modifier.weight(if (i == 0) 1.5f else 1f)) { Text(label, style = T.small, color = C.text2); Text(value.replace(NUMBER, "$1\u00A0"), style = T.bold, color = C.text) } }
