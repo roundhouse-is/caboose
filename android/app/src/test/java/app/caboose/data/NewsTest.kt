@@ -188,9 +188,11 @@ class NewsTest {
         val w1 = p1.ensureNewsWindow(due = true, now = t0)
         assertEquals(News.Window("2.10.0", t0 + News.LINE_MS), w1)
 
-        // A non-due start for a new version does not open a window, and an old window cannot show for it.
+        // A non-due start for a newer version clears the older window instead of leaving stale state.
         val pNoNews = Prefs(sp, version = "2.10.1").started()
-        assertEquals(w1, pNoNews.ensureNewsWindow(due = false, now = t0 + 1_000L))
+        assertEquals(News.Window(), pNoNews.ensureNewsWindow(due = false, now = t0 + 1_000L))
+        assertFalse(sp.contains("newsVersion"))
+        assertFalse(sp.contains("newsUntil"))
         val shown210 = News.shown(News.read(doc.s("text")!!), "2.10.0", "Android")
         assertFalse(News.lineVisible(shown210, pNoNews.value.newsSeen, "2.10.1", pNoNews.newsWindow, t0 + 1_000L))
 
@@ -199,6 +201,65 @@ class NewsTest {
         val p2 = Prefs(sp, version = "2.11.0").started()
         val w2 = p2.ensureNewsWindow(due = true, now = tNext)
         assertEquals(News.Window("2.11.0", tNext + News.LINE_MS), w2)
+
+        // Same version opening with due = false clears its own stale window.
+        assertEquals(News.Window(), p2.ensureNewsWindow(due = false, now = tNext + 1_000L))
+        assertFalse(sp.contains("newsVersion"))
+        assertFalse(sp.contains("newsUntil"))
+    }
+
+    @Test fun downgradeAfterExpiryKeepsNewerWindowAndStaysExpired() {
+        val shown = News.shown(News.read(doc.s("text")!!), "2.10.0", "Android")
+        val t0 = 1_800_000_000_000L
+        val tExpired = t0 + News.LINE_MS + 60_000L
+        val sp = FakePrefs(updated + ("newsSeen" to "2.9.0"))
+
+        val current = Prefs(sp, version = "2.10.0").started()
+        val expired = current.ensureNewsWindow(due = true, now = t0)
+        assertFalse(News.lineVisible(shown, current.value.newsSeen, "2.10.0", expired, tExpired))
+
+        // Running an older version with due = false or calling markNewsSeen must not wipe 2.10.0's expired window.
+        val older = Prefs(sp, version = "2.9.0").started()
+        assertEquals(expired, older.ensureNewsWindow(due = false, now = tExpired))
+        older.markNewsSeen()
+        assertEquals(expired, older.newsWindow)
+        assertEquals("2.9.0", older.value.newsSeen)
+
+        // Returning to 2.10.0 keeps the expired window instead of starting a fresh 7-day countdown.
+        val back = Prefs(sp, version = "2.10.0").started()
+        assertEquals(expired, back.ensureNewsWindow(due = true, now = tExpired))
+        assertFalse(News.lineVisible(shown, back.value.newsSeen, "2.10.0", back.newsWindow, tExpired))
+    }
+
+    @Test fun malformedNewsWindowPrefsNormalizeToEmptyWithoutCrashing() {
+        val t0 = 1_800_000_000_000L
+        val cases = listOf(
+            "string until" to mapOf("newsVersion" to "2.10.0", "newsUntil" to "not-a-long"),
+            "int until" to mapOf("newsVersion" to "2.10.0", "newsUntil" to 12345),
+            "int version" to mapOf("newsVersion" to 210, "newsUntil" to t0 + News.LINE_MS),
+            "zero until" to mapOf("newsVersion" to "2.10.0", "newsUntil" to 0L),
+            "negative until" to mapOf("newsVersion" to "2.10.0", "newsUntil" to -5L),
+            "empty version" to mapOf("newsVersion" to "", "newsUntil" to t0 + News.LINE_MS),
+        )
+        for ((name, bad) in cases) {
+            val sp = FakePrefs(updated + ("newsSeen" to "2.9.0") + bad)
+            val p = Prefs(sp, version = "2.10.0").started()
+            assertEquals("$name: init empty", News.Window(), p.newsWindow)
+            assertEquals("$name: not-due clears", News.Window(), p.ensureNewsWindow(due = false, now = t0))
+            assertFalse("$name: newsVersion removed", sp.contains("newsVersion"))
+            assertFalse("$name: newsUntil removed", sp.contains("newsUntil"))
+            assertEquals("$name: due starts clean", News.Window("2.10.0", t0 + News.LINE_MS), p.ensureNewsWindow(due = true, now = t0))
+        }
+
+        val sp = FakePrefs(updated + ("newsSeen" to "2.9.0"))
+        val p = Prefs(sp, version = "2.10.0").started()
+        p.keepNewsWindow(News.Window("2.10.0", t0 + News.LINE_MS))
+        for (invalid in listOf(News.Window("2.10.0", -5L), News.Window("2.10.0", 0L), News.Window("", t0 + News.LINE_MS))) {
+            p.keepNewsWindow(invalid)
+            assertEquals(News.Window(), p.newsWindow)
+            assertFalse(sp.contains("newsVersion"))
+            assertFalse(sp.contains("newsUntil"))
+        }
     }
 
     @Test fun markingNewsSeenClearsWindowAndRespectsOlderVersions() {

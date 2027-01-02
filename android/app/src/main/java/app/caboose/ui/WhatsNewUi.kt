@@ -55,7 +55,7 @@ fun NewsLine(inset: Dp = 0.dp, keepsRoom: Boolean = true, onOpen: () -> Unit) {
     val due = News.line(news, s.newsSeen)
     val now = remember(due, BuildConfig.VERSION_NAME, resumed) { System.currentTimeMillis() }
     val effective = News.startWindow(window, BuildConfig.VERSION_NAME, due, now)
-    LaunchedEffect(due, BuildConfig.VERSION_NAME) { if (due) prefs.ensureNewsWindow(due = true, now = now) }
+    LaunchedEffect(due, BuildConfig.VERSION_NAME) { prefs.ensureNewsWindow(due = due, now = now) }
     val on = News.lineVisible(news, s.newsSeen, BuildConfig.VERSION_NAME, effective, now)
     val room = remember { on }
     var closed by remember { mutableStateOf(false) }

@@ -379,15 +379,22 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
     fun started() = apply { keep(News.start(ran, version, fresh = fresh())) }
     fun keep(r: News.Ran) { if (r != ran) { ran = r; sp.edit().putString("newsRan", r.last).putString("newsBefore", r.before).apply() } }
     /** Local-only expiry window for the What's new line. Apart from `Settings` and backups. */
-    private val _newsWindow = MutableStateFlow(News.Window(sp.getString("newsVersion", "").orEmpty(), sp.getLong("newsUntil", 0L)))
+    private val _newsWindow = MutableStateFlow(readNewsWindow())
     val newsWindowFlow: StateFlow<News.Window> = _newsWindow
     val newsWindow: News.Window get() = _newsWindow.value
+    private fun readNewsWindow(): News.Window {
+        val v = runCatching { sp.getString("newsVersion", "").orEmpty() }.getOrDefault("")
+        val u = runCatching { sp.getLong("newsUntil", 0L) }.getOrDefault(0L)
+        return News.Window(v, u).normalized()
+    }
     @Synchronized fun keepNewsWindow(w: News.Window) {
-        if (w == newsWindow) return
-        _newsWindow.value = w
+        val n = w.normalized()
+        val stale = n.empty && (sp.contains("newsVersion") || sp.contains("newsUntil"))
+        if (n == newsWindow && !stale) return
+        _newsWindow.value = n
         sp.edit().apply {
-            if (w.empty) remove("newsVersion").remove("newsUntil")
-            else putString("newsVersion", w.version).putLong("newsUntil", w.until)
+            if (n.empty) remove("newsVersion").remove("newsUntil")
+            else putString("newsVersion", n.version).putLong("newsUntil", n.until)
         }.apply()
     }
     /** Ensures a 7-day window exists when the line is due for the running version, without resetting an existing one. */
