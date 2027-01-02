@@ -14,7 +14,6 @@ struct WeatherCardView: View {
     @State private var metric: WeatherCard.Metric = .temperature
     @State private var expandedDay: String?
     @State private var showAllHours = false
-    @State private var todayShowAll = false
     @AccessibilityFocusState private var focusedDay: String?
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var still
@@ -101,7 +100,6 @@ struct WeatherCardView: View {
             metric = .temperature
             expandedDay = Self.initialExpandedDay(for: new)
             showAllHours = false
-            todayShowAll = false
         }
     }
 
@@ -201,8 +199,11 @@ struct WeatherCardView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            if showTopTodaySteps, let ts = card.todaySteps, !ts.isEmpty {
-                todayStepsSection(ts)
+            if showTopTodaySteps {
+                let upcoming = card.nextTodaySteps
+                if !upcoming.isEmpty {
+                    todayStepsSection(upcoming)
+                }
             } else if showLegacyTopHours {
                 legacyHoursSection(s)
             }
@@ -214,44 +215,33 @@ struct WeatherCardView: View {
         .padding(.bottom, 10)
     }
 
-    @ViewBuilder private func todayStepsSection(_ allSteps: [WeatherCard.Step]) -> some View {
-        let slice = card.sliceSteps(allSteps, showAllHourly: todayShowAll)
-        let bounds = card.stepBounds(allSteps, fallbackLow: card.low, fallbackHigh: card.high)
-        let hasSix = !slice.sixHour.isEmpty
+    @ViewBuilder private func todayStepsSection(_ upcoming: [WeatherCard.Step]) -> some View {
+        let hourly = upcoming.filter { WeatherCard.stepSpan($0) == 1 }
+        let sixHour = upcoming.filter { WeatherCard.stepSpan($0) == 6 }
+        let isMixed = !hourly.isEmpty && !sixHour.isEmpty
+        let hasSix = !sixHour.isEmpty
+        let bounds = card.stepBounds(upcoming, fallbackLow: card.low, fallbackHigh: card.high)
         VStack(alignment: .leading, spacing: 0) {
-            Stencil(card.nextHoursHeader(allSteps), Ink.soft)
+            Stencil(card.nextHoursHeader(upcoming), Ink.soft)
                 .padding(.top, 4)
                 .padding(.bottom, 4)
                 .accessibilityAddTraits(.isHeader)
-            ForEach(Array(slice.hourly.enumerated()), id: \.offset) { idx, step in
+            ForEach(Array(hourly.enumerated()), id: \.offset) { idx, step in
                 stepRow(step, bounds: bounds, showTopRule: idx > 0, reserveRangeWidth: false, track: Ink.line)
             }
-            if let firstSix = slice.firstSixHour {
-                if slice.isMixed {
+            if let firstSix = sixHour.first {
+                if isMixed {
                     divider(card.dividerLabel(firstSix, twelve: twelve))
                 }
-                ForEach(Array(slice.sixHour.enumerated()), id: \.offset) { idx, step in
-                    stepRow(step, bounds: bounds, showTopRule: idx > 0 || !slice.isMixed, reserveRangeWidth: hasSix, track: Ink.line)
+                ForEach(Array(sixHour.enumerated()), id: \.offset) { idx, step in
+                    stepRow(step, bounds: bounds, showTopRule: idx > 0 || !isMixed, reserveRangeWidth: hasSix, track: Ink.line)
                 }
-                if metric == .rain, slice.sixHour.contains(where: { $0.mm != nil }) {
+                if metric == .rain, sixHour.contains(where: { $0.mm != nil }) {
                     Text("Each rain amount is the total for that 6-hour block.")
                         .voice(.small, Ink.faint)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 6)
                 }
-            }
-            if slice.hasHourlyToggle {
-                Button {
-                    animate { todayShowAll.toggle() }
-                } label: {
-                    Text(slice.isShowingAllHourly ? "Show fewer hours" : "Show all \(slice.totalHourly) hours")
-                        .voice(.smallStrong, Ink.text)
-                        .underline()
-                        .frame(minHeight: 48, alignment: .leading)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .overlay(alignment: .top) { rule }
             }
         }
     }
@@ -362,20 +352,44 @@ struct WeatherCardView: View {
         let readout = dayReadout(d)
         if type.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .center, spacing: 8) {
-                    Image(systemName: Self.icon(d.sky))
-                        .font(.system(size: min(iconSize, 27)))
-                        .symbolRenderingMode(.monochrome)
-                        .foregroundStyle(Ink.text)
-                        .accessibilityHidden(true)
-                    Text(shortName).voice(.strong)
-                    Spacer(minLength: 4)
-                    Text(readout.headline).voice(.strong)
-                    if hasSteps {
-                        Image(systemName: isOpen ? "chevron.up" : "chevron.right")
-                            .font(.caption.bold())
-                            .foregroundStyle(Ink.soft)
-                            .accessibilityHidden(true)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: 8) {
+                        HStack(alignment: .center, spacing: 8) {
+                            Image(systemName: Self.icon(d.sky))
+                                .font(.system(size: min(iconSize, 27)))
+                                .symbolRenderingMode(.monochrome)
+                                .foregroundStyle(Ink.text)
+                                .accessibilityHidden(true)
+                            Text(shortName).voice(.strong).fixedSize(horizontal: true, vertical: false)
+                        }
+                        Spacer(minLength: 4)
+                        HStack(alignment: .center, spacing: 6) {
+                            Text(readout.headline).voice(.strong).fixedSize(horizontal: true, vertical: false)
+                            if hasSteps {
+                                Image(systemName: isOpen ? "chevron.up" : "chevron.right")
+                                    .font(.caption.bold())
+                                    .foregroundStyle(Ink.soft)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(alignment: .center, spacing: 8) {
+                            Image(systemName: Self.icon(d.sky))
+                                .font(.system(size: min(iconSize, 27)))
+                                .symbolRenderingMode(.monochrome)
+                                .foregroundStyle(Ink.text)
+                                .accessibilityHidden(true)
+                            Text(shortName).voice(.strong)
+                            Spacer(minLength: 4)
+                            if hasSteps {
+                                Image(systemName: isOpen ? "chevron.up" : "chevron.right")
+                                    .font(.caption.bold())
+                                    .foregroundStyle(Ink.soft)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        Text(readout.headline).voice(.strong)
                     }
                 }
                 if !skyText.isEmpty { Text(skyText).voice(.small, Ink.soft) }
@@ -396,8 +410,7 @@ struct WeatherCardView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     if !skyText.isEmpty {
                         Text(skyText)
-                            .voice(.label, Ink.soft)
-                            .fontWeight(.regular)
+                            .captionText(weight: 400, color: Ink.soft)
                             .lineLimit(1)
                     }
                     MetricBar(span: bar, track: isOpen ? Ink.surface : Ink.line)
@@ -406,7 +419,7 @@ struct WeatherCardView: View {
                 VStack(alignment: .trailing, spacing: 0) {
                     Text(readout.primary).voice(.smallStrong).monospacedDigit()
                     if let sub = readout.secondary {
-                        Text(sub).voice(.label, Ink.soft).fontWeight(.regular).monospacedDigit()
+                        Text(sub).captionText(weight: 400, color: Ink.soft).monospacedDigit()
                     }
                 }
                 .fixedSize(horizontal: true, vertical: false)
@@ -439,8 +452,10 @@ struct WeatherCardView: View {
         case .rain:
             let amt = WeatherCard.effectiveAmount(d.rain, hasSteps: d.steps != nil)
             let pair = WeatherCard.rainPair(chance: d.rain.chance, mm: amt, units: card.units)
-            let detail = (d.rain.chance != nil && amt != nil) ? WeatherCard.rainSummary(chance: d.rain.chance, mm: amt, units: card.units, labelBoth: true) : nil
-            return (pair.primary, pair.secondary, pair.primary, detail)
+            if let c = d.rain.chance, amt != nil {
+                return (pair.primary, pair.secondary, "\(c)%", WeatherCard.rainSummary(chance: c, mm: amt, units: card.units, labelBoth: true))
+            }
+            return (pair.primary, pair.secondary, pair.primary, nil)
         case .wind:
             let main = "\(card.speedValue(d.wind)) \(card.speedUnit)"
             let gust = d.gust.map { "gusts \(card.speedValue($0))" }
@@ -481,13 +496,11 @@ struct WeatherCardView: View {
                     if !slice.isMixed, slice.hasHourlyToggle, !slice.isShowingAllHourly,
                        let first = slice.hourly.first, let last = slice.hourly.last {
                         Text("\(card.stepClock(first, twelve: twelve)) to \(card.stepClock(last, twelve: twelve))")
-                            .voice(.label, Ink.faint)
-                            .fontWeight(.regular)
+                            .captionText(weight: 400, color: Ink.faint)
                             .accessibilityHidden(true)
                     } else if !slice.isMixed, hasSix {
                         Text("\(slice.sixHour.count) blocks")
-                            .voice(.label, Ink.faint)
-                            .fontWeight(.regular)
+                            .captionText(weight: 400, color: Ink.faint)
                             .accessibilityHidden(true)
                     }
                 }
@@ -588,10 +601,16 @@ struct WeatherCardView: View {
         Group {
             if type.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(timeText).voice(.strong).monospacedDigit()
-                        Spacer(minLength: 4)
-                        Text(value.headline).voice(.strong).monospacedDigit()
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(timeText).voice(.strong).monospacedDigit().fixedSize(horizontal: true, vertical: false)
+                            Spacer(minLength: 4)
+                            Text(value.headline).voice(.strong).monospacedDigit().fixedSize(horizontal: true, vertical: false)
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(timeText).voice(.strong).monospacedDigit()
+                            Text(value.headline).voice(.strong).monospacedDigit()
+                        }
                     }
                     if let detail = value.detail {
                         Text(detail).voice(.small, Ink.soft)
@@ -602,8 +621,7 @@ struct WeatherCardView: View {
             } else {
                 HStack(alignment: .center, spacing: 7) {
                     Text(timeText)
-                        .voice(.label, Ink.soft)
-                        .fontWeight(.regular)
+                        .captionText(weight: 400, color: Ink.soft)
                         .monospacedDigit()
                         .fixedSize(horizontal: true, vertical: false)
                         .frame(minWidth: reserveRangeWidth ? (twelve ? 88 : 80) : 46, alignment: .leading)
@@ -616,13 +634,11 @@ struct WeatherCardView: View {
                     MetricBar(span: bar, track: track)
                     VStack(alignment: .trailing, spacing: 0) {
                         Text(value.primary)
-                            .voice(.label, Ink.text)
-                            .fontWeight(.bold)
+                            .captionText(weight: 700, color: Ink.text)
                             .monospacedDigit()
                         if let sub = value.secondary {
                             Text(sub)
-                                .voice(.label, Ink.soft)
-                                .fontWeight(.regular)
+                                .captionText(weight: 400, color: Ink.soft)
                                 .monospacedDigit()
                         }
                     }
@@ -722,6 +738,22 @@ private struct MetricBar: View {
             .frame(maxWidth: .infinity)
             .frame(height: 5)
             .accessibilityHidden(true)
+    }
+}
+
+/// Archivo caption text at an explicit variable-font weight, avoiding `.voice(.label).fontWeight(...)` staying ExtraBold.
+private struct CaptionText: ViewModifier {
+    let weight: Int
+    let color: Color
+    @ScaledMetric(relativeTo: .caption) private var size: CGFloat = 12
+    func body(content: Content) -> some View {
+        content.font(Face.text(size, weight)).foregroundStyle(color)
+    }
+}
+
+private extension View {
+    func captionText(weight: Int = 400, color: Color = Ink.soft) -> some View {
+        modifier(CaptionText(weight: weight, color: color))
     }
 }
 
