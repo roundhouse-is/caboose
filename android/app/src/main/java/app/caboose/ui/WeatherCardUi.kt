@@ -120,7 +120,13 @@ fun WeatherCardView(card: WeatherCard, steps: List<ToolStep> = emptyList(), live
     var openDay by rememberSaveable(card.at) { mutableStateOf(focus?.takeIf { it.steps.isNotEmpty() }?.date) }
     var showAllFor by remember(card.at) { mutableStateOf<String?>(null) }
     var pendingFocusDay by remember(card.at) { mutableStateOf<String?>(null) }
-    val focusRequesters = remember(card.at) { HashMap<String, FocusRequester>() }
+    val focusRequesters = remember(card.at, card.days) {
+        val map = HashMap<String, FocusRequester>(card.days.size)
+        for (d in card.days) {
+            if (d.date !in map) map[d.date] = FocusRequester()
+        }
+        map
+    }
 
     LaunchedEffect(pendingFocusDay) {
         val target = pendingFocusDay ?: return@LaunchedEffect
@@ -291,7 +297,7 @@ private fun ExpandedWeather(
     showAllFor: String?,
     onShowAll: (String) -> Unit,
     onCollapseDay: (String) -> Unit,
-    focusRequesters: MutableMap<String, FocusRequester>,
+    focusRequesters: Map<String, FocusRequester>,
 ) {
     val allLegacyDays = remember(card) { card.days.isNotEmpty() && card.days.all { it.steps.isEmpty() } }
     val anyLegacyHiddenAmount = remember(card) { card.days.any { it.chance != null && it.amountMm == null && it.steps.isEmpty() } }
@@ -412,7 +418,7 @@ private fun ComingDaysSection(
     showAllFor: String?,
     onShowAll: (String) -> Unit,
     onCollapseDay: (String) -> Unit,
-    focusRequesters: MutableMap<String, FocusRequester>,
+    focusRequesters: Map<String, FocusRequester>,
     topGap: Boolean,
 ) {
     val u = card.units
@@ -454,7 +460,7 @@ private fun ComingDaysSection(
     card.days.forEachIndexed { idx, d ->
         val hasSteps = d.steps.isNotEmpty()
         val isOpen = hasSteps && openDay == d.date
-        val fr = focusRequesters.getOrPut(d.date) { FocusRequester() }
+        val fr = focusRequesters.getValue(d.date)
         val (barStart, barEnd) = when (metric) {
             WeatherWords.Metric.TEMP -> WeatherWords.barRange(d.low, d.high, tempMin, tempMax)
             WeatherWords.Metric.RAIN -> 0f to WeatherWords.rainFill(d.chance, WeatherWords.effectiveMm(d), useRainChance, maxRainMm, floorMm = 5.0)
