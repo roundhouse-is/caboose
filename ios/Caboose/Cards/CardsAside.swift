@@ -51,6 +51,6 @@ nonisolated extension WeatherCard {
     /// What the card shows before it is opened, as plain lines, for a copy.
     func lines(seen: Date = .now, twelve: Bool = false) -> [String] {
         let s = shown(seen: seen, twelve: twelve)
-        return [s.head + ". " + s.asOf, [s.temp, s.sky, s.feels].filter { !$0.isEmpty }.joined(separator: ", "), "Today: " + s.today.replacing(" · ", with: ", "), "\(s.rainLabel): \(s.rain)", "Wind: \(s.wind)", s.credit]
+        return [s.head + ". " + s.asOf, [s.temp, s.sky, s.feels].filter { !$0.isEmpty }.joined(separator: ", "), "\(s.dayLabel): " + s.today.replacing(" · ", with: ", "), "\(s.rainLabel): \(s.rain)", "Wind: \(s.wind)", s.credit]
     }
 }

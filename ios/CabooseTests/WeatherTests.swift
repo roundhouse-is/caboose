@@ -66,14 +66,18 @@ struct WeatherTests {
         }
     }
     @Test func aFocusedForecastMatchesAndroid() throws {
-        for c in vectors("weather")["focusCases"]?.items ?? [] {
+        let cases = try #require(vectors("weather")["focusCases"]?.items)
+        #expect(!cases.isEmpty)
+        for c in cases {
             try expectCard(try card(c, focus: c["focus"]?.text), c)
         }
     }
     @Test func aDayArgumentMatchesAndroid() throws {
-        for c in vectors("weather")["dayArgs"]?.items ?? [] {
-            let got = Weather.focusDay(c["day"]?.text, now: try date(c["now"]?.text ?? ""), zone: try #require(TimeZone(identifier: c["zone"]?.text ?? "")))
-            #expect(got == c["expected"]?.text, "\(c["name"]?.text ?? c.encoded)")
+        let cases = try #require(vectors("weather")["dayArgs"]?.items)
+        #expect(!cases.isEmpty)
+        for c in cases {
+            let got = Weather.focusDay(c["said"]?.text, now: try date(c["now"]?.text ?? ""), zone: try #require(TimeZone(identifier: c["zone"]?.text ?? "")))
+            #expect(got == c["day"]?.text, "\(c["said"]?.text ?? c.encoded)")
         }
     }
     @Test func theDayArgumentResolvesInThePlacesZone() throws {
@@ -121,6 +125,8 @@ struct WeatherTests {
         #expect(manualToday.focusDay == nil && manualToday.shown(seen: manualToday.at).dayLabel == "Today")
 
         let tomorrow = try card(cases[0], focus: "2026-12-22")
+        #expect(ostrelde.lines(seen: ostrelde.at)[2] == "Today: High 6°, Low 1°")
+        #expect(tomorrow.lines(seen: tomorrow.at)[2] == "Tomorrow: High 6°, Low -1°")
         #expect(tomorrow.text == ostrelde.text && tomorrow.focus == "2026-12-22" && tomorrow.focusHours?.count == 24)
         let ts = tomorrow.shown(seen: tomorrow.at)
         #expect(ts.dayLabel == "Tomorrow" && ts.temp == "6°" && ts.sky == "Cloudy" && ts.feels == "Low -1°")
@@ -136,6 +142,7 @@ struct WeatherTests {
         #expect(noSky.spoken(seen: noSky.at) == "Weather for Ostrelde, as of 10:02. Tomorrow, high 6, low -1, 20 percent chance of rain. Wind 14 kilometres per hour.")
 
         let friday = try card(cases[0], focus: "2026-12-25")
+        #expect(friday.lines(seen: friday.at)[2] == "Fri 25: High 1°, Low -4°")
         let fs = friday.shown(seen: friday.at)
         #expect(friday.text == ostrelde.text && friday.focusHours == [] && fs.hours.isEmpty)
         #expect(fs.dayLabel == "Fri 25" && fs.hoursLabel == "Fri 25 · rain" && fs.rainLabel == "Snow" && fs.wind == "8 km/h" && fs.more == "Hours and 6 days")

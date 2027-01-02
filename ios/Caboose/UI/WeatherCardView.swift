@@ -93,7 +93,7 @@ struct WeatherCardView: View {
     @ViewBuilder private func row(_ label: String, _ value: String) -> some View {
         let l = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
         l {
-            Text(label).voice(.small, Ink.soft).frame(minWidth: type.isAccessibilitySize ? nil : 52, alignment: .leading)
+            Text(label).voice(.small, Ink.soft).frame(minWidth: type.isAccessibilitySize ? nil : 72, alignment: .leading)
             Text(value).voice(.strong)
         }
         .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
@@ -105,23 +105,20 @@ struct WeatherCardView: View {
             if !s.hours.isEmpty {
                 Stencil(s.hoursLabel, Ink.soft).padding(.top, 10)
                 if type.isAccessibilitySize {
-                    ForEach(s.hours, id: \.time) { h in
+                    ForEach(Array(s.hours.enumerated()), id: \.offset) { _, h in
                         VStack(alignment: .leading, spacing: 0) {
                             Text("\(h.time)  \(h.temp)").voice(.strong)
                             Text(h.rain).voice(.small, Ink.soft)
                         }
                         .accessibilityElement(children: .combine)
                     }
+                } else if s.hours.count <= 6 {
+                    hourRow(s.hours)
                 } else {
-                    HStack(alignment: .top, spacing: 0) {
-                        ForEach(s.hours, id: \.time) { h in
-                            VStack(spacing: 2) {
-                                Text(h.time).voice(.small, Ink.soft)
-                                Text(h.temp).voice(.strong)
-                                Text(h.rain).voice(.small, Ink.soft)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .accessibilityElement(children: .combine)
+                    let rows = stride(from: 0, to: s.hours.count, by: 6).map { Array(s.hours[$0..<min($0 + 6, s.hours.count)]) }
+                    VStack(spacing: 8) {
+                        ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                            hourRow(row, pad: true)
                         }
                     }
                 }
@@ -132,6 +129,25 @@ struct WeatherCardView: View {
             }
         }
         .padding(.bottom, 10)
+    }
+
+    private func hourRow(_ row: [WeatherCard.Shown.Hour], pad: Bool = false) -> some View {
+        HStack(alignment: .top, spacing: 0) {
+            ForEach(Array(row.enumerated()), id: \.offset) { _, h in
+                VStack(spacing: 2) {
+                    Text(h.time).voice(.small, Ink.soft)
+                    Text(h.temp).voice(.strong)
+                    Text(h.rain).voice(.small, Ink.soft)
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .combine)
+            }
+            if pad {
+                ForEach(row.count..<6, id: \.self) { _ in
+                    Color.clear.frame(maxWidth: .infinity, maxHeight: 0).accessibilityHidden(true)
+                }
+            }
+        }
     }
 
     @ViewBuilder private func day(_ d: WeatherCard.Shown.Day) -> some View {
