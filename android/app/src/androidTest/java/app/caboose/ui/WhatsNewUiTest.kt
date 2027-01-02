@@ -60,10 +60,11 @@ class WhatsNewUiTest {
         had("0.17.0")
     }
 
-    @After fun tidy() = runBlocking { clear(); prefs.update { it.copy(newsSeen = was.newsSeen) }; prefs.keep(ran) }
+    @After fun tidy() = runBlocking { clear(); prefs.update { it.copy(newsSeen = was.newsSeen) }; prefs.keep(ran); prefs.keepNewsWindow(window) }
 
     private val ran = prefs.ran
-    private fun had(version: String) { prefs.update { it.copy(newsSeen = version) }; prefs.keep(ran.copy(before = version)) }
+    private val window = prefs.newsWindow
+    private fun had(version: String) { prefs.update { it.copy(newsSeen = version) }; prefs.keep(ran.copy(before = version)); prefs.clearNewsWindow() }
 
     private suspend fun clear() { AppDb.get(app).dao().let { d -> d.clearMessages(); d.clearConversations(); d.clearMemories() }; FolderDesk.dao(ctx).clear() }
 

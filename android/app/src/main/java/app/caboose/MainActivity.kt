@@ -315,7 +315,7 @@ class MainActivity : ComponentActivity() {
             app.caboose.speech.PhoneEar.refresh()
             app.caboose.speech.SystemEar.refresh()
             i.getStringExtra("rh_drop")?.let { app.caboose.ui.DebugDrop.modalities = it.split(',').toSet() }
-            i.getStringExtra("news_had")?.let { had -> Prefs.get(this).run { update { it.copy(newsSeen = had) }; keep(ran.copy(before = had)) } }
+            i.getStringExtra("news_had")?.let { had -> Prefs.get(this).run { update { it.copy(newsSeen = had) }; keep(ran.copy(before = had)); clearNewsWindow() } }
             ActionsBuild.read(this, i)
             parcelFolder = ParcelBuild.read(this, i)
             researchSeed = i.getStringExtra("rh_research_seed")?.takeIf { it.isNotBlank() }
