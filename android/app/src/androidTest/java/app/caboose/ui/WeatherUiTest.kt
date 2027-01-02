@@ -17,6 +17,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -110,14 +111,18 @@ class WeatherUiTest {
         page.onNodeWithText("Hours and 6 days").scrollOverTheBox(page).performClick()
         page.onNodeWithText("COMING DAYS").performScrollTo().assertIsDisplayed()
         page.onNode(hasText("Rain", ignoreCase = true) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).scrollOverTheBox(page).performClick()
-        assertTrue(page.onAllNodesWithText("20% chance", substring = true).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(page.onAllNodesWithContentDescription("20 percent chance", substring = true).fetchSemanticsNodes().isNotEmpty())
+        assertEquals("day row text is cleared for single TalkBack speech", 0, page.onAllNodesWithText("20% chance", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size)
         page.onNode(hasText("Wind", ignoreCase = true) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).scrollOverTheBox(page).performClick()
-        page.onAllNodesWithText("gusts", substring = true).onFirst().performScrollTo().assertIsDisplayed()
+        page.onAllNodesWithContentDescription("gusts ", substring = true).onFirst().performScrollTo().assertIsDisplayed()
         page.onNode(hasText("Temperature", ignoreCase = true) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).scrollOverTheBox(page).performClick()
         val tomorrowShort = WeatherWords.dayShortText(card.days.first().date)
-        page.onNodeWithText(tomorrowShort).scrollOverTheBox(page).performClick()
+        val tomorrowSpoken = WeatherWords.daySpokenText(card.days.first().date)
+        assertEquals("day row text is cleared for single TalkBack speech", 0, page.onAllNodesWithText(tomorrowShort, useUnmergedTree = true).fetchSemanticsNodes().size)
+        page.onNodeWithContentDescription(tomorrowSpoken, substring = true).scrollOverTheBox(page).performClick()
         page.onNodeWithText("Show all 24 hours").scrollOverTheBox(page).performClick()
-        page.onNodeWithText("Collapse $tomorrowShort").scrollOverTheBox(page).performClick()
+        assertEquals("collapse button text is cleared for single TalkBack speech", 0, page.onAllNodesWithText("Collapse $tomorrowShort", useUnmergedTree = true).fetchSemanticsNodes().size)
+        page.onNodeWithContentDescription("Collapse $tomorrowSpoken").scrollOverTheBox(page).performClick()
         page.onNodeWithText(WeatherWords.CREDIT).scrollOverTheBox(page).performClick()
         page.waitUntil(5_000) { page.onAllNodesWithText("Weather for Ostrelde", substring = true).fetchSemanticsNodes().isNotEmpty() }
     }

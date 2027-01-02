@@ -257,10 +257,32 @@ class WeatherTest {
         assertNull(name, loaded.today.gust)
         assertEquals(name, want["hasSteps"]!!.jsonPrimitive.boolean, loaded.days.any { it.steps.isNotEmpty() })
         val lines = WeatherWords.card(loaded, seen)
+        assertEquals(name, "Hours and 6 days", lines.more)
         assertEquals(name, want.s("rain"), lines.rain)
         assertEquals(name, want.s("more"), lines.more)
         assertEquals(name, want.s("dayMore"), lines.days.first().more)
         assertEquals(name, want.s("spoken"), WeatherWords.spoken(loaded, seen))
+        val iosJson = c["iosCardJson"]!!.jsonObject
+        assertEquals(name, "metric", iosJson.s("units"))
+        assertEquals(name, 819536520, iosJson["at"]!!.jsonPrimitive.int)
+        assertTrue(name, "todaySteps" !in iosJson && "amountMm" !in iosJson["rain"]!!.jsonObject)
+    }
+
+    @Test fun nextTodayStepsSpillsIntoTomorrowAndSkipsStartedHour() {
+        val lakemont = read(cases[1])
+        val lakeNext = WeatherWords.nextTodaySteps(lakemont)
+        assertEquals(6, lakeNext.size)
+        val chicago = ZoneId.of("America/Chicago")
+        assertEquals("00:00", WeatherWords.stepTime(lakeNext.first(), chicago, true))
+        assertEquals("05:00", WeatherWords.stepTime(lakeNext.last(), chicago, true))
+        val ostrelde = read(cases[0])
+        val ostreldeNext = WeatherWords.nextTodaySteps(ostrelde)
+        assertEquals(6, ostreldeNext.size)
+        val oslo = ZoneId.of("Europe/Oslo")
+        assertEquals("11:00", WeatherWords.stepTime(ostreldeNext.first(), oslo, true))
+        assertEquals("16:00", WeatherWords.stepTime(ostreldeNext.last(), oslo, true))
+        val legacy = ostrelde.copy(today = ostrelde.today.copy(steps = emptyList()), days = ostrelde.days.map { it.copy(steps = emptyList()) })
+        assertTrue(WeatherWords.nextTodaySteps(legacy).isEmpty())
     }
 
     @Test fun barScalingRespectsFloorsAndDryWeeks() {

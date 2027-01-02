@@ -163,11 +163,9 @@ object WeatherWords {
         )
     }
 
-    /** Upcoming steps for Today's Next hours block (up to 6 rows). */
-    fun nextTodaySteps(c: WeatherCard): List<WeatherCard.Step> {
-        if (c.today.steps.isEmpty()) return emptyList()
-        return c.today.steps.filter { it.at > c.at }.ifEmpty { c.today.steps }.take(6)
-    }
+    /** Upcoming forecast steps for Today's Next hours block (up to 6 rows, spilling into coming days late in the evening). */
+    fun nextTodaySteps(c: WeatherCard): List<WeatherCard.Step> =
+        (c.today.steps + c.days.flatMap { it.steps }).filter { it.at > c.at }.take(6)
 
     /** Normalized [start, end] bar range inside [min, max], keeping a visible mark when low equals high. */
     fun barRange(low: Double, high: Double, min: Double, max: Double): Pair<Float, Float> {
@@ -337,7 +335,7 @@ object WeatherWords {
                 hoursLabel = "$label · " + if (c.focusHours.isNotEmpty() && c.focusHours.all { it.chance != null }) "rain chance" else "rain",
                 hours = c.focusHours.map { h -> HourLine(hour.format(Instant.ofEpochMilli(h.at).atZone(c.z())), "${u.temp(h.temp)}°", c.hourRain(h)) },
                 days = days,
-                more = "Hours and ${c.days.size} days",
+                more = "Hours and 6 days",
                 credit = CREDIT,
                 dayLabel = label,
             )
@@ -355,7 +353,7 @@ object WeatherWords {
             hoursLabel = "Next hours · " + if (c.hours.all { it.chance != null }) "rain chance" else "rain",
             hours = c.hours.map { h -> HourLine(hour.format(Instant.ofEpochMilli(h.at).atZone(c.z())), "${u.temp(h.temp)}°", c.hourRain(h)) },
             days = days,
-            more = "Hours and ${c.days.size} days",
+            more = "Hours and 6 days",
             credit = CREDIT,
         )
     }

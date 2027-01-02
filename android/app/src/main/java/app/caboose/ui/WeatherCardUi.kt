@@ -32,7 +32,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -43,8 +42,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -119,7 +120,7 @@ fun WeatherCardView(card: WeatherCard, steps: List<ToolStep> = emptyList(), live
     var openDay by rememberSaveable(card.at) { mutableStateOf(focus?.takeIf { it.steps.isNotEmpty() }?.date) }
     var showAllFor by remember(card.at) { mutableStateOf<String?>(null) }
     var pendingFocusDay by remember(card.at) { mutableStateOf<String?>(null) }
-    val focusRequesters = remember(card.at) { mutableStateMapOf<String, FocusRequester>() }
+    val focusRequesters = remember(card.at) { HashMap<String, FocusRequester>() }
 
     LaunchedEffect(pendingFocusDay) {
         val target = pendingFocusDay ?: return@LaunchedEffect
@@ -313,7 +314,7 @@ private fun ExpandedWeather(
         ) { activeMetric ->
             Column(Modifier.fillMaxWidth()) {
                 if (activeMetric == WeatherWords.Metric.RAIN && amountOnlyRegion) {
-                    Text("Chance not given here. Showing total amount per day.", style = T.small, color = C.text3, modifier = Modifier.padding(bottom = 8.dp))
+                    Text("Chance not given here.", style = T.small, color = C.text3, modifier = Modifier.padding(bottom = 8.dp))
                 }
                 if (allLegacyDays) {
                     val note = if (anyLegacyHiddenAmount) {
@@ -353,7 +354,7 @@ private fun NextHoursSection(card: WeatherCard, focus: WeatherCard.Day?, zone: Z
     if (nextSteps.isNotEmpty()) {
         val label = "Next hours · ${WeatherWords.cadenceLabel(nextSteps)}"
         WeatherHeading(label, modifier = Modifier.padding(top = 2.dp, bottom = 4.dp).semantics { heading() })
-        StepRows(nextSteps, zone, hour24, metric, card.units, big, sixHourFloor = false)
+        StepRows(nextSteps, zone, hour24, metric, card.units, big)
         return
     }
     val legacyHours = if (focus == null) card.hours else card.focusHours
@@ -415,6 +416,8 @@ private fun ComingDaysSection(
     topGap: Boolean,
 ) {
     val u = card.units
+    val ctx = LocalContext.current
+    val fontScale = LocalConfiguration.current.fontScale.coerceAtLeast(1f)
     val tempMin = remember(card.days) { card.days.minOf { it.low } }
     val tempMax = remember(card.days) { card.days.maxOf { it.high } }
     val useRainChance = remember(card.days) { card.days.any { it.chance != null } }
@@ -486,20 +489,21 @@ private fun ComingDaysSection(
         val rowMod = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .focusRequester(fr)
             .let { m ->
                 if (isOpen) m.clip(PanelShape).background(C.surface2).border(1.dp, C.edge, PanelShape) else m
             }
             .let { m ->
                 if (hasSteps) {
                     m.focusRing()
+                        .focusRequester(fr)
+                        .focusProperties { if (listens(ctx)) canFocus = true }
                         .clickable(role = Role.Button) { onToggleDay(d.date) }
                         .semantics(mergeDescendants = true) {
                             stateDescription = if (isOpen) "Expanded" else "Collapsed"
                             contentDescription = spoken
                         }
                 } else {
-                    m.semantics(mergeDescendants = true) {
+                    m.clearAndSetSemantics {
                         contentDescription = spoken
                     }
                 }
@@ -507,33 +511,37 @@ private fun ComingDaysSection(
             .padding(horizontal = if (isOpen) 10.dp else 0.dp, vertical = 7.dp)
 
         if (big) {
-            Column(rowMod, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(skyIcon(d.sky), null, Modifier.size(24.dp), tint = C.text2)
-                    Text(dayName, style = T.bold, color = C.text, modifier = Modifier.weight(1f))
-                    Text(
-                        if (metric == WeatherWords.Metric.RAIN && d.chance != null) "${d.chance}%" else primaryValue,
-                        style = T.bold,
-                        color = C.text,
-                    )
-                    if (hasSteps) Icon(Ic.Chevron, null, Modifier.size(16.dp).rotate(if (isOpen) -90f else 0f), tint = C.text3)
-                }
-                if (bigDetail.isNotEmpty()) Text(bigDetail, style = T.small, color = C.text2)
-                MonoBar(barStart, barEnd, modifier = Modifier.fillMaxWidth())
-            }
-        } else {
-            Row(rowMod, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(skyIcon(d.sky), null, Modifier.size(18.dp), tint = C.text2)
-                Text(dayName, style = T.small.copy(fontWeight = FontWeight.Bold), color = C.text, maxLines = 1, modifier = Modifier.width(52.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    if (skyOrKind.isNotEmpty()) Text(skyOrKind, style = T.small, color = C.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Box(rowMod) {
+                Column(Modifier.fillMaxWidth().clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(skyIcon(d.sky), null, Modifier.size(24.dp), tint = C.text2)
+                        Text(dayName, style = T.bold, color = C.text, modifier = Modifier.weight(1f))
+                        Text(
+                            if (metric == WeatherWords.Metric.RAIN && d.chance != null) "${d.chance}%" else primaryValue,
+                            style = T.bold,
+                            color = C.text,
+                        )
+                        if (hasSteps) Icon(Ic.Chevron, null, Modifier.size(16.dp).rotate(if (isOpen) -90f else 0f), tint = C.text3)
+                    }
+                    if (bigDetail.isNotEmpty()) Text(bigDetail, style = T.small, color = C.text2)
                     MonoBar(barStart, barEnd, modifier = Modifier.fillMaxWidth())
                 }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(primaryValue, style = T.small.copy(fontWeight = FontWeight.Bold), color = C.text, maxLines = 1)
-                    if (secondaryValue.isNotEmpty()) Text(secondaryValue, style = T.small, color = C.text2, maxLines = 1)
+            }
+        } else {
+            Box(rowMod) {
+                Row(Modifier.fillMaxWidth().clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(skyIcon(d.sky), null, Modifier.size(18.dp), tint = C.text2)
+                    Text(dayName, style = T.small.copy(fontWeight = FontWeight.Bold), color = C.text, maxLines = 1, modifier = Modifier.width(52.dp * fontScale))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        if (skyOrKind.isNotEmpty()) Text(skyOrKind, style = T.small, color = C.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        MonoBar(barStart, barEnd, modifier = Modifier.fillMaxWidth())
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(primaryValue, style = T.small.copy(fontWeight = FontWeight.Bold), color = C.text, maxLines = 1)
+                        if (secondaryValue.isNotEmpty()) Text(secondaryValue, style = T.small, color = C.text2, maxLines = 1)
+                    }
+                    if (hasSteps) Icon(Ic.Chevron, null, Modifier.size(14.dp).rotate(if (isOpen) -90f else 0f), tint = C.text3)
                 }
-                if (hasSteps) Icon(Ic.Chevron, null, Modifier.size(14.dp).rotate(if (isOpen) -90f else 0f), tint = C.text3)
             }
         }
 
@@ -601,7 +609,7 @@ private fun DayTimelinePanel(
         }
 
         if (win.hourly.isNotEmpty()) {
-            StepRows(win.hourly, zone, hour24, metric, units, big, sixHourFloor = false, scaleSource = day.steps.filter { it.span == 1 })
+            StepRows(win.hourly, zone, hour24, metric, units, big, scaleSource = day.steps.filter { it.span == 1 })
         }
         if (win.hourly.isNotEmpty() && win.sixHour.isNotEmpty() && divider != null) {
             Spacer(Modifier.height(4.dp))
@@ -609,7 +617,7 @@ private fun DayTimelinePanel(
             WeatherHeading(divider, color = C.text3, modifier = Modifier.padding(top = 6.dp, bottom = 2.dp))
         }
         if (win.sixHour.isNotEmpty()) {
-            StepRows(win.sixHour, zone, hour24, metric, units, big, sixHourFloor = true, scaleSource = day.steps.filter { it.span == 6 })
+            StepRows(win.sixHour, zone, hour24, metric, units, big, scaleSource = day.steps.filter { it.span == 6 })
         }
         if (metric == WeatherWords.Metric.RAIN && win.sixHour.isNotEmpty()) {
             Text(
@@ -642,11 +650,16 @@ private fun DayTimelinePanel(
 private fun TimelineAction(label: String, spoken: String, onClick: () -> Unit) {
     Box(
         Modifier.heightIn(min = 48.dp).focusRing().clickable(role = Role.Button, onClick = onClick)
-            .let { m -> if (spoken != label) m.semantics { contentDescription = spoken } else m }
+            .let { m -> if (spoken != label) m.semantics(mergeDescendants = true) { contentDescription = spoken } else m }
             .padding(horizontal = 4.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
-        Text(label, style = T.small.copy(fontWeight = FontWeight.Bold, textDecoration = TextDecoration.Underline), color = C.text)
+        Text(
+            label,
+            style = T.small.copy(fontWeight = FontWeight.Bold, textDecoration = TextDecoration.Underline),
+            color = C.text,
+            modifier = if (spoken != label) Modifier.clearAndSetSemantics { } else Modifier,
+        )
     }
 }
 
@@ -658,28 +671,29 @@ private fun StepRows(
     metric: WeatherWords.Metric,
     units: Units,
     big: Boolean,
-    sixHourFloor: Boolean,
     scaleSource: List<WeatherCard.Step> = steps,
 ) {
     val all = if (scaleSource.isNotEmpty()) scaleSource else steps
     val tempMin = all.minOf { minOf(it.temp, it.low ?: it.temp) }
     val tempMax = all.maxOf { maxOf(it.temp, it.high ?: it.temp) }
     val useChance = all.any { it.chance != null }
-    val maxMm = all.mapNotNull { it.mm }.maxOrNull() ?: 0.0
-    val rainFloor = if (sixHourFloor) 3.0 else 1.0
+    val maxHourlyMm = all.filter { it.span != 6 }.mapNotNull { it.mm }.maxOrNull() ?: 0.0
+    val maxSixMm = all.filter { it.span == 6 }.mapNotNull { it.mm }.maxOrNull() ?: 0.0
     val windScale = WeatherWords.windScale(all.mapNotNull { it.wind }, units)
 
     steps.forEachIndexed { idx, s ->
         if (idx > 0) Rule()
         val time = WeatherWords.stepTime(s, zone, hour24)
         val isRange = s.span == 6
+        val rainFloor = if (isRange) 3.0 else 1.0
+        val stepMaxMm = if (isRange) maxSixMm else maxHourlyMm
         val (barStart, barEnd) = when (metric) {
             WeatherWords.Metric.TEMP -> {
                 val lo = if (isRange && s.low != null) s.low else s.temp
                 val hi = if (isRange && s.high != null) s.high else s.temp
                 WeatherWords.barRange(lo, hi, tempMin, tempMax)
             }
-            WeatherWords.Metric.RAIN -> 0f to WeatherWords.rainFill(s.chance, s.mm, useChance, maxMm, floorMm = rainFloor)
+            WeatherWords.Metric.RAIN -> 0f to WeatherWords.rainFill(s.chance, s.mm, useChance, stepMaxMm, floorMm = rainFloor)
             WeatherWords.Metric.WIND -> 0f to WeatherWords.windFill(s.wind, windScale, units)
         }
         val primary = when (metric) {
@@ -744,12 +758,13 @@ private fun CompactStepRow(
             MonoBar(barStart, barEnd, modifier = Modifier.fillMaxWidth())
         }
     } else {
+        val fontScale = LocalConfiguration.current.fontScale.coerceAtLeast(1f)
         Row(
             Modifier.fillMaxWidth().padding(vertical = 5.dp).clearAndSetSemantics { contentDescription = spoken },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            Text(time, style = T.small, color = C.text2, maxLines = 1, modifier = Modifier.width(if (isRange) 92.dp else 54.dp))
+            Text(time, style = T.small, color = C.text2, maxLines = 1, modifier = Modifier.width((if (isRange) 92.dp else 54.dp) * fontScale))
             Icon(skyIcon(sky), null, Modifier.size(18.dp), tint = C.text2)
             MonoBar(barStart, barEnd, modifier = Modifier.weight(1f))
             Column(horizontalAlignment = Alignment.End) {

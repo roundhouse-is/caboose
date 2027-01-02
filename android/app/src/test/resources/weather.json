@@ -1947,10 +1947,51 @@
    },
    "expected": {
     "rain": "70% chance",
-    "more": "Hours and 1 days",
+    "more": "Hours and 6 days",
     "spoken": "Weather for Ostrelde, as of Monday 21 December, 10:02. 4 degrees, light rain, feels like 1. Today high 6, low 1, 70 percent chance of rain. Wind 14 kilometres per hour, gusts 25.",
     "dayMore": "Rain 20% · wind 14 km/h",
     "hasSteps": false
+   },
+   "iosCardJson": {
+    "place": "Ostrelde",
+    "region": "Nordmark",
+    "near": false,
+    "zone": "Europe/Oslo",
+    "units": "metric",
+    "at": 819536520,
+    "temp": 4.2,
+    "feels": 1.1,
+    "sky": "lightrain",
+    "wind": 3.9,
+    "gust": 7.0,
+    "high": 6.2,
+    "low": 0.9,
+    "rain": {
+     "chance": 70,
+     "mm": 0.0
+    },
+    "hours": [
+     {
+      "at": 819540000,
+      "temp": 4.6,
+      "sky": "lightrain",
+      "chance": 60,
+      "mm": 0.0
+     }
+    ],
+    "days": [
+     {
+      "date": "2026-12-22",
+      "sky": "cloudy",
+      "high": 5.1,
+      "low": -0.3,
+      "rain": {
+       "chance": 20,
+       "mm": 0.0
+      },
+      "wind": 3.9
+     }
+    ]
    }
   }
  ]
