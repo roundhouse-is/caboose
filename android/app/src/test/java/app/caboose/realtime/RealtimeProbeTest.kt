@@ -15,6 +15,7 @@ import app.caboose.data.one
 import app.caboose.mail.PlainBox
 import app.caboose.net.Voices
 import app.caboose.net.parseList
+import app.caboose.ui.GatewayLink
 import app.caboose.ui.ServerForm
 import app.caboose.ui.ServerLogic
 import app.caboose.ui.ServerWatch
@@ -113,7 +114,11 @@ class RealtimeProbeTest {
         RtRoutes.forget(); RealtimeProbe.forget()
         RealtimeProbe.timeoutMs = RtProbe.TIMEOUT_MS; RealtimeProbe.spreadMs = 0
     }
-    @After fun clear() { RealtimeProbe.forget(); RealtimeProbe.timeoutMs = RtProbe.TIMEOUT_MS }
+    @After fun clear() {
+        Catalog.lists.value.keys.forEach { Catalog.forget(it) }
+        GatewayLink.all.value = emptyMap()
+        RealtimeProbe.forget(); RealtimeProbe.timeoutMs = RtProbe.TIMEOUT_MS
+    }
 
     private fun list(body: String, url: String) = parseList(body)!!.copy(url = url)
     private fun sv(fake: Fake, key: String = "k") = ModelServer("first", fake.url, "Local", key)
@@ -465,5 +470,52 @@ class RealtimeProbeTest {
         Catalog.attach(FakePrefs(mapOf("first" to old)), listOf(ModelServer("first", "http://x")))
         val loaded = Catalog.lists.value["first"]!!.models.single()
         assertFalse(loaded.llamaCpp); assertFalse(loaded.ttsProbed); assertFalse(loaded.speaks)
+    }
+
+    /** A cancelled llama.cpp voice pass does not spend its budget and completes on the next run. */
+    @Test(timeout = 60_000) fun aCancelledLlamaCppVoicePassCompletesOnRetry() {
+        RealtimeProbe.timeoutMs = 10_000
+        val llama = """{"data":[{"id":"kokoro","owned_by":"llamacpp"}]}"""
+        val calls = java.util.concurrent.atomic.AtomicInteger(0)
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val web = MockWebServer().apply {
+            dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse = when {
+                    request.path == "/v1/models" -> MockResponse().setBody(llama)
+                    request.path.orEmpty().startsWith("/v1/realtime") -> MockResponse().setResponseCode(404)
+                    request.path == "/props?model=kokoro" -> {
+                        if (calls.incrementAndGet() == 1) {
+                            entered.countDown()
+                            MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)
+                        } else {
+                            MockResponse().setBody("""{"voices":["af_heart","am_adam"]}""")
+                        }
+                    }
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+            start()
+        }
+        try {
+            val url = web.url("/").toString().trimEnd('/')
+            val sv = ModelServer("first", url, "Local", "k")
+            val l = list(llama, url)
+            val firstVoices = linkedMapOf<String, List<String>>()
+            runBlocking {
+                val job = launch(Dispatchers.IO) {
+                    RealtimeProbe.run(sv, l, onVoices = { all, _ -> firstVoices += all }) { _, _ -> }
+                }
+                assertTrue("first /props probe should start", entered.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                job.cancel()
+                job.join()
+            }
+            assertTrue(firstVoices.isEmpty())
+            val (rt, voiced) = runWithVoices(sv, l)
+            assertTrue(rt.isEmpty())
+            assertEquals(mapOf("kokoro" to listOf("af_heart", "am_adam")), voiced)
+            assertEquals(2, calls.get())
+            assertTrue("completed retry is not repeated in the same run", runWithVoices(sv, l).second.isEmpty())
+            assertEquals(2, calls.get())
+        } finally { web.shutdown() }
     }
 }

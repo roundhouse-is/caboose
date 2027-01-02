@@ -147,8 +147,11 @@ object RealtimeProbe {
             var first = queried.isEmpty()
             for (m in ttsCandidates(list)) {
                 val id = m.id
-                val room = synchronized(started) { if (started.size < RtProbe.MAX_PROBES && id !in started) { started.add(id); true } else false }
-                if (!room) continue
+                val allowed = synchronized(started) {
+                    val already = id in started
+                    already || (started.size < RtProbe.MAX_PROBES && started.add(id))
+                }
+                if (!allowed) continue
                 if (id in queried) continue
                 if (!first && spreadMs > 0) delay(spreadMs)
                 first = false
