@@ -35,10 +35,14 @@ final class WeatherUITests: ScreenTest {
             let more = app.buttons["weather-more"]
             if size == "largest" { app.swipeUp() }
             shot("iphone-chat-\(size)-\(theme)")
-            XCTAssertEqual(more.label, "Next hours and 6 days, collapsed")
+            XCTAssertEqual(more.label, "Hours and 6 days, collapsed")
             more.tap()
-            XCTAssertTrue(app.buttons["Next hours and 6 days, expanded"].waitForExistence(timeout: patience))
-            seen("Coming days")
+            XCTAssertTrue(app.buttons["Hours and 6 days, expanded"].waitForExistence(timeout: patience))
+            XCTAssertTrue(app.buttons["weather-metric-temperature"].waitForExistence(timeout: patience))
+            XCTAssertTrue(app.buttons["weather-metric-rain"].exists)
+            XCTAssertTrue(app.buttons["weather-metric-wind"].exists)
+            app.buttons["weather-metric-rain"].tap()
+            XCTAssertTrue(app.buttons["weather-metric-rain"].isSelected)
             app.swipeUp()
             shot("iphone-expanded-\(size)-\(theme)")
             launch("weatherfail", theme: theme, type: type)

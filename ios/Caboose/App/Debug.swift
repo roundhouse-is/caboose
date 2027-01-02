@@ -3547,15 +3547,65 @@ enum Debug {
         let now = Date.now, zone = TimeZone(identifier: "Europe/Oslo") ?? .gmt
         var cal = Calendar(identifier: .gregorian); cal.timeZone = zone
         let top = cal.dateInterval(of: .hour, for: now)?.start ?? now
-        func hour(_ n: Int, _ t: Double, _ sky: String, _ p: Int) -> WeatherCard.Hour { .init(at: top.addingTimeInterval(Double(n) * 3_600), temp: t, sky: sky, chance: p, mm: 0) }
-        func day(_ n: Int, _ sky: String, _ hi: Double, _ lo: Double, _ p: Int, _ w: Double) -> WeatherCard.Day {
-            let d = cal.date(byAdding: .day, value: n, to: now) ?? now, c = cal.dateComponents([.year, .month, .day], from: d)
-            return .init(date: String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0), sky: sky, high: hi, low: lo, rain: .init(chance: p, mm: 0), wind: w)
+        let startOfToday = cal.startOfDay(for: now)
+        func dateAt(_ dayOffset: Int, _ hourOffset: Int) -> Date {
+            let d = cal.date(byAdding: .day, value: dayOffset, to: startOfToday) ?? startOfToday
+            return cal.date(byAdding: .hour, value: hourOffset, to: d) ?? d
         }
-        return WeatherCard(place: "Ostrelde", region: "Nordmark", near: false, zone: zone.identifier, units: .metric, at: now, temp: 4.2, feels: 0.8, sky: "lightrain", wind: 5, gust: 9.4,
-                           high: 6.1, low: 0.9, rain: .init(chance: 70, mm: 0),
-                           hours: [hour(1, 4.4, "lightrain", 70), hour(2, 5.1, "lightrain", 60), hour(3, 5.8, "cloudy", 40), hour(4, 6.1, "cloudy", 20), hour(5, 4.9, "partlycloudy_day", 10), hour(6, 3.2, "fair_night", 10)],
-                           days: [day(1, "cloudy", 5, 0.2, 20, 3.9), day(2, "snowshowers_day", 2, -3, 60, 7.2), day(3, "clearsky_day", 1, -5, 0, 2.2), day(4, "partlycloudy_day", 3, -2, 10, 3.1), day(5, "rain", 7, 2, 80, 8.3), day(6, "fair_day", 4, 1, 10, 4)])
+        func iso(_ dayOffset: Int) -> String {
+            let d = cal.date(byAdding: .day, value: dayOffset, to: startOfToday) ?? startOfToday
+            let c = cal.dateComponents([.year, .month, .day], from: d)
+            return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+        }
+        func hour(_ n: Int, _ t: Double, _ sky: String, _ p: Int, _ mm: Double) -> WeatherCard.Hour {
+            .init(at: top.addingTimeInterval(Double(n) * 3_600), temp: t, sky: sky, chance: p, mm: mm)
+        }
+        func step(_ at: Date, span: Int, _ t: Double, high: Double? = nil, low: Double? = nil, _ sky: String, _ p: Int, _ mm: Double, wind: Double, gust: Double? = nil) -> WeatherCard.Step {
+            .init(at: at, span: span, temp: t, high: high, low: low, sky: sky, chance: p, mm: mm, wind: wind, gust: gust)
+        }
+        let todaySteps: [WeatherCard.Step] = [
+            step(top.addingTimeInterval(1 * 3_600), span: 1, 4.4, "lightrain", 70, 0.8, wind: 4.0, gust: 7.0),
+            step(top.addingTimeInterval(2 * 3_600), span: 1, 5.1, "lightrain", 60, 0.6, wind: 3.8, gust: 6.5),
+            step(top.addingTimeInterval(3 * 3_600), span: 1, 5.8, "cloudy", 40, 0.2, wind: 3.5),
+            step(top.addingTimeInterval(4 * 3_600), span: 1, 6.1, "cloudy", 20, 0.0, wind: 3.2),
+            step(top.addingTimeInterval(5 * 3_600), span: 1, 4.9, "partlycloudy_day", 10, 0.0, wind: 2.9),
+            step(top.addingTimeInterval(6 * 3_600), span: 1, 3.2, "fair_night", 10, 0.0, wind: 2.5),
+        ]
+        let tomorrowSteps: [WeatherCard.Step] = (0..<24).map { h in
+            let t = h < 6 ? 1.0 : h < 14 ? Double(h - 5) * 0.6 + 0.5 : max(-0.8, 5.5 - Double(h - 14) * 0.6)
+            let p = (8...9).contains(h) ? 20 : 10
+            let mm = (8...9).contains(h) ? 0.1 : 0.0
+            let sky = h == 9 ? "lightrain" : (6...13).contains(h) ? "partlycloudy_day" : "cloudy"
+            return step(dateAt(1, h), span: 1, t, sky, p, mm, wind: 3.9, gust: h == 12 ? 6.1 : nil)
+        }
+        let mixedSteps: [WeatherCard.Step] = (0..<6).map { h in
+            step(dateAt(2, h), span: 1, -3.0 + Double(h) * 0.4, "snowshowers_night", 30, 0.2, wind: 5.2, gust: 8.4)
+        } + [
+            step(dateAt(2, 6), span: 6, 1.0, high: 2.0, low: -1.0, "snowshowers_day", 60, 1.1, wind: 7.2, gust: 11.4),
+            step(dateAt(2, 12), span: 6, 1.8, high: 2.0, low: 0.0, "partlycloudy_day", 40, 0.8, wind: 6.4, gust: 9.8),
+            step(dateAt(2, 18), span: 6, -1.2, high: 0.0, low: -2.4, "cloudy", 20, 0.0, wind: 4.5),
+        ]
+        func sixDay(_ n: Int, _ sky: String, _ hi: Double, _ lo: Double, _ chances: [Int], _ mms: [Double], _ wind: Double, _ gust: Double?) -> [WeatherCard.Step] {
+            [0, 6, 12, 18].enumerated().map { i, h in
+                let mid = (hi + lo) / 2.0 + (i == 2 ? (hi - lo) * 0.25 : i == 0 ? -(hi - lo) * 0.2 : 0)
+                return step(dateAt(n, h), span: 6, mid, high: hi, low: lo, sky, chances[i], mms[i], wind: wind, gust: i == 2 ? gust : nil)
+            }
+        }
+        return WeatherCard(
+            place: "Ostrelde", region: "Nordmark", near: false, zone: zone.identifier, units: .metric, at: now,
+            temp: 4.2, feels: 0.8, sky: "lightrain", wind: 5, gust: 9.4,
+            high: 6.1, low: 0.9, rain: .init(chance: 70, mm: 0, amountMm: 2.4),
+            hours: [hour(1, 4.4, "lightrain", 70, 0.8), hour(2, 5.1, "lightrain", 60, 0.6), hour(3, 5.8, "cloudy", 40, 0.2), hour(4, 6.1, "cloudy", 20, 0), hour(5, 4.9, "partlycloudy_day", 10, 0), hour(6, 3.2, "fair_night", 10, 0)],
+            days: [
+                .init(date: iso(1), sky: "partlycloudy_day", high: 6, low: -1, rain: .init(chance: 20, mm: 0, amountMm: 0.2), wind: 3.9, gust: 6.1, steps: tomorrowSteps),
+                .init(date: iso(2), sky: "snowshowers_day", high: 2, low: -3, rain: .init(chance: 60, mm: 0, amountMm: 3.1), wind: 7.2, gust: 11.4, steps: mixedSteps),
+                .init(date: iso(3), sky: "fair_day", high: 1, low: -5, rain: .init(chance: 0, mm: 0, amountMm: 0), wind: 2.2, gust: nil, steps: sixDay(3, "fair_day", 1, -5, [0, 0, 0, 0], [0, 0, 0, 0], 2.2, nil)),
+                .init(date: iso(4), sky: "cloudy", high: 3, low: -2, rain: .init(chance: 40, mm: 0, amountMm: 0.9), wind: 5.0, gust: 7.8, steps: sixDay(4, "cloudy", 3, -2, [20, 40, 30, 10], [0, 0.5, 0.4, 0], 5.0, 7.8)),
+                .init(date: iso(5), sky: "rain", high: 7, low: 2, rain: .init(chance: 80, mm: 0, amountMm: 6.8), wind: 8.3, gust: 13.3, steps: sixDay(5, "rain", 7, 2, [40, 80, 70, 30], [1.1, 2.8, 2.1, 0.8], 8.3, 13.3)),
+                .init(date: iso(6), sky: "partlycloudy_day", high: 5, low: 0, rain: .init(chance: 20, mm: 0, amountMm: 0.3), wind: 4.4, gust: nil, steps: sixDay(6, "partlycloudy_day", 5, 0, [10, 20, 10, 0], [0, 0.2, 0.1, 0], 4.4, nil)),
+            ],
+            todaySteps: todaySteps
+        )
     }
 
     @MainActor
