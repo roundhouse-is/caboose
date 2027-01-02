@@ -312,7 +312,7 @@ class ComputerDesk(
     /** Which cards of which work were answered here. Null when it is not connected any more. */
     fun answers(): CardAnswers? = store.book[id]?.let { c -> CardAnswers(store.works(id, c.pairing), now) { hear(it).result } }
 
-    private fun show(reach: Reach, pairing: String?, byHand: Boolean = false) {
+    @Synchronized private fun show(reach: Reach, pairing: String?, byHand: Boolean = false) {
         if (pairing != null && reach == Reach.NotChecked) {
             if (byHand) tries++
             // Disconnected in between, or the disk is full: the next look counts then.
@@ -359,7 +359,7 @@ class ComputerDesk(
 
     /** Something changed by what the person did here. */
     private suspend fun changes(pairing: String, f: (ComputerBook) -> ComputerBook) = withContext(Dispatchers.IO) {
-        one.withLock { runCatching { store.change(id, pairing, f) }; views.value = views.value.copy(computer = store.book[id]) }
+        one.withLock { runCatching { store.change(id, pairing, f) }; synchronized(this@ComputerDesk) { views.value = views.value.copy(computer = store.book[id]) } }
     }
 
     // Who answers, and the question itself
@@ -586,7 +586,7 @@ class ComputerDesk(
         } catch (_: ComputerNotVerified) { Said.NotChecked } catch (_: ComputerTooMuch) { Said.Later(null) } catch (_: ComputerRevoked) { Said.Removed } catch (e: ComputerRefused) { said(e.refusal.let { ComputerCallResult.Fault(ComputerFault(it.why, it.seconds, it.until)) }, true, null) } catch (_: ComputerUnreadable) { Said.Failed } catch (_: ComputerTooLarge) { Said.TooLarge } catch (_: IOException) { Said.NotReached }
     }
 
-    private fun recordHelloName(hello: ComputerHello) {
+    @Synchronized private fun recordHelloName(hello: ComputerHello) {
         try {
             val stored = store.book[id] ?: return
             if (stored.name == hello.name) return
