@@ -318,7 +318,7 @@ class ChatVmNavTest {
         try {
             val chat = vm()
             chat.send("How long is the trip?", emptyList(), "Text")
-            until { chat.convId.value != null && !chat.busy }
+            until { chat.convId.value != null && !chat.busy && chat.live.value == null }
             assertTrue("the chat is still there", runBlocking { db.dao().allConversations().isEmpty() })
             assertTrue("the server was not looked for", GatewayLink.of(ModelServer.FIRST) == Link.Down)
             assertNull("the turn did not end", chat.live.value)
