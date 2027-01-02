@@ -365,7 +365,7 @@ nonisolated struct WeatherCard: Codable, Equatable, Sendable {
     static func rainPair(chance: Int?, mm: Double?, units: Units, compact: Bool = false) -> (primary: String, secondary: String?) {
         switch (chance, mm) {
         case let (c?, a?): return (compact ? "\(c)%" : "\(c)% chance", Weather.amount(a, units))
-        case let (c?, nil): return ("\(c)% chance", nil)
+        case let (c?, nil): return (compact ? "\(c)%" : "\(c)% chance", nil)
         case let (nil, a?): return (Weather.amount(a, units), nil)
         case (nil, nil): return ("Not given", nil)
         }
@@ -379,14 +379,14 @@ nonisolated struct WeatherCard: Codable, Equatable, Sendable {
         case (nil, nil): return "\(k) not given"
         }
     }
-    /// Short day name like `"Tue 22"` and full spoken form like `"Tuesday 22"`.
+    /// Short day name like `"Tue 22"` and full spoken form like `"Tuesday 22 December"`.
     func shortDay(_ date: String) -> String {
         let p = parts(date)
         return "\(Weather.weekdays[p.weekday].prefix(3)) \(p.day)"
     }
     func fullDay(_ date: String) -> String {
         let p = parts(date)
-        return "\(Weather.weekdays[p.weekday]) \(p.day)"
+        return "\(Weather.weekdays[p.weekday]) \(p.day) \(Weather.months[p.month])"
     }
     func cadenceLabel(_ steps: [Step]) -> String {
         let has1 = steps.contains { Self.stepSpan($0) == 1 }
@@ -397,7 +397,7 @@ nonisolated struct WeatherCard: Codable, Equatable, Sendable {
     func timelineHeader(_ d: Day) -> String { "\(shortDay(d.date)) · \(cadenceLabel(d.steps ?? []))" }
     func timelineSpokenHeader(_ d: Day) -> String { "\(fullDay(d.date)), \(cadenceLabel(d.steps ?? []).lowercased())" }
     func nextHoursHeader(_ steps: [Step]) -> String { "Next hours · \(cadenceLabel(steps))" }
-    func dividerLabel(_ firstSix: Step, twelve: Bool) -> String { "Every 6 hours from \(clock(firstSix.at, twelve: twelve))" }
+    func dividerLabel(_ firstSix: Step, twelve: Bool) -> String { "Every 6 hours from \(clock(firstSix.at, twelve: twelve, hourOnly: twelve))" }
     func stepClock(_ s: Step, twelve: Bool, spoken: Bool = false) -> String {
         let span = Self.stepSpan(s)
         if span == 1 { return clock(s.at, twelve: twelve, hourOnly: true) }
@@ -415,6 +415,11 @@ nonisolated struct WeatherCard: Codable, Equatable, Sendable {
     func speedValue(_ ms: Double) -> Int { speed(ms) }
     var speedUnit: String { windUnit }
     var speedUnitSpoken: String { units == .metric ? "kilometres per hour" : "miles per hour" }
+    /// Up to 6 upcoming steps after the forecast's current instant across today and following days.
+    var nextTodaySteps: [Step] {
+        let pool = (todaySteps ?? []) + days.flatMap { $0.steps ?? [] }
+        return Array(pool.filter { $0.at > at }.sorted { $0.at < $1.at }.prefix(6))
+    }
     /// Slices a day's steps to 8 consecutive daytime hours (starting at local 06:00 when possible) when hourly steps exceed 8.
     func sliceSteps(_ raw: [Step], showAllHourly: Bool) -> TimelineSlice {
         let hourlyAll = raw.filter { Self.stepSpan($0) == 1 }
@@ -436,7 +441,7 @@ nonisolated struct WeatherCard: Codable, Equatable, Sendable {
             totalHourly: hourlyAll.count,
             hasHourlyToggle: hasToggle,
             isShowingAllHourly: hasToggle && showAllHourly,
-            showCollapseFooter: (visibleHourly.count + six.count) > 8
+            showCollapseFooter: hasToggle || (visibleHourly.count + six.count) > 8
         )
     }
     var hasAnySavedSteps: Bool { days.contains { $0.steps != nil } }
@@ -521,12 +526,13 @@ nonisolated struct WeatherCard: Codable, Equatable, Sendable {
             let rangePart = (Self.stepSpan(s) == 6 ? s.low.flatMap { lo in s.high.flatMap { hi in deg(lo) != deg(hi) ? ", range \(deg(lo)) to \(deg(hi))" : nil } } : nil) ?? ""
             return "\(time)\(skyPart), \(deg(s.temp)) degrees\(rangePart)."
         case .rain:
+            let kind = Weather.kind(s.sky).lowercased()
             let r: String
             switch (s.chance, s.mm) {
             case let (c?, a?): r = "\(c) percent chance, \(Weather.amount(a, units, words: true))"
             case let (c?, nil): r = "\(c) percent chance"
             case let (nil, a?): r = Weather.amount(a, units, words: true)
-            case (nil, nil): r = "not given"
+            case (nil, nil): r = "\(kind) not given"
             }
             return "\(time)\(skyPart), \(r)."
         case .wind:
