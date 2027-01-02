@@ -123,7 +123,7 @@ fun DaySection(
 
     if (limit != null) {
         val near = DayList.near(list, limit); if (near.isEmpty()) return
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Stencil(DayList.head(list, near), C.text2, Modifier.semantics { heading() })
             items(near, named = true)
             if (list.items.size > near.size) TextAction("See all", C.text) { onAll() }
