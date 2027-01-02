@@ -2,6 +2,7 @@ package app.caboose.agent
 
 import app.caboose.data.ModelServer
 import app.caboose.net.Rh
+import app.caboose.net.RhModel
 import app.caboose.net.listFingerprint
 import app.caboose.realtime.RtProbe
 import app.caboose.realtime.RtProbeAnswer
@@ -26,6 +27,9 @@ object RealtimeProbe {
     private val models = ConcurrentHashMap<String, Memo>()
     /** Models already tried for one unchanged list, so a reload never repeats a probe and the bound holds for that list. */
     private val books = ConcurrentHashMap<String, MutableSet<String>>()
+    /** llama.cpp models already queried for `/props` voices for one unchanged list, and lists whose bounded pass finished in this run. */
+    private val ttsBooks = ConcurrentHashMap<String, MutableSet<String>>()
+    private val ttsDone: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val active = ConcurrentHashMap<String, Job>()
 
     /** For tests: a clock and bounds they can move. */
@@ -34,7 +38,7 @@ object RealtimeProbe {
     @Volatile var spreadMs: Long = RtProbe.SPREAD_MS
 
     fun forget() {
-        asked.clear(); servers.clear(); models.clear(); books.clear(); active.clear()
+        asked.clear(); servers.clear(); models.clear(); books.clear(); ttsBooks.clear(); ttsDone.clear(); active.clear()
     }
 
     fun sourceOf(list: SavedList): String = list.source.ifEmpty { listFingerprint(list.models) }
@@ -56,13 +60,26 @@ object RealtimeProbe {
         return true
     }
 
-    /** Starts the probe beside the screen, if this list still has something to ask. [onFound] gets the models that opened a session, each with its voices. */
-    fun start(scope: CoroutineScope, sv: ModelServer, list: SavedList, onFound: (found: Map<String, List<String>>, source: String) -> Unit) {
-        if (!needsProbe(list) && !unasked(sv, list)) return
+    private fun ttsCandidates(list: SavedList): List<RhModel> =
+        if (list.models.isEmpty()) emptyList()
+        else RtProbe.order(list.models.filter { it.llamaCpp && !it.ttsProbed })
+
+    private fun needsVoices(sv: ModelServer, list: SavedList, source: String = sourceOf(list)): Boolean =
+        key(sv, source) !in ttsDone && ttsCandidates(list).isNotEmpty()
+
+    /** Starts the probe beside the screen, if this list still has something to ask. [onVoices] gets llama.cpp `/props` voices for chat rows; [onFound] gets the models that opened a realtime session, each with its voices. */
+    fun start(
+        scope: CoroutineScope,
+        sv: ModelServer,
+        list: SavedList,
+        onVoices: (found: Map<String, List<String>>, source: String) -> Unit = { _, _ -> },
+        onFound: (found: Map<String, List<String>>, source: String) -> Unit,
+    ) {
         val source = sourceOf(list)
+        if (!needsProbe(list) && !unasked(sv, list) && !needsVoices(sv, list, source)) return
         val k = key(sv, source)
         if (active.containsKey(k)) return
-        val job = scope.launch(start = CoroutineStart.LAZY) { run(sv, list, source, onFound) }
+        val job = scope.launch(start = CoroutineStart.LAZY) { run(sv, list, source, onVoices, onFound) }
         val was = active.putIfAbsent(k, job)
         if (was != null) { job.cancel(); return }
         job.invokeOnCompletion { active.remove(k, job) }
@@ -70,44 +87,78 @@ object RealtimeProbe {
     }
 
     /** The work itself, suspend so a test can wait for its end without a sleep. */
-    suspend fun run(sv: ModelServer, list: SavedList, source: String = sourceOf(list), onFound: (found: Map<String, List<String>>, source: String) -> Unit) {
-        if (unasked(sv, list)) { voices(sv, list.probed).takeIf { v -> v.values.any { it.isNotEmpty() } }?.let { onFound(it, source) }; return }
-        if (!needsProbe(list)) return
-        val kh = sv.key.hashCode()
-        val now = clock()
-        val cached = servers[sv.url]?.takeIf { it.key == kh && it.until > now }?.answer
-        val endpoint = cached ?: RtProbeWire.endpoint(sv, timeoutMs).also { answer ->
-            if (answer != RtProbeAnswer.UNKNOWN) {
-                servers[sv.url] = Memo(answer, if (answer == RtProbeAnswer.REFUSED) Long.MAX_VALUE else now + RtProbe.DAY_MS, kh)
+    suspend fun run(
+        sv: ModelServer,
+        list: SavedList,
+        source: String = sourceOf(list),
+        onVoices: (found: Map<String, List<String>>, source: String) -> Unit = { _, _ -> },
+        onFound: (found: Map<String, List<String>>, source: String) -> Unit,
+    ) {
+        val queried = mutableSetOf<String>()
+        if (unasked(sv, list)) {
+            queried += list.probed
+            voices(sv, list.probed).takeIf { v -> v.values.any { it.isNotEmpty() } }?.let { onFound(it, source) }
+        }
+        if (needsProbe(list)) {
+            val kh = sv.key.hashCode()
+            val now = clock()
+            val cached = servers[sv.url]?.takeIf { it.key == kh && it.until > now }?.answer
+            val endpoint = cached ?: RtProbeWire.endpoint(sv, timeoutMs).also { answer ->
+                if (answer != RtProbeAnswer.UNKNOWN) {
+                    servers[sv.url] = Memo(answer, if (answer == RtProbeAnswer.REFUSED) Long.MAX_VALUE else now + RtProbe.DAY_MS, kh)
+                }
+            }
+            if (endpoint == RtProbeAnswer.YES) {
+                val listKey = key(sv, source)
+                val started = books.computeIfAbsent(listKey) { java.util.Collections.synchronizedSet(mutableSetOf()) }
+                val found = mutableListOf<String>()
+                var first = true
+                for (m in RtProbe.order(list.models)) {
+                    val id = m.id
+                    val memo = models[sv.url + "|" + id]?.takeIf { it.key == kh && it.until > clock() }
+                    if (memo != null) {
+                        if (memo.answer == RtProbeAnswer.YES && id !in found) found += id
+                        continue
+                    }
+                    val already = id in started
+                    if (!already) {
+                        val room = synchronized(started) { if (started.size < RtProbe.MAX_PROBES) { started.add(id); true } else false }
+                        if (!room) continue
+                    }
+                    if (!first && spreadMs > 0) delay(spreadMs)
+                    first = false
+                    val answer = RtProbeWire.model(sv, id, timeoutMs)
+                    if (answer != RtProbeAnswer.UNKNOWN) {
+                        val until = if (answer == RtProbeAnswer.REFUSED) Long.MAX_VALUE else clock() + RtProbe.DAY_MS
+                        models[sv.url + "|" + id] = Memo(answer, until, kh)
+                    }
+                    if (answer == RtProbeAnswer.YES && id !in found) found += id
+                }
+                if (found.isNotEmpty()) {
+                    queried += found
+                    onFound(voices(sv, found), source)
+                }
             }
         }
-        if (endpoint != RtProbeAnswer.YES) return
-        val listKey = key(sv, source)
-        val started = books.computeIfAbsent(listKey) { java.util.Collections.synchronizedSet(mutableSetOf()) }
-        val found = mutableListOf<String>()
-        var first = true
-        for (m in RtProbe.order(list.models)) {
-            val id = m.id
-            val memo = models[sv.url + "|" + id]?.takeIf { it.key == kh && it.until > clock() }
-            if (memo != null) {
-                if (memo.answer == RtProbeAnswer.YES && id !in found) found += id
-                continue
-            }
-            val already = id in started
-            if (!already) {
-                val room = synchronized(started) { if (started.size < RtProbe.MAX_PROBES) { started.add(id); true } else false }
+        if (needsVoices(sv, list, source)) {
+            val listKey = key(sv, source)
+            val started = ttsBooks.computeIfAbsent(listKey) { java.util.Collections.synchronizedSet(mutableSetOf()) }
+            val found = linkedMapOf<String, List<String>>()
+            var first = queried.isEmpty()
+            for (m in ttsCandidates(list)) {
+                val id = m.id
+                val room = synchronized(started) { if (started.size < RtProbe.MAX_PROBES && id !in started) { started.add(id); true } else false }
                 if (!room) continue
+                if (id in queried) continue
+                if (!first && spreadMs > 0) delay(spreadMs)
+                first = false
+                queried += id
+                val listed = withTimeoutOrNull(timeoutMs) { Rh(sv).propsVoices(id) }.orEmpty()
+                if (listed.isNotEmpty()) found[id] = listed
             }
-            if (!first && spreadMs > 0) delay(spreadMs)
-            first = false
-            val answer = RtProbeWire.model(sv, id, timeoutMs)
-            if (answer != RtProbeAnswer.UNKNOWN) {
-                val until = if (answer == RtProbeAnswer.REFUSED) Long.MAX_VALUE else clock() + RtProbe.DAY_MS
-                models[sv.url + "|" + id] = Memo(answer, until, kh)
-            }
-            if (answer == RtProbeAnswer.YES && id !in found) found += id
+            ttsDone += listKey
+            if (found.isNotEmpty()) onVoices(found, source)
         }
-        if (found.isNotEmpty()) onFound(voices(sv, found), source)
     }
 
     /** Found by an earlier version, which did not ask for the voices: they are asked for once while the app runs. */

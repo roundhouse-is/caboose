@@ -84,5 +84,59 @@ class VoicesTest {
         Voices.settle(p); assertEquals("ada", p.value.ttsVoice)
         p.update { it.choose(ModelJob.Tts, "u", "or") }; Voices.settle(p); assertEquals("cy", p.value.ttsVoice)
     }
+    @Test fun aLlamaCppModelWithNoVoicesOmitsVoiceField() = runBlocking {
+        val bodies = mutableListOf<String>()
+        val web = MockWebServer().apply {
+            dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                    "/v1/audio/speech" -> {
+                        bodies += request.body.readUtf8()
+                        MockResponse().setHeader("Content-Type", "audio/pcm;rate=24000").setBody(okio.Buffer().write(ByteArray(480)))
+                    }
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+            start()
+        }
+        try {
+            val url = web.url("/").toString().trimEnd('/')
+            val sv = ModelServer("ll", url)
+            val p = Prefs(FakePrefs(), PlainBox()).apply { update { it.copy(servers = listOf(sv), ttsVoice = "alloy").choose(ModelJob.Tts, "kokoro", "ll") } }
+            Catalog.put("ll", parseList("""{"data":[{"id":"kokoro","owned_by":"llamacpp"}]}""")!!.copy(url = url), keep = false)
+            assertEquals(480, Voices.speech(p, "Hello.", "kokoro").first.size)
+            assertEquals("""{"model":"kokoro","input":"Hello.","response_format":"pcm"}""", bodies.single())
+        } finally { web.shutdown() }
+    }
+    @Test fun aLlamaCppModelWithVoicesUsesPropsVoicesAndStreams() = runBlocking {
+        val bodies = mutableListOf<String>()
+        val paths = mutableListOf<String>()
+        val web = MockWebServer().apply {
+            dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    paths += request.path.orEmpty()
+                    return when (request.path) {
+                        "/v1/audio/speech" -> {
+                            bodies += request.body.readUtf8()
+                            MockResponse().setHeader("Content-Type", "audio/pcm;rate=24000").setBody(okio.Buffer().write(ByteArray(480)))
+                        }
+                        else -> MockResponse().setResponseCode(404)
+                    }
+                }
+            }
+            start()
+        }
+        try {
+            val url = web.url("/").toString().trimEnd('/')
+            val sv = ModelServer("ll", url)
+            val p = Prefs(FakePrefs(), PlainBox()).apply { update { it.copy(servers = listOf(sv), ttsVoice = "alloy").choose(ModelJob.Tts, "kokoro", "ll") } }
+            val list = parseList("""{"data":[{"id":"kokoro","owned_by":"llamacpp"}]}""")!!.copy(url = url).markingVoices(mapOf("kokoro" to listOf("af_heart", "am_adam")))
+            Catalog.put("ll", list, keep = false)
+            assertEquals(listOf(Voice("af_heart"), Voice("am_adam")), Voices.load(sv, "kokoro"))
+            assertTrue(Voices.settle(p)); assertEquals("af_heart", p.value.ttsVoice)
+            assertEquals(480, Voices.speech(p, "Hello.", "kokoro").first.size)
+            assertEquals("""{"model":"kokoro","input":"Hello.","voice":"af_heart","response_format":"pcm","stream":true,"stream_format":"audio"}""", bodies.single())
+            assertFalse("/v1/audio/voices" in paths)
+        } finally { web.shutdown() }
+    }
     @Test fun aSpeedHasOneName() = SpeechSpeed.all.forEach { (n, v) -> assertEquals(n, SpeechSpeed.name(v)); assertEquals(v, SpeechSpeed.of(n)) }
 }

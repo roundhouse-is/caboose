@@ -132,7 +132,15 @@ class ServerForm(was: ModelServer?) {
         if (only != null && only != ModelJob.Live) return
         hearing = true
         try {
-            RealtimeProbe.run(ModelServer("", at, key = ServerKey.clean(key), paths = was.paths), was.list) { talks, _ -> if (found === was) found = was.copy(list = was.list.marking(talks)) }
+            var mine = was
+            fun apply(mark: SavedList.() -> SavedList) {
+                if (found === mine) {
+                    mine = mine.copy(list = mine.list.mark())
+                    found = mine
+                }
+            }
+            RealtimeProbe.run(ModelServer("", at, key = ServerKey.clean(key), paths = was.paths), was.list,
+                onVoices = { voices, _ -> apply { markingVoices(voices) } }) { talks, _ -> apply { marking(talks) } }
         } finally { hearing = false }
         val l = list ?: return
         if (only == ModelJob.Live || Jobs.use(s, ModelJob.Live, lists) == null) l.forJob(ModelJob.Live).firstOrNull()?.let { picks[ModelJob.Live] = it.id }

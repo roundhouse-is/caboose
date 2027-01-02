@@ -155,13 +155,14 @@ class ServerWatch(private val scope: CoroutineScope, private val prefs: Prefs, p
         val stored = Catalog.lists.value[id] ?: return
         val url = stored.url
         val sv = prefs.value.server(id)?.takeIf { it.url == url && it.computer == null } ?: return
-        RealtimeProbe.start(scope, sv, stored) { found, source ->
-            val now = prefs.value.server(id) ?: return@start
-            if (!now.sameLogin(sv)) return@start
-            val cur = Catalog.lists.value[id] ?: return@start
-            if (cur.url != url || RealtimeProbe.sourceOf(cur) != source) return@start
-            Catalog.put(id, cur.marking(found), keep = true)
+        fun apply(source: String, mark: SavedList.() -> SavedList) {
+            val now = prefs.value.server(id) ?: return
+            if (!now.sameLogin(sv)) return
+            val cur = Catalog.lists.value[id] ?: return
+            if (cur.url != url || RealtimeProbe.sourceOf(cur) != source) return
+            Catalog.put(id, cur.mark(), keep = true)
         }
+        RealtimeProbe.start(scope, sv, stored, onVoices = { voices, source -> apply(source) { markingVoices(voices) } }) { found, source -> apply(source) { marking(found) } }
     }
 
     private suspend fun settle(sv: ModelServer, found: Checked) {

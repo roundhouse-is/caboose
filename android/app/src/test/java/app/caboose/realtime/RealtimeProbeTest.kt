@@ -101,6 +101,7 @@ class RealtimeProbeTest {
         val said get() = synchronized(rawSaid) { rawSaid.toList() }
         val probes get() = synchronized(rawPaths) { rawPaths.filter { it.startsWith("/v1/realtime") } }
         val modelProbes get() = synchronized(rawPaths) { rawPaths.filter { it.startsWith("/v1/realtime?model=") } }
+        val propsProbes get() = synchronized(rawPaths) { rawPaths.filter { it.startsWith("/props?model=") } }
         override fun close() = server.shutdown()
     }
 
@@ -120,6 +121,12 @@ class RealtimeProbeTest {
         val found = mutableListOf<String>()
         runBlocking { RealtimeProbe.run(server, list) { all, _ -> found += all.keys } }
         return found
+    }
+    private fun runWithVoices(server: ModelServer, list: SavedList): Pair<List<String>, Map<String, List<String>>> {
+        val found = mutableListOf<String>()
+        val voiced = linkedMapOf<String, List<String>>()
+        runBlocking { RealtimeProbe.run(server, list, onVoices = { all, _ -> voiced += all }) { all, _ -> found += all.keys } }
+        return found to voiced
     }
 
     @Test fun aServerThatAnswers404HasNoRealtimeEndpoint() = Fake(chat, Endpoint.NOT_FOUND).use { fake ->
@@ -335,5 +342,128 @@ class RealtimeProbeTest {
         val sv = sv(fake); val l = list("""{"data":[${(0 until 12).joinToString(",") { """{"id":"chat-$it","type":"chat"}""" }}]}""", fake.url)
         assertTrue(run(sv, l).isEmpty())
         assertEquals(RtProbe.MAX_PROBES, fake.modelProbes.size)
+    }
+
+    /** A TTS-only llama.cpp model with no realtime endpoint is still discovered through `/props`, offered without takeover, and streamed. */
+    @Test fun aLlamaCppTtsOnlyModelIsOfferedWhenRealtimeIs404() {
+        val llama = """{"data":[{"id":"kokoro","owned_by":"llamacpp"}]}"""
+        Fake(llama, Endpoint.NOT_FOUND).use { fake ->
+            fake.voices = """{"voices":["af_heart","am_adam"]}"""
+            val prefs = Prefs(FakePrefs(), PlainBox()).apply {
+                update { Settings(servers = listOf(ModelServer("first", "http://chats.example", "Chats"), sv(fake).copy(id = "home", name = "Home")), onboarded = true, ttsVoice = "alloy") }
+            }
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val watch = ServerWatch(scope, prefs)
+                watch.settled("home", fake.url, list(llama, fake.url))
+                val l = runBlocking { withTimeout(8_000) { Catalog.lists.map { it["home"] }.first { it?.models?.any { m -> m.id == "kokoro" && m.ttsProbed } == true } } }!!
+                val m = l.models.single { it.id == "kokoro" }
+                assertTrue(m.llamaCpp); assertTrue(m.ttsProbed); assertTrue(m.speaks)
+                assertFalse(m.realtime); assertFalse(m.probed)
+                assertEquals("text", m.modality)
+                assertEquals(listOf("af_heart", "am_adam"), m.voices)
+                assertTrue(l.probed.isEmpty())
+                assertTrue("only when a person picks it", l.forJob(ModelJob.Tts).isEmpty())
+                assertEquals(listOf("kokoro"), l.offered(ModelJob.Tts).map { it.id })
+                assertTrue(l.has(ModelJob.Tts, "kokoro"))
+                assertEquals(listOf("home" to "kokoro"), VoiceWords.others(prefs.value, mapOf("first" to list(chat, "http://chats.example"), "home" to l)).map { (o, id) -> o.id to id })
+                assertEquals("alloy", prefs.value.ttsVoice)
+                assertTrue(prefs.value.pick(ModelJob.Tts).model.isEmpty())
+                runBlocking {
+                    prefs.update { it.choose(ModelJob.Tts, "kokoro", "home") }
+                    assertTrue(Voices.settle(prefs)); assertEquals("af_heart", prefs.value.ttsVoice)
+                    val (pcm, rate) = Voices.speech(prefs, "Hello.", "kokoro")
+                    assertEquals(480, pcm.size); assertEquals(24_000, rate)
+                }
+                assertEquals("""{"model":"kokoro","input":"Hello.","voice":"af_heart","response_format":"pcm","stream":true,"stream_format":"audio"}""", fake.said.single())
+                assertFalse("/v1/audio/voices" in fake.paths)
+            } finally { scope.cancel() }
+        }
+    }
+
+    /** Model refusal or endpoint refusal on `/v1/realtime` does not stop llama.cpp `/props` voice discovery. */
+    @Test fun aLlamaCppTtsOnlyModelIsOfferedWhenRealtimeRefuses() {
+        val llama = """{"data":[{"id":"kokoro","owned_by":"llamacpp"}]}"""
+        for (ep in listOf(Endpoint.UPGRADE, Endpoint.REFUSED)) {
+            RealtimeProbe.forget()
+            Fake(llama, ep, realtime = null).use { fake ->
+                fake.voices = """{"voices":["af_heart","am_adam"]}"""
+                val (rt, voiced) = runWithVoices(sv(fake), list(llama, fake.url))
+                assertTrue(rt.isEmpty())
+                assertEquals(mapOf("kokoro" to listOf("af_heart", "am_adam")), voiced)
+                assertEquals(listOf("/props?model=kokoro"), fake.propsProbes)
+            }
+        }
+    }
+
+    /** Empty `/props` leaves the model unoffered, caps probes at 6 in hint order, skips repeats in a run, and re-runs after restart or list change. */
+    @Test fun emptyPropsLeavesModelUnofferedAndRespectsBounds() {
+        val llama = """{"data":[{"id":"kokoro","owned_by":"llamacpp"}]}"""
+        Fake(llama, Endpoint.NOT_FOUND).use { fake ->
+            fake.voices = """{"voices":[]}"""
+            val sv = sv(fake); val l = list(llama, fake.url)
+            val (rt, voiced) = runWithVoices(sv, l)
+            assertTrue(rt.isEmpty()); assertTrue(voiced.isEmpty())
+            assertTrue(l.offered(ModelJob.Tts).isEmpty())
+            assertFalse(l.models.single().ttsProbed)
+            assertEquals(listOf("/props?model=kokoro"), fake.propsProbes)
+            assertTrue(runWithVoices(sv, l).second.isEmpty())
+            assertEquals("unchanged list is not probed twice in one run", listOf("/props?model=kokoro"), fake.propsProbes)
+            RealtimeProbe.forget()
+            fake.voices = """{"voices":["af_heart"]}"""
+            assertEquals(mapOf("kokoro" to listOf("af_heart")), runWithVoices(sv, l).second)
+            assertEquals(2, fake.propsProbes.size)
+        }
+        RealtimeProbe.forget()
+        val many = """{"data":[${(0 until 12).joinToString(",") { """{"id":"${if (it == 10) "audio-10" else "chat-$it"}","owned_by":"llamacpp"}""" }}]}"""
+        val changed = """{"data":[${(0 until 13).joinToString(",") { """{"id":"${if (it == 10) "audio-10" else "chat-$it"}","owned_by":"llamacpp"}""" }}]}"""
+        Fake(many, Endpoint.NOT_FOUND).use { fake ->
+            fake.voices = """{}"""
+            val sv = sv(fake); val l = list(many, fake.url)
+            assertTrue(runWithVoices(sv, l).second.isEmpty())
+            assertEquals(RtProbe.MAX_PROBES, fake.propsProbes.size)
+            assertEquals("/props?model=audio-10", fake.propsProbes.first())
+            assertTrue(runWithVoices(sv, l).second.isEmpty())
+            assertEquals(RtProbe.MAX_PROBES, fake.propsProbes.size)
+            assertTrue(runWithVoices(sv, list(changed, fake.url)).second.isEmpty())
+            assertEquals(RtProbe.MAX_PROBES * 2, fake.propsProbes.size)
+        }
+    }
+
+    /** A llama.cpp model found realtime gets `ttsProbed` with its voices and is not queried for `/props` twice. */
+    @Test fun aLlamaCppRealtimeModelIsNotQueriedTwiceForProps() {
+        val llama = """{"data":[{"id":"talk-2b","owned_by":"llamacpp"}]}"""
+        Fake(llama, Endpoint.UPGRADE, realtime = "talk-2b").use { fake ->
+            fake.voices = """{"voices":["female","male"]}"""
+            val sv = sv(fake); val l = list(llama, fake.url)
+            val (rt, voiced) = runWithVoices(sv, l)
+            assertEquals(listOf("talk-2b"), rt)
+            assertTrue(voiced.isEmpty())
+            assertEquals(listOf("/props?model=talk-2b"), fake.propsProbes)
+            val marked = l.marking(mapOf("talk-2b" to listOf("female", "male")))
+            assertTrue(marked.models.single().let { it.realtime && it.probed && it.ttsProbed && it.speaks && it.voices == listOf("female", "male") })
+            RealtimeProbe.forget()
+            assertTrue(runWithVoices(sv, marked).second.isEmpty())
+            assertEquals(listOf("/props?model=talk-2b"), fake.propsProbes)
+        }
+    }
+
+    /** Same source preserves `voices` and `ttsProbed`; empty `marking` does not erase them; old JSON without new fields decodes. */
+    @Test fun listRefreshPreservesVoicesAndOldJsonDecodes() {
+        val llama = """{"data":[{"id":"kokoro","owned_by":"llamacpp"}]}"""
+        val l = list(llama, "http://x")
+        val voiced = l.markingVoices(mapOf("kokoro" to listOf("af_heart", "am_adam")))
+        assertTrue(voiced.models.single().let { it.llamaCpp && it.ttsProbed && !it.realtime && !it.probed && it.speaks })
+        val refreshed = list(llama, "http://x").after(voiced)
+        assertTrue(refreshed.models.single().let { it.ttsProbed && !it.realtime && !it.probed && it.voices == listOf("af_heart", "am_adam") })
+        val alsoRt = voiced.marking(mapOf("kokoro" to emptyList()))
+        assertTrue(alsoRt.models.single().let { it.ttsProbed && it.voices == listOf("af_heart", "am_adam") })
+        val changed = list("""{"data":[{"id":"kokoro","owned_by":"llamacpp"},{"id":"other","owned_by":"llamacpp"}]}""", "http://x").after(voiced)
+        assertFalse(changed.models.first { it.id == "kokoro" }.let { it.ttsProbed || it.speaks })
+
+        val old = """{"models":[{"id":"plain","modality":"text","name":"Plain","alias":false}],"at":5,"url":"http://x"}"""
+        Catalog.attach(FakePrefs(mapOf("first" to old)), listOf(ModelServer("first", "http://x")))
+        val loaded = Catalog.lists.value["first"]!!.models.single()
+        assertFalse(loaded.llamaCpp); assertFalse(loaded.ttsProbed); assertFalse(loaded.speaks)
     }
 }

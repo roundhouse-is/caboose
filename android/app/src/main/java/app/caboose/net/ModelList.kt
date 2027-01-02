@@ -31,12 +31,16 @@ data class RhModel(
     val seed: Boolean = false,
     /** False when the first message has to wait until the server has loaded it, null when the list does not say. */
     val loaded: Boolean? = null,
-    /** The voices of a speech model, when the list names them, or those a server named for a [probed] one, see [speaks]. */
+    /** The voices of a speech model, when the list names them, or those a server named for a [probed] or [ttsProbed] one, see [speaks]. */
     val voices: List<String> = emptyList(),
     /** The list states that it hears and speaks in one realtime session, see [realtimeOf]. */
     val realtime: Boolean = false,
     /** A probe found that it opens a realtime session, not the list. See [realtime]. */
     val probed: Boolean = false,
+    /** The row states `owned_by == "llamacpp"`, whose voices come from `/props?model=`. */
+    val llamaCpp: Boolean = false,
+    /** A `/props?model=` probe found server-named voices for this model. */
+    val ttsProbed: Boolean = false,
     /** The list states audio among its input or output modalities. */
     val audio: Boolean = false,
     /** Its stated job is reading text from pictures: the id or a label names "ocr", and the list says it takes images. */
@@ -48,8 +52,8 @@ data class RhModel(
     /** The server states that this model searches and reads by itself (a deep-research model). Never guessed from the name. */
     val searches: Boolean = false,
 ) {
-    /** A model that talks in realtime and reads text aloud too, as the voices say that its server named for it. */
-    val speaks get() = probed && voices.isNotEmpty()
+    /** A model that reads text aloud with server-named voices, found by a realtime or `/props` probe. */
+    val speaks get() = voices.isNotEmpty() && (probed || ttsProbed)
 }
 
 /** Dollars for a million tokens. [output] is null when the list gives only the price of what is read. */
@@ -79,7 +83,7 @@ fun parseModels(body: String): List<RhModel> = parseList(body)?.models ?: throw 
 
 /** A stable fingerprint of the rows a list states, without anything a probe added, so an unchanged list is never probed twice. */
 fun listFingerprint(models: List<RhModel>): String {
-    val text = models.joinToString("\u001e") { listOf(it.id, it.name, it.modality, it.audio.toString(), it.vision?.toString().orEmpty(), it.tools?.toString().orEmpty(), it.wires?.joinToString(",").orEmpty()).joinToString("\u001f") }
+    val text = models.joinToString("\u001e") { listOf(it.id, it.name, it.modality, it.audio.toString(), it.vision?.toString().orEmpty(), it.tools?.toString().orEmpty(), it.wires?.joinToString(",").orEmpty(), it.llamaCpp.toString()).joinToString("\u001f") }
     val bytes = java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray())
     return bytes.joinToString("") { "%02x".format(it) }
 }
@@ -150,6 +154,8 @@ private class ModelRow(private val o: JsonObject) {
     val roundhouse get() = rhx != null || o.text("owned_by").orEmpty().startsWith("roundhouse")
 
     val lemonade get() = o.text("owned_by") == "lemonade"
+
+    val llamaCpp get() = o.text("owned_by") == "llamacpp"
 
     val id get() = IDS.firstNotNullOfOrNull { o.text(it) }
     val target get() = rhx?.obj("target")?.text("model")
@@ -253,6 +259,7 @@ private class ModelRow(private val o: JsonObject) {
             reasoning = o["reasoning"] != null,
             seed = params?.contains("seed") == true,
             voices = o.texts("supported_voices").orEmpty(),
+            llamaCpp = llamaCpp,
             audio = audio, ocr = ocr,
             wires = w, price = price,
             searches = rhx?.obj("caps")?.bool("research") == true || rhx?.obj("caps")?.bool("web_search") == true || flags?.bool("web_search") == true || (o.text("owned_by") == "roundhouse-alias" && id == "research"),

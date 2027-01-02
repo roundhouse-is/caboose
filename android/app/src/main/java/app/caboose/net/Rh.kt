@@ -883,8 +883,15 @@ class Rh(
     /** Opens a 16-bit mono PCM stream and its sample rate. Closes the call on error or when the returned stream is closed. */
     suspend fun speechStream(text: String, model: String, voice: String): app.caboose.audio.PcmStream {
         // At OpenRouter every model has voices of its own, and not every model says which.
-        val talks = row(model)?.speaks == true
-        val by = if (talks || sv.service == Service.OpenRouter) voicesOf(model).let { if (voice in it) voice else it.firstOrNull() } else voice
+        val entry = row(model)
+        val talks = entry?.speaks == true
+        val llama = entry?.llamaCpp == true
+        val knownVoices = entry?.voices.orEmpty()
+        val by = when {
+            talks || sv.service == Service.OpenRouter -> knownVoices.let { if (voice in it) voice else it.firstOrNull() }
+            llama -> knownVoices.takeIf { it.isNotEmpty() }?.let { if (voice in it) voice else it.firstOrNull() }
+            else -> voice
+        }
         val body = buildJsonObject { put("model", model); put("input", text); if (by != null) put("voice", by); put("response_format", "pcm")
             // llama.cpp makes the whole sound first unless it is asked for a stream.
             if (talks) { put("stream", true); put("stream_format", "audio") } }
@@ -948,8 +955,11 @@ class Rh(
     /** The voices that llama.cpp names for a model that speaks, which its list of models leaves out. Empty when it names none. */
     suspend fun propsVoices(model: String): List<String> = named("/props?model=" + java.net.URLEncoder.encode(model, "UTF-8")).map { it.id }
 
-    /** The voices of [model]. Most servers have one list for all models, a known service lists them with each one. Empty when there is no such list or no answer. */
-    suspend fun voices(model: String = ""): List<Voice> = if (sv.service != null || row(model)?.speaks == true) voicesOf(model).map { Voice(it) } else named("/v1/audio/voices")
+    /** The voices of [model]. Most servers have one list for all models, a known service or a llama.cpp row with `/props` voices lists them with each one. Empty when there is no such list or no answer. */
+    suspend fun voices(model: String = ""): List<Voice> {
+        val entry = row(model)
+        return if (sv.service != null || entry?.speaks == true || entry?.let { it.llamaCpp && it.voices.isNotEmpty() } == true) voicesOf(model).map { Voice(it) } else named("/v1/audio/voices")
+    }
     private suspend fun named(path: String): List<Voice> = try {
         freshClient.newCall(req(path).get().build()).await().reading { if (it.isSuccessful) Voices.parse(withContext(Dispatchers.IO) { it.body.string() }) else emptyList() }
     } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
