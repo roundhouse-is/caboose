@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.30.0](https://github.com/roundhouse-is/caboose/compare/v0.29.1...v0.30.0) (2027-01-02)
+
+
+### Features
+
+* **android:** enable computer line in release ([9b74386](https://github.com/roundhouse-is/caboose/commit/9b7438643bc97126d01abcab02894cd85ec8e808)), closes [#559](https://github.com/roundhouse-is/caboose/issues/559)
+* **ios:** add Proposal A weather card UI ([5bff575](https://github.com/roundhouse-is/caboose/commit/5bff575e951ff52eb97cd0ded7aacea84ea25185))
+* **ios:** add weather steps and rain amount ([b2e2bf5](https://github.com/roundhouse-is/caboose/commit/b2e2bf543918926a234d39bb9164da65d35558c2))
+* **ios:** enable computer line in release builds ([700ef21](https://github.com/roundhouse-is/caboose/commit/700ef2163e21c6bf345a9b43097ed7e5e966f965))
+* **ios:** probe llama.cpp TTS voices ([e4d06d9](https://github.com/roundhouse-is/caboose/commit/e4d06d957c28660ead7ee4ddf7f4e8f0ad52f579))
+* **ios:** show weather for the asked day ([f9c0ea6](https://github.com/roundhouse-is/caboose/commit/f9c0ea695425f1ab8f9a13c2b7791921d26e234c))
+* **tts:** probe llama.cpp voices on Android ([849425c](https://github.com/roundhouse-is/caboose/commit/849425c92a49cde1b7ebff61d7361610304cf4fb))
+* **weather:** add Proposal A card timelines ([92c55c9](https://github.com/roundhouse-is/caboose/commit/92c55c990ce59faebbc5db27c584c92d29d4167c))
+* **weather:** focus card on asked day ([6522dd2](https://github.com/roundhouse-is/caboose/commit/6522dd2f753f0aafa200f72ebfec903f000d1b50)), closes [#556](https://github.com/roundhouse-is/caboose/issues/556)
+* **weather:** store steps and rain amount ([4ee559f](https://github.com/roundhouse-is/caboose/commit/4ee559f7622723c0bd404fa4708054baaba0a6af))
+
+
+### Bug Fixes
+
+* **android:** remember weather focus requesters ([eef6434](https://github.com/roundhouse-is/caboose/commit/eef643453f8a3a61a7afe787d2e9f9f35e79b827))
+* **android:** stack weather caption at large text ([def20b8](https://github.com/roundhouse-is/caboose/commit/def20b8d51234376cb0ec55e9fd3217d18be836a))
+* **ios:** address weather day review findings ([1fd6c1b](https://github.com/roundhouse-is/caboose/commit/1fd6c1b5a68c43069ead9acd988057c3fa973290))
+* **ios:** align weather helpers and vectors ([8921a60](https://github.com/roundhouse-is/caboose/commit/8921a6035a94e58463aaf746472f2fe0fe24cf48))
+* **ios:** declare non-exempt encryption ([6f18673](https://github.com/roundhouse-is/caboose/commit/6f186735f4e32dec9d060d56fdb298fdcd1394f8))
+* **ios:** fix weather captions and wrapping ([690bdfb](https://github.com/roundhouse-is/caboose/commit/690bdfbebe1cb301ede91feb5189ec48c4a013a0))
+* **ios:** map raw gust in weather wind readouts ([eb5cfbf](https://github.com/roundhouse-is/caboose/commit/eb5cfbfbed9c39a4d9d957519c5110897dcb97cb))
+* **ios:** note computer scene phase in release ([2f2e0bd](https://github.com/roundhouse-is/caboose/commit/2f2e0bd9117fbb49186dc6b66051ef480ecc5548))
+* **ios:** polish weather labels and UI test scroll ([c2cddcf](https://github.com/roundhouse-is/caboose/commit/c2cddcf53a0fa40ad65734d6b2798cc2a094ed35))
+* **ios:** resolve TTS probe review findings ([5a6f075](https://github.com/roundhouse-is/caboose/commit/5a6f075196555801672ba12ff349a4c39ff3a5e2))
+* **tts:** address review findings on voice probe ([a881f76](https://github.com/roundhouse-is/caboose/commit/a881f76094e678a14739055e92c382f6fc98a98f))
+* **weather:** address Proposal A review findings ([006bf30](https://github.com/roundhouse-is/caboose/commit/006bf30d8b902a457e140db746d2b5567cfa2753))
+* **weather:** chunk focus hours and widen label ([e6f3b9a](https://github.com/roundhouse-is/caboose/commit/e6f3b9a271f1a0ca47a1a11d900b257d59aa65b9)), closes [#556](https://github.com/roundhouse-is/caboose/issues/556)
+
 ## [0.29.1](https://github.com/roundhouse-is/caboose/compare/v0.29.0...v0.29.1) (2027-01-02)
 
 
