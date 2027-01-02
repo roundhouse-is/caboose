@@ -109,6 +109,7 @@ class RtSessionTest {
         val host = Host(); val sink = Sink()
         val job = async(Dispatchers.IO) { session(s, host, sink).run() }
         val turn = withContext(Dispatchers.IO) { host.saved.poll(BOUND, TimeUnit.SECONDS) }
+        withTimeout(BOUND * 1_000) { while ("conversation.item.create" !in s.types()) yield() }
         job.cancel()
         assertEquals(RtTurn("What time is it?", "It is ten.", emptyList(), false, "u1"), turn)
         assertEquals(listOf(4_800), sink.played.toList())
