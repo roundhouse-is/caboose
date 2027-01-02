@@ -68,15 +68,25 @@ make line/check
 
 The first command copies the files that `line/layer/SHA256SUMS` lists out of that commit and writes their new checksums. The second checks and tests them. Then look at the difference and commit it. The calls for Kotlin and Swift stay as they are, unless `line/phone` has to follow. When the desktop project moved to another revision of Tendril, change `rev` in `line/Cargo.toml` too, then run `make line/licences`.
 
+### Upgrading to Tendril 0.11.0
+
+This build pins Tendril `0.11.0` (`5c80fe7f8143e8e0a5394a23545feb2653353c33`), a maintenance upgrade from `0.8.0`. Releases `0.9.0`, `0.10.0` and `0.11.0` have no breaking changes.
+
+- Both ends stay wire-compatible with `0.8.0` peers while `include_exp` stays off.
+- The upgrade brings the Wire v2 `msg3` pairing lock fix, the CRL check on explicit relay drop, and the runtime close, `p2p` and relay drain fixes.
+- No new relay, `p2p` option or Tendril feature is enabled on the phones.
+- Both phones and the desktop pin move together.
+- `line/layer`, `line/phone/src` and the Kotlin and Swift binding signatures are unchanged.
+
 ### Upgrading to Tendril 0.8.0
 
-This build pins Tendril `0.8.0` (`1f5d20fb76e55b71a5fe2ecc66cc2d1a0d270262`), up from `0.7.1`. Both ends must upgrade together: version `0.8.0` requires `HostHello.key_proof` and `RotationRecord.new_sig`, and raises the minimum Wire v2 `msg2` envelope from 4096 to 8192 bytes (buckets `[4096, 8192, 16384, 32768, 63488]`). A `0.8.0` phone rejects a `0.7.x` computer, and a `0.7.x` phone rejects a `0.8.0` computer.
+Previously, the build pinned Tendril `0.8.0` (`1f5d20fb76e55b71a5fe2ecc66cc2d1a0d270262`), up from `0.7.1`. Both ends must upgrade together: version `0.8.0` requires `HostHello.key_proof` and `RotationRecord.new_sig`, and raises the minimum Wire v2 `msg2` envelope from 4096 to 8192 bytes (buckets `[4096, 8192, 16384, 32768, 63488]`). A `0.8.0` phone rejects a `0.7.x` computer, and a `0.7.x` phone rejects a `0.8.0` computer.
 
 - Existing unrotated pairings keep working after both sides upgrade.
 - A persisted identity with pre-`0.8.0` entries in `rotation_chain` lacks `new_sig`, fails to load (`Known::read` returns `None`, so `PhoneLine::new` returns `PairingFault::Failed`), and needs a fresh pairing.
 - Single-frame `HostHello.rotation` chains cap at 3 rotations on both Wire v1 and Wire v2.
 - Version `0.8.0` adds a `dns_fallback` switch for `iroh` public DNS fallback. The phones do not enable `p2p-iroh` or relays, so that switch does not apply here.
-- Kotlin and Swift binding signatures are unchanged.
+- Kotlin and Swift binding signatures were unchanged.
 
 ## Rules
 
