@@ -946,7 +946,6 @@ struct RootView: View {
         default: return false
         }
     }
-    #if DEBUG
     private func noteComputerPhase(_ now: ScenePhase) {
         guard let lines = ComputerBuild.real else { return }
         switch now {
@@ -955,7 +954,6 @@ struct RootView: View {
         default: lines.covered()
         }
     }
-    #endif
     var body: some View {
         @Bindable var router = router
         Group {
@@ -1037,9 +1035,7 @@ struct RootView: View {
             Button("Not now", role: .cancel) { contactsConsent.answer(false) }
             Button("Allow") { contactsConsent.answer(true) }
         } message: { Text(PermissionTiming.contacts) }
-        #if DEBUG
         .onChange(of: phase, initial: true) { _, now in noteComputerPhase(now) }
-        #endif
         .onChange(of: app.link) { if app.link == .ok { router.readPeople(); app.shop.waiting.kick(); app.shop.resumeWatches(); Task { await router.timetable.wake(); await app.backups.wake() }; app.folders.wake(back: true) } }
         .onChange(of: app.research.up) { if app.research.up { app.research.wake() } }
         .onChange(of: app.mail.all.filter { !app.mail.works($0) }.map(\.id)) { app.folders.wake() }

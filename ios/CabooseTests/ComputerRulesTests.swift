@@ -213,6 +213,15 @@ private final class Here {}
             #expect(!source.contains("#if DEBUG"), "\(path)")
             #expect(Self.release(source).contains(marker), "\(path)")
         }
+        let cabooseApp = try Self.release(String(contentsOf: app.appending(path: "App/CabooseApp.swift"), encoding: .utf8))
+        for line in [
+            "private func noteComputerPhase(_ now: ScenePhase)",
+            "guard let lines = ComputerBuild.real else { return }",
+            "case .active: lines.front()",
+            "case .background: lines.away()",
+            "default: lines.covered()",
+            ".onChange(of: phase, initial: true) { _, now in noteComputerPhase(now) }",
+        ] { #expect(cabooseApp.contains(line), "\(line)") }
         let project = try Self.nonCommentLines(String(contentsOf: ios.appending(path: "project.yml"), encoding: .utf8))
         #expect(Self.section(project, path: ["settings", "base"]).contains("SWIFT_INCLUDE_PATHS: $(SRCROOT)/ComputerLine/include"))
         #expect(!Self.section(project, path: ["settings", "configs", "Debug"]).contains { $0.hasPrefix("SWIFT_INCLUDE_PATHS:") })
