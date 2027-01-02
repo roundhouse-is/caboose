@@ -381,7 +381,7 @@ private fun Modifier.heardAs(text: String, spoken: String) = if (spoken == text)
     }
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable fun Segmented(options: List<String>, selected: String, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
+@Composable fun Segmented(options: List<String>, selected: String, modifier: Modifier = Modifier, proportional: Boolean = false, onSelect: (String) -> Unit) {
     val big = bigText()
     // Large text is in normal case without extra space, so the letters are larger in the same width.
     val style = if (big) T.label.copy(fontSize = 15.sp, lineHeight = 19.sp, letterSpacing = 0.sp) else T.label.copy(letterSpacing = 1.sp)
@@ -389,8 +389,8 @@ private fun Modifier.heardAs(text: String, spoken: String) = if (spoken == text)
         val measurer = rememberTextMeasurer(); val d = LocalDensity.current
         val own = Density(d.density, Adaptive.navFontScale(d.fontScale))
         fun wide(text: String, st: TextStyle, density: Density) = with(density) { measurer.measure(text, st, maxLines = 1, softWrap = false, density = density).size.width.toDp() }
-        // With large text a long word gets more of the width than a short one.
-        val weights = options.map { if (big) it.length + 2f else 1f }
+        // With large text (or when opted in) a long word gets more of the width than a short one.
+        val weights = options.map { if (big || proportional) it.length + 2f else 1f }
         val room = maxWidth; val share = (room - 4.dp) / weights.sum()
         val together = options.indices.all { wide(if (big) options[it] else options[it].uppercase(), style, own) + 13.dp <= share * weights[it] }
         // Words that do not fit side by side in their own size stand in a flow, one under the other as far as they must. Many words in large letters do the same.
