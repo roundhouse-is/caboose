@@ -430,14 +430,24 @@ private fun ComingDaysSection(
         WeatherWords.Metric.WIND -> "peak wind"
     }
 
-    Row(
-        Modifier.fillMaxWidth().padding(top = if (topGap) 12.dp else 2.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        WeatherHeading("Coming days", modifier = Modifier.semantics { heading() })
-        if (hint.isNotEmpty()) {
-            Text(hint, style = T.small, color = C.text3, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+    val captionMod = Modifier.fillMaxWidth().padding(top = if (topGap) 12.dp else 2.dp, bottom = 4.dp)
+    if (big) {
+        Column(captionMod, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            WeatherHeading("Coming days", modifier = Modifier.semantics { heading() })
+            if (hint.isNotEmpty()) {
+                Text(hint, style = T.small, color = C.text3)
+            }
+        }
+    } else {
+        Row(
+            captionMod,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            WeatherHeading("Coming days", modifier = Modifier.semantics { heading() })
+            if (hint.isNotEmpty()) {
+                Text(hint, style = T.small, color = C.text3, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+            }
         }
     }
 
