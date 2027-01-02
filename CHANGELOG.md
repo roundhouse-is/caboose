@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.29.1](https://github.com/roundhouse-is/caboose/compare/v0.29.0...v0.29.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* **chats:** add top space before day section ([02ba86a](https://github.com/roundhouse-is/caboose/commit/02ba86ae084f78e0bf95ac0d4104baaf074556d0))
+* **chats:** align news window and guard prefs ([7a5763a](https://github.com/roundhouse-is/caboose/commit/7a5763a36d0c7e0574dbd7eeaea7e94f13b51bfd))
+* **chats:** move news line and expire in 7 days ([4e8b6ad](https://github.com/roundhouse-is/caboose/commit/4e8b6ad827be71d3e63aac0a86844074e85fa565)), closes [#555](https://github.com/roundhouse-is/caboose/issues/555)
+* **debug:** clear news window in test helpers ([ffd124a](https://github.com/roundhouse-is/caboose/commit/ffd124ab8c5bf3b5f4afdb01d7ecbe9274fafa41))
+* **health:** stack overview sections vertically ([32e4899](https://github.com/roundhouse-is/caboose/commit/32e48996906c9da3df6fd9441b3ea6ed982b46ed)), closes [#554](https://github.com/roundhouse-is/caboose/issues/554)
+* **ios:** harden news expiry window handling ([cf8c9ed](https://github.com/roundhouse-is/caboose/commit/cf8c9ed5733ee828520e2407bd8cee31851ac474))
+* **ios:** move news line up with 7-day expiry ([f1a552d](https://github.com/roundhouse-is/caboose/commit/f1a552df80466a9cf5d77305bf2a2aa961f5d47c))
+
 ## [0.29.0](https://github.com/roundhouse-is/caboose/compare/v0.28.1...v0.29.0) (2027-01-02)
 
 
