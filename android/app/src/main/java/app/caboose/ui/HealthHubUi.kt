@@ -146,69 +146,71 @@ internal fun HealthOverviewHub(
         return
     }
 
-    if (waitingCount > 0) {
-        Panel(border = C.amber, fill = C.amberBg) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .focusRing(CardShape)
-                    .clickable(role = Role.Button, onClickLabel = HealthWords.CHECK_THESE) { onOpenView(HealthHub.VIEW_REVIEW) }
-                    .semantics(mergeDescendants = true) {}
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(HealthWords.reviewBanner(waitingCount, waitingGroups.size), style = T.bold, color = C.text)
-                    Text(HealthWords.CHECK_THESE, style = T.small, color = C.text2)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        if (waitingCount > 0) {
+            Panel(border = C.amber, fill = C.amberBg) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .focusRing(CardShape)
+                        .clickable(role = Role.Button, onClickLabel = HealthWords.CHECK_THESE) { onOpenView(HealthHub.VIEW_REVIEW) }
+                        .semantics(mergeDescendants = true) {}
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(HealthWords.reviewBanner(waitingCount, waitingGroups.size), style = T.bold, color = C.text)
+                        Text(HealthWords.CHECK_THESE, style = T.small, color = C.text2)
+                    }
+                    Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text2), modifier = Modifier.size(18.dp))
                 }
-                Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text2), modifier = Modifier.size(18.dp))
             }
         }
-    }
 
-    if (nextActions.isNotEmpty()) {
-        val firstPrimaryIndex = nextActions.indexOfFirst { it is HealthHub.NextAction.RepeatOrder && !it.collect }
-        Part(HealthWords.TODAY_AND_NEXT) {
-            nextActions.forEachIndexed { i, item ->
-                if (i > 0) Rule()
-                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        val overdue = item.due?.isBefore(today) == true
-                        HealthBadge(item.tag, border = if (overdue) C.accent else C.edge, textColor = if (overdue) C.accentText else C.text2)
-                        item.due?.let { d ->
-                            Text(
-                                HealthOrders.shortDate(d),
-                                style = T.mono.copy(fontWeight = if (overdue) FontWeight.SemiBold else FontWeight.Normal),
-                                color = if (overdue) C.accentText else C.text2,
-                            )
-                        }
-                    }
-                    Text(item.title, style = T.bold, color = C.text)
-                    when (item) {
-                        is HealthHub.NextAction.RepeatOrder -> {
-                            item.note?.takeIf { it.isNotBlank() && !item.collect }?.let { Text(it, style = T.small, color = C.text2) }
-                            val label = if (item.collect) HealthWords.PICKED_UP else HealthWords.ORDER_NOW
-                            if (!item.collect && i == firstPrimaryIndex) {
-                                PrimaryButton(label, Modifier.heightIn(min = 48.dp)) { onOrderNow(item.entry) }
-                            } else if (item.collect) {
-                                OutlineButton(label, Modifier.heightIn(min = 48.dp)) { onCollected(item.entry) }
-                            } else {
-                                OutlineButton(label, Modifier.heightIn(min = 48.dp)) { onOrderNow(item.entry) }
+        if (nextActions.isNotEmpty()) {
+            val firstPrimaryIndex = nextActions.indexOfFirst { it is HealthHub.NextAction.RepeatOrder && !it.collect }
+            Part(HealthWords.TODAY_AND_NEXT) {
+                nextActions.forEachIndexed { i, item ->
+                    if (i > 0) Rule()
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            val overdue = item.due?.isBefore(today) == true
+                            HealthBadge(item.tag, border = if (overdue) C.accent else C.edge, textColor = if (overdue) C.accentText else C.text2)
+                            item.due?.let { d ->
+                                Text(
+                                    HealthOrders.shortDate(d),
+                                    style = T.mono.copy(fontWeight = if (overdue) FontWeight.SemiBold else FontWeight.Normal),
+                                    color = if (overdue) C.accentText else C.text2,
+                                )
                             }
                         }
-                        is HealthHub.NextAction.FollowUp -> {
-                            if (item.translation.isNotBlank()) Text(item.translation, style = T.small, color = C.text2)
-                            OutlineButton(HealthWords.MARK_BOOKED, Modifier.heightIn(min = 48.dp)) { onMarkBooked(item.entry) }
-                        }
-                        is HealthHub.NextAction.AdminStep -> {
-                            if (item.entry.who == "person") {
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    if (FolderReply.canReply(state, item.entry)) {
-                                        OutlineButton("Reply", Modifier.heightIn(min = 48.dp)) { onAdminReply(item.entry) }
+                        Text(item.title, style = T.bold, color = C.text)
+                        when (item) {
+                            is HealthHub.NextAction.RepeatOrder -> {
+                                item.note?.takeIf { it.isNotBlank() && !item.collect }?.let { Text(it, style = T.small, color = C.text2) }
+                                val label = if (item.collect) HealthWords.PICKED_UP else HealthWords.ORDER_NOW
+                                if (!item.collect && i == firstPrimaryIndex) {
+                                    PrimaryButton(label, Modifier.heightIn(min = 48.dp)) { onOrderNow(item.entry) }
+                                } else if (item.collect) {
+                                    OutlineButton(label, Modifier.heightIn(min = 48.dp)) { onCollected(item.entry) }
+                                } else {
+                                    OutlineButton(label, Modifier.heightIn(min = 48.dp)) { onOrderNow(item.entry) }
+                                }
+                            }
+                            is HealthHub.NextAction.FollowUp -> {
+                                if (item.translation.isNotBlank()) Text(item.translation, style = T.small, color = C.text2)
+                                OutlineButton(HealthWords.MARK_BOOKED, Modifier.heightIn(min = 48.dp)) { onMarkBooked(item.entry) }
+                            }
+                            is HealthHub.NextAction.AdminStep -> {
+                                if (item.entry.who == "person") {
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        if (FolderReply.canReply(state, item.entry)) {
+                                            OutlineButton("Reply", Modifier.heightIn(min = 48.dp)) { onAdminReply(item.entry) }
+                                        }
+                                        OutlineButton(HealthWords.MARK_FINISHED, Modifier.heightIn(min = 48.dp)) { onAdminDone(item.entry) }
                                     }
-                                    OutlineButton(HealthWords.MARK_FINISHED, Modifier.heightIn(min = 48.dp)) { onAdminDone(item.entry) }
                                 }
                             }
                         }
@@ -216,73 +218,73 @@ internal fun HealthOverviewHub(
                 }
             }
         }
-    }
 
-    val topEpisode = activeEpisodes.firstOrNull()
-    if (topEpisode != null) {
-        ActiveEpisodeSummaryCard(
-            view = topEpisode,
-            onOpen = { onOpenView("${HealthHub.VIEW_EPISODE_PREFIX}${topEpisode.episode.sourceId}") },
-            onArchive = { onArchiveEpisode(topEpisode.episode.sourceId) },
-            onKeepActive = { onKeepEpisodeActive(topEpisode.episode.sourceId) },
-            onOpenPaper = onOpenPaper,
-            onHideSafetyNet = onHideSafetyNet,
-        )
-    }
+        val topEpisode = activeEpisodes.firstOrNull()
+        if (topEpisode != null) {
+            ActiveEpisodeSummaryCard(
+                view = topEpisode,
+                onOpen = { onOpenView("${HealthHub.VIEW_EPISODE_PREFIX}${topEpisode.episode.sourceId}") },
+                onArchive = { onArchiveEpisode(topEpisode.episode.sourceId) },
+                onKeepActive = { onKeepEpisodeActive(topEpisode.episode.sourceId) },
+                onOpenPaper = onOpenPaper,
+                onHideSafetyNet = onHideSafetyNet,
+            )
+        }
 
-    val medsSummary = buildList {
-        if (medGroups.ongoing.isNotEmpty()) add("${medGroups.ongoing.size} ${HealthWords.ONGOING.lowercase()}")
-        if (medGroups.shortCourses.isNotEmpty()) add("${medGroups.shortCourses.size} ${if (medGroups.shortCourses.size == 1) "short course" else "short courses"}")
-        if (medGroups.asNeeded.isNotEmpty()) add("${medGroups.asNeeded.size} ${HealthWords.AS_NEEDED_SECTION.lowercase()}")
-        if (isEmpty() && medGroups.past.isNotEmpty()) add("${medGroups.past.size} past")
-    }.joinToString(" \u00B7 ").ifEmpty { HealthWords.NONE_YET }
+        val medsSummary = buildList {
+            if (medGroups.ongoing.isNotEmpty()) add("${medGroups.ongoing.size} ${HealthWords.ONGOING.lowercase()}")
+            if (medGroups.shortCourses.isNotEmpty()) add("${medGroups.shortCourses.size} ${if (medGroups.shortCourses.size == 1) "short course" else "short courses"}")
+            if (medGroups.asNeeded.isNotEmpty()) add("${medGroups.asNeeded.size} ${HealthWords.AS_NEEDED_SECTION.lowercase()}")
+            if (isEmpty() && medGroups.past.isNotEmpty()) add("${medGroups.past.size} past")
+        }.joinToString(" \u00B7 ").ifEmpty { HealthWords.NONE_YET }
 
-    val condSummary = buildList {
-        if (diagRows.isNotEmpty()) add(HealthWords.diagnosisCount(diagRows.size))
-        if (findingCount > 0) add(HealthWords.findingCount(findingCount))
-    }.joinToString(" \u00B7 ").ifEmpty { HealthWords.NONE_YET }
+        val condSummary = buildList {
+            if (diagRows.isNotEmpty()) add(HealthWords.diagnosisCount(diagRows.size))
+            if (findingCount > 0) add(HealthWords.findingCount(findingCount))
+        }.joinToString(" \u00B7 ").ifEmpty { HealthWords.NONE_YET }
 
-    val teamSummary = when {
-        practice != null && doctorCount > 0 -> "${practice.value} + $doctorCount ${if (doctorCount == 1) "doctor" else "doctors"}"
-        practice != null -> practice.value
-        doctorCount > 0 -> "$doctorCount ${if (doctorCount == 1) "doctor" else "doctors"}"
-        else -> HealthWords.ADD_PRACTICE
-    }
+        val teamSummary = when {
+            practice != null && doctorCount > 0 -> "${practice.value} + $doctorCount ${if (doctorCount == 1) "doctor" else "doctors"}"
+            practice != null -> practice.value
+            doctorCount > 0 -> "$doctorCount ${if (doctorCount == 1) "doctor" else "doctors"}"
+            else -> HealthWords.ADD_PRACTICE
+        }
 
-    val docSummary = buildList {
-        if (paperCount > 0) add(HealthWords.paperCount(paperCount))
-        if (mailCount > 0) add(HealthWords.mailCount(mailCount))
-    }.joinToString(" \u00B7 ").ifEmpty { HealthWords.NONE_YET }
+        val docSummary = buildList {
+            if (paperCount > 0) add(HealthWords.paperCount(paperCount))
+            if (mailCount > 0) add(HealthWords.mailCount(mailCount))
+        }.joinToString(" \u00B7 ").ifEmpty { HealthWords.NONE_YET }
 
-    Panel {
-        GoRow(HealthWords.MEDICINES, medsSummary, "open medicines") { onOpenView(HealthHub.VIEW_MEDICINES) }
-        Rule()
-        GoRow(HealthWords.CONDITIONS_AND_FINDINGS, condSummary, "open conditions and findings") { onOpenView(HealthHub.VIEW_CONDITIONS) }
-        Rule()
-        GoRow(HealthWords.CARE_TEAM, teamSummary, "open care team") { onOpenView(HealthHub.VIEW_CARE_TEAM) }
-        Rule()
-        GoRow(HealthWords.DOCUMENTS, docSummary, "open documents") { onOpenView(HealthHub.VIEW_DOCUMENTS) }
-    }
+        Panel {
+            GoRow(HealthWords.MEDICINES, medsSummary, "open medicines") { onOpenView(HealthHub.VIEW_MEDICINES) }
+            Rule()
+            GoRow(HealthWords.CONDITIONS_AND_FINDINGS, condSummary, "open conditions and findings") { onOpenView(HealthHub.VIEW_CONDITIONS) }
+            Rule()
+            GoRow(HealthWords.CARE_TEAM, teamSummary, "open care team") { onOpenView(HealthHub.VIEW_CARE_TEAM) }
+            Rule()
+            GoRow(HealthWords.DOCUMENTS, docSummary, "open documents") { onOpenView(HealthHub.VIEW_DOCUMENTS) }
+        }
 
-    if (activeEpisodes.size > 1) {
-        Part(HealthWords.CARE_EPISODES) {
-            activeEpisodes.drop(1).forEachIndexed { i, v ->
-                if (i > 0) Rule()
-                val summary = episodeSummaryLine(v.episode)
-                GoRow(v.displayTitle, summary, "open episode ${v.displayTitle}") {
-                    onOpenView("${HealthHub.VIEW_EPISODE_PREFIX}${v.episode.sourceId}")
+        if (activeEpisodes.size > 1) {
+            Part(HealthWords.CARE_EPISODES) {
+                activeEpisodes.drop(1).forEachIndexed { i, v ->
+                    if (i > 0) Rule()
+                    val summary = episodeSummaryLine(v.episode)
+                    GoRow(v.displayTitle, summary, "open episode ${v.displayTitle}") {
+                        onOpenView("${HealthHub.VIEW_EPISODE_PREFIX}${v.episode.sourceId}")
+                    }
                 }
             }
         }
-    }
 
-    if (pastEpisodes.isNotEmpty()) {
-        PastEpisodesSection(
-            pastEpisodes = pastEpisodes,
-            open = pastEpOpen,
-            onToggle = { pastEpOpen = !pastEpOpen },
-            onOpenEpisode = { onOpenView("${HealthHub.VIEW_EPISODE_PREFIX}$it") },
-        )
+        if (pastEpisodes.isNotEmpty()) {
+            PastEpisodesSection(
+                pastEpisodes = pastEpisodes,
+                open = pastEpOpen,
+                onToggle = { pastEpOpen = !pastEpOpen },
+                onOpenEpisode = { onOpenView("${HealthHub.VIEW_EPISODE_PREFIX}$it") },
+            )
+        }
     }
 }
 

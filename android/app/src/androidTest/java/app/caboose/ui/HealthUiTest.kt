@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -304,6 +306,83 @@ class HealthUiTest {
         } else {
             page.waitUntil(5_000) { page.onAllNodesWithText("Medicines").fetchSemanticsNodes().isNotEmpty() }
             page.onNodeWithText("Ramipril", substring = true).assertExists()
+        }
+    }
+
+    @Test fun overviewHubSectionsStackWithoutOverlap() {
+        val today = LocalDate.now()
+        val zone = ZoneId.systemDefault()
+        fun ms(d: LocalDate) = d.atStartOfDay(zone).toInstant().toEpochMilli()
+        val ep1Date = today.minusDays(1)
+        val ep2Date = today.minusDays(3)
+        val pastDate = today.minusDays(30)
+        val mails = listOf(
+            FolderPapers.added(1L, FolderMail.DOC, "ER summary", ms(ep1Date), "ER summary").copy(id = 10L, readAt = ms(ep1Date), filesAt = ms(ep1Date)),
+            FolderPapers.added(1L, FolderMail.DOC, "Scan summary", ms(ep2Date), "Scan summary").copy(id = 20L, readAt = ms(ep2Date), filesAt = ms(ep2Date)),
+            FolderPapers.added(1L, FolderMail.DOC, "Blood panel", ms(pastDate), "Blood panel").copy(id = 30L, readAt = ms(pastDate), filesAt = ms(pastDate)),
+        )
+        val entries = listOf(
+            FolderEntry(id = 1L, folderId = 1L, kind = "medicine", value = "Kitepril", words = "5 mg", quote = "", source = FolderEntry.ADDED, sourceId = 0L, at = ms(ep1Date), fix = FolderEntry.MINE,
+                plan = HealthOrders.encodeInfo(MedicineInfo(per_day = "1", pack = "28", began = today.minusDays(20).toString(), course = HealthOrders.COURSE_ONGOING))),
+            FolderEntry(id = 2L, folderId = 1L, kind = "finding", value = "Clear chest", words = "No issue seen", quote = "Clear chest", source = FolderEntry.MAIL, sourceId = 10L, at = ms(ep1Date), doubt = FolderEntry.AWAITS,
+                plan = HealthOrders.encodeFinding(FindingInfo(date = ep1Date.toString(), paper_kind = "er_report"))),
+            FolderEntry(id = 3L, folderId = 1L, kind = "finding", value = "Mild strain", words = "Muscle strain", quote = "Mild strain", source = FolderEntry.MAIL, sourceId = 10L, at = ms(ep1Date), fix = FolderEntry.MINE,
+                plan = HealthOrders.encodeFinding(FindingInfo(date = ep1Date.toString(), paper_kind = "er_report"))),
+            FolderEntry(id = 4L, folderId = 1L, kind = "finding", value = "Normal joint", words = "Within range", quote = "Normal joint", source = FolderEntry.MAIL, sourceId = 20L, at = ms(ep2Date), fix = FolderEntry.MINE,
+                plan = HealthOrders.encodeFinding(FindingInfo(date = ep2Date.toString(), paper_kind = "imaging"))),
+            FolderEntry(id = 5L, folderId = 1L, kind = "finding", value = "Normal iron", words = "Within range", quote = "Normal iron", source = FolderEntry.MAIL, sourceId = 30L, at = ms(pastDate), fix = FolderEntry.MINE,
+                plan = HealthOrders.encodeFinding(FindingInfo(date = pastDate.toString(), paper_kind = "lab"))),
+        )
+        val state = FolderState(mails, entries)
+        val told = FolderTold(archivedEpisodes = listOf(30L))
+        val ep1Title = HealthHub.paperTitle(mails[0], "er_report", ep1Date)
+        val ep2Title = HealthHub.paperTitle(mails[1], "imaging", ep2Date)
+
+        show("light", 1f) {
+            Column(Modifier.width(360.dp).verticalScroll(rememberScrollState())) {
+                Box {
+                    HealthOverviewHub(
+                        state = state,
+                        told = told,
+                        region = "DE",
+                        today = today,
+                        files = emptyList(),
+                        trips = emptyList(),
+                        closed = emptyList(),
+                        onOpenView = {},
+                        onAddMedicine = {},
+                        onAddPapers = {},
+                        onAddPractice = {},
+                        onOrderNow = {},
+                        onCollected = {},
+                        onMarkBooked = {},
+                        onAdminDone = {},
+                        onAdminReply = {},
+                        onArchiveEpisode = {},
+                        onKeepEpisodeActive = {},
+                        onOpenPaper = {},
+                        onHideSafetyNet = { _, _ -> },
+                    )
+                }
+            }
+        }
+        page.waitUntil(5_000) { page.onAllNodesWithText(HealthWords.MEDICINES).fetchSemanticsNodes().isNotEmpty() }
+
+        val ordered = listOf(
+            "review banner" to page.onNodeWithText(HealthWords.reviewBanner(1, 1)).fetchSemanticsNode().boundsInRoot,
+            "today and next" to page.onNodeWithText(HealthWords.TODAY_AND_NEXT.uppercase()).fetchSemanticsNode().boundsInRoot,
+            "order card" to page.onNodeWithText("Kitepril", substring = true).fetchSemanticsNode().boundsInRoot,
+            "active episode" to page.onNodeWithText(ep1Title).fetchSemanticsNode().boundsInRoot,
+            "overview medicines" to page.onNodeWithText(HealthWords.MEDICINES).fetchSemanticsNode().boundsInRoot,
+            "overview documents" to page.onNodeWithText(HealthWords.DOCUMENTS).fetchSemanticsNode().boundsInRoot,
+            "care episodes" to page.onNodeWithText(HealthWords.CARE_EPISODES.uppercase()).fetchSemanticsNode().boundsInRoot,
+            "second episode" to page.onNodeWithText(ep2Title).fetchSemanticsNode().boundsInRoot,
+            "past episodes" to page.onNodeWithText("${HealthWords.PAST_EPISODES} (1)").fetchSemanticsNode().boundsInRoot,
+        )
+        for (i in 0 until ordered.lastIndex) {
+            val (aName, a) = ordered[i]
+            val (bName, b) = ordered[i + 1]
+            assertTrue("$aName (bottom=${a.bottom}) must sit above $bName (top=${b.top})", a.bottom <= b.top + 1f)
         }
     }
 }
