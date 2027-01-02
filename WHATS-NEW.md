@@ -1,5 +1,12 @@
 # What's new
 
+## 0.30.0 (2 January 2027)
+
+### New
+
+- Weather: the card follows the day you ask about. Ask about tomorrow and it leads with tomorrow, with that day's hours.
+- Text to speech: voices on a llama.cpp server, such as Kokoro, are found and offered as server voices. When picked, the sound streams.
+
 ## 0.29.1 (2 January 2027)
 
 ### Fixed
