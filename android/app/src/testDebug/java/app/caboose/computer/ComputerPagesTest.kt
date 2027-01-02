@@ -528,13 +528,13 @@ class ComputerPagesTest {
         page.cancel(); assertEquals(0, looks)
     }
 
-    /** The unit tests run on debug builds, so a release is this: no address, and nothing in its sources that could give one. */
-    @Test fun aReleaseHasNoWayToThePages() {
+    /** When the switch is off nothing is drawn, and a release opens the pages for real scanned computers only. */
+    @Test fun thePagesFollowTheSwitchAndReleaseUsesRealComputersOnly() {
         assertFalse(ComputerSwitch.on)
         page.setContent { CabooseTheme("light") { ComputerPages(onBack = {}) } }
         page.onRoot().onChildren().fetchSemanticsNodes().let { assertEquals("the page shows something", 0, it.size) }
         val release = File("src/release/java/app/caboose/computer/ComputerBuild.kt").readText()
-        for (line in listOf("const val TYPED_CODES = false", "val door: String? get() = null", "val meeting: ComputerMeeting? get() = null", "val standIn: ComputerStandIn? get() = null")) assertTrue(line, line in release)
+        for (line in listOf("const val TYPED_CODES = false", "val door: String? get() = \"line\"", "val meeting: ComputerMeeting? get() = lines", "val standIn: ComputerStandIn? get() = null")) assertTrue(line, line in release)
         val shipped = listOf("main", "release", "full", "play", "fullRelease").flatMap { set -> File("src/$set").walk().filter { it.extension == "kt" }.toList() }
         for (f in shipped) assertFalse("${f.path} names the pretend computers", "PretendComputers" in f.readText())
         val ways = shipped.flatMap { f -> f.readLines().filter { "ComputerPages(" in it || "computerSetting(" in it }.filter { "fun " !in it } }
