@@ -1,5 +1,12 @@
 # What's new
 
+## 0.29.1 (2 January 2027)
+
+### Fixed
+
+- Android: Sections in Your health no longer overlap, including Today & next.
+- The What's new line sits above Today on Chats. It stays when you open chats and come back, until you open it, close it, or 7 days pass.
+
 ## 0.29.0 (2 January 2027)
 
 ### New
