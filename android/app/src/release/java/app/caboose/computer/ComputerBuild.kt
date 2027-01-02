@@ -2,20 +2,26 @@ package app.caboose.computer
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 
-/** A release build knows no pretend computer and has no way to be given one. */
+/**
+ * Release builds talk to real computers over the encrypted line only. There is no debug door and
+ * no pretend computer.
+ */
 @Suppress("UNUSED_PARAMETER")
 object ComputerBuild {
     const val TYPED_CODES = false
-    val door: String? get() = null
-    val meeting: ComputerMeeting? get() = null
-    val real: RealLines? get() = null
+    val door: String? get() = "line"
+    /** Made once, because they follow the network from then on. */
+    private val lines by lazy { RealLines(LineRules.model(Build.MANUFACTURER, Build.MODEL)) }
+    val meeting: ComputerMeeting? get() = lines
+    val real: RealLines? get() = lines
     val standIn: ComputerStandIn? get() = null
     /** Null when the phone itself says whether it is on mobile data. */
     val mobile: Boolean? get() = null
     val free: Long? get() = null
     val pickKey: PickKey? get() = null
-    fun line(id: ComputerId, key: String): ComputerLine? = null
-    fun attach(ctx: Context) {}
+    fun line(id: ComputerId, key: String): ComputerLine? = lines.line(id, key)
+    fun attach(ctx: Context) { lines.follow(ctx) }
     fun read(ctx: Context, intent: Intent) {}
 }

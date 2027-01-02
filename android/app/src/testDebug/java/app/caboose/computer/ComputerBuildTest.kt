@@ -61,23 +61,39 @@ class ComputerBuildTest {
         for (k in keys) assertEquals("$k", k.getValue("plain").jsonPrimitive.boolean, ComputerBuild.line("dev-1", k.getValue("key").jsonPrimitive.content) != null)
     }
 
-    @Test fun aReleaseBuildCannotSwitchItOn() {
+    @Test fun aReleaseBuildUsesTheRealLineOnly() {
         fun kotlin(set: String) = File("src/$set").walk().filter { it.extension == "kt" }.toList()
         val release = File("src/release/java/app/caboose/computer/ComputerBuild.kt").readText()
-        assertTrue(release.contains("val door: String? get() = null"))
-        assertTrue(release.contains("val real: RealLines? get() = null") && release.contains("val meeting: ComputerMeeting? get() = null"))
+        for (line in listOf(
+            "const val TYPED_CODES = false",
+            "val door: String? get() = \"line\"",
+            "private val lines by lazy { RealLines(LineRules.model(Build.MANUFACTURER, Build.MODEL)) }",
+            "val meeting: ComputerMeeting? get() = lines",
+            "val real: RealLines? get() = lines",
+            "val standIn: ComputerStandIn? get() = null",
+            "val mobile: Boolean? get() = null",
+            "val free: Long? get() = null",
+            "val pickKey: PickKey? get() = null",
+            "fun line(id: ComputerId, key: String): ComputerLine? = lines.line(id, key)",
+            "fun attach(ctx: Context) { lines.follow(ctx) }",
+            "fun read(ctx: Context, intent: Intent) {}",
+        )) assertTrue(line, line in release)
         assertTrue(File("src/debug/java/app/caboose/computer/PlainLine.kt").isFile)
         val shipped = listOf("main", "release", "full", "play", "fullRelease").flatMap(::kotlin)
         assertTrue(shipped.size > 100)
-        for (f in shipped) for (word in listOf("computer_door", "PlainLine", "plain/connect", "127.0.0.1:5185"))
+        for (f in shipped) for (word in listOf("computer_door", "PlainLine", "plain/connect", "127.0.0.1:5185", "PretendComputers"))
             assertFalse("${f.path} names $word", word in f.readText())
-        // Nothing that ships makes a line, and so nothing dials.
-        assertEquals(emptyList<String>(), shipped.filter { "RealLines(" in it.readText().replace("class RealLines(", "") }.map { it.name })
+        // Only release ComputerBuild makes RealLines, and only RealLines imports the Rust bindings directly.
+        assertEquals(listOf("ComputerBuild.kt"), shipped.filter { "RealLines(" in it.readText().replace("class RealLines(", "") }.map { it.name })
         assertEquals(listOf("RealLines.kt"), shipped.filter { f -> f.readText().let { "import app.caboose.computer.line.PhoneLine" in it || "import app.caboose.computer.line.pair" in it } }.map { it.name })
-        // Nor is the library in it, or what calls it.
+        // Release carries JNA, all four line ABIs and the licence file.
         val build = File("build.gradle.kts").readLines().map { it.trim() }
-        assertEquals(listOf("""debugImplementation("net.java.dev.jna:jna:5.19.1@aar")""", """releaseCompileOnly("net.java.dev.jna:jna:5.19.1@aar")"""), build.filter { "net.java.dev.jna" in it })
-        assertEquals(1, build.count { "BuildLine::out" in it }); assertTrue(build.any { it.startsWith("""androidComponents { onVariants(selector().withBuildType("debug"))""") && "BuildLine::out" in it })
+        assertEquals(listOf("""implementation("net.java.dev.jna:jna:5.19.1@aar")"""), build.filter { "net.java.dev.jna" in it })
+        assertEquals(2, build.count { "BuildLine::out" in it })
+        assertTrue(build.any { it.startsWith("""val lineRelease = buildLine("lineRelease",""") && listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64").all { abi -> "\"$abi\"" in it } })
+        assertTrue(build.any { it.startsWith("""androidComponents { onVariants(selector().withBuildType("release"))""") && "lineRelease" in it && "BuildLine::out" in it })
+        assertTrue(build.any { it.startsWith("""androidComponents { onVariants(selector().withBuildType("debug"))""") && "lineDebug" in it && "BuildLine::out" in it })
+        assertTrue(build.any { it.startsWith("""androidComponents { onVariants {""") && "copyLicences" in it && "CopyNews::out" in it })
         // The switch is the one place that asks for the address.
         assertEquals(listOf("ComputerSwitch.kt"), shipped.filter { "ComputerBuild.door" in it.readText() }.map { it.name })
     }
