@@ -15,7 +15,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** About names the line to a computer only where Your computer is, and so in no release. */
+/** About names the line to a computer only where Your computer is. */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
 class AboutLineTest {

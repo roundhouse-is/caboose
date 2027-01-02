@@ -104,7 +104,7 @@ internal fun computerSetting(network: Boolean): ComputerWords.Setting {
     return ComputerPageWords.setting(view, network, seconds())
 }
 
-/** Connecting a computer, and its folders. No release has a way here, see [ComputerSwitch]. */
+/** Connecting a computer, and its folders. See [ComputerSwitch]. */
 @Composable
 fun ComputerPages(onBack: () -> Unit) {
     if (!ComputerSwitch.on) return
