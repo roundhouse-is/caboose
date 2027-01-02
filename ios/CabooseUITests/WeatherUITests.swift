@@ -33,6 +33,14 @@ final class WeatherUITests: ScreenTest {
         }
     }
 
+    private func revealBelowBar(_ el: XCUIElement) {
+        let bar = app.navigationBars.firstMatch
+        let limit = bar.exists && bar.frame.maxY > 0 ? bar.frame.maxY + 8 : 120
+        for _ in 0..<4 where !el.isHittable || el.frame.minY < limit {
+            app.swipeDown()
+        }
+    }
+
     func testTheCardStandsUnderTheAnswer() {
         for (theme, size, type) in [("light", "normal", "UICTContentSizeCategoryL"), ("dark", "largest", "UICTContentSizeCategoryAccessibilityXXXL")] {
             launch("weather", theme: theme, type: type)
@@ -50,8 +58,10 @@ final class WeatherUITests: ScreenTest {
             XCTAssertTrue(app.buttons["weather-metric-rain"].exists)
             XCTAssertTrue(app.buttons["weather-metric-wind"].exists)
             if size == "normal" {
-                app.buttons["weather-metric-rain"].tap()
-                XCTAssertTrue(app.buttons["weather-metric-rain"].isSelected)
+                let rain = app.buttons["weather-metric-rain"]
+                revealBelowBar(rain)
+                rain.tap()
+                XCTAssertTrue(rain.isSelected)
                 let firstDay = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'weather-day-'")).firstMatch
                 XCTAssertTrue(firstDay.waitForExistence(timeout: patience))
                 XCTAssertEqual(firstDay.value as? String, "Collapsed")
