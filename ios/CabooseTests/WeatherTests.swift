@@ -126,27 +126,29 @@ struct WeatherTests {
 
         let tomorrow = try card(cases[0], focus: "2026-12-22")
         #expect(ostrelde.lines(seen: ostrelde.at)[2] == "Today: High 6°, Low 1°")
+        #expect(ostrelde.lines(seen: ostrelde.at)[3] == "Rain: 70% chance · 1.2 mm")
         #expect(tomorrow.lines(seen: tomorrow.at)[2] == "Tomorrow: High 6°, Low -1°")
         #expect(tomorrow.text == ostrelde.text && tomorrow.focus == "2026-12-22" && tomorrow.focusHours?.count == 24)
         let ts = tomorrow.shown(seen: tomorrow.at)
         #expect(ts.dayLabel == "Tomorrow" && ts.temp == "6°" && ts.sky == "Cloudy" && ts.feels == "Low -1°")
-        #expect(ts.today == "High 6° · Low -1°" && ts.rainLabel == "Rain" && ts.rain == "20% chance" && ts.wind == "14 km/h")
+        #expect(ts.today == "High 6° · Low -1°" && ts.rainLabel == "Rain" && ts.rain == "20% chance · 0 mm" && ts.wind == "14 km/h")
         #expect(ts.hoursLabel == "Tomorrow · rain chance" && ts.hours.count == 24 && ts.more == "Hours and 6 days")
         #expect(ts.hours.first == .init(time: "00:00", temp: "1°", rain: "3%") && ts.hours.last == .init(time: "23:00", temp: "0°", rain: "3%"))
         #expect(tomorrow.shown(seen: tomorrow.at, twelve: true).hours.first?.time == "12 AM")
-        #expect(tomorrow.spoken(seen: tomorrow.at) == "Weather for Ostrelde, as of 10:02. Tomorrow, cloudy, high 6, low -1, 20 percent chance of rain. Wind 14 kilometres per hour.")
+        #expect(tomorrow.spoken(seen: tomorrow.at) == "Weather for Ostrelde, as of 10:02. Tomorrow, cloudy, high 6, low -1, 20 percent chance, 0 millimetres of rain. Wind 14 kilometres per hour.")
 
         var noSky = tomorrow
         noSky.days[0].sky = nil
         #expect(noSky.shown(seen: noSky.at).sky == "" && noSky.shown(seen: noSky.at).rainLabel == "Rain")
-        #expect(noSky.spoken(seen: noSky.at) == "Weather for Ostrelde, as of 10:02. Tomorrow, high 6, low -1, 20 percent chance of rain. Wind 14 kilometres per hour.")
+        #expect(noSky.spoken(seen: noSky.at) == "Weather for Ostrelde, as of 10:02. Tomorrow, high 6, low -1, 20 percent chance, 0 millimetres of rain. Wind 14 kilometres per hour.")
 
         let friday = try card(cases[0], focus: "2026-12-25")
         #expect(friday.lines(seen: friday.at)[2] == "Fri 25: High 1°, Low -4°")
         let fs = friday.shown(seen: friday.at)
         #expect(friday.text == ostrelde.text && friday.focusHours == [] && fs.hours.isEmpty)
         #expect(fs.dayLabel == "Fri 25" && fs.hoursLabel == "Fri 25 · rain" && fs.rainLabel == "Snow" && fs.wind == "8 km/h" && fs.more == "Hours and 6 days")
-        #expect(friday.spoken(seen: friday.at) == "Weather for Ostrelde, as of 10:02. Fri 25, snow showers, high 1, low -4, 0 percent chance of snow. Wind 8 kilometres per hour.")
+        #expect(fs.rain == "0% chance · 4 mm")
+        #expect(friday.spoken(seen: friday.at) == "Weather for Ostrelde, as of 10:02. Fri 25, snow showers, high 1, low -4, 0 percent chance, 4 millimetres of snow. Wind 8 kilometres per hour.")
 
         let lakemont = try card(cases[1], focus: "2026-12-22")
         let ls = lakemont.shown(seen: lakemont.at)
@@ -156,7 +158,7 @@ struct WeatherTests {
 
         let snow = try card(cases[2], focus: "2026-12-22"), seenNext = try date(cases[2]["seen"]?.text ?? "")
         #expect(snow.focusHours?.count == 22)
-        #expect(snow.spoken(seen: seenNext) == "Weather where you are, as of Monday 21 December, 06:40. Tomorrow, heavy snow, high 1, low -2, 10 percent chance of snow. Wind 13 miles per hour.")
+        #expect(snow.spoken(seen: seenNext) == "Weather where you are, as of Monday 21 December, 06:40. Tomorrow, heavy snow, high 1, low -2, 10 percent chance, 0 millimetres of snow. Wind 13 miles per hour.")
     }
     @Test func anOldStoredCardWithoutFocusDecodes() throws {
         let c = try #require(vectors("weather")["cases"]?.items?.first), w = try card(c)
@@ -166,6 +168,156 @@ struct WeatherTests {
         obj.removeValue(forKey: "focusHours")
         let back = try JSONDecoder().decode(WeatherCard.self, from: try JSONSerialization.data(withJSONObject: obj))
         #expect(back == w && back.focus == nil && back.focusHours == nil && back.shown(seen: back.at).dayLabel == "Today")
+    }
+    @Test func anOldV1CardWithoutStepsOrAmountDecodesAndGuardsZero() throws {
+        let c = try #require(vectors("weather")["cases"]?.items?.first), w = try card(c)
+        let raw = try JSONEncoder().encode(w)
+        var obj = try #require(try JSONSerialization.jsonObject(with: raw) as? [String: Any])
+        obj.removeValue(forKey: "focus")
+        obj.removeValue(forKey: "focusHours")
+        obj.removeValue(forKey: "todaySteps")
+        if var rain = obj["rain"] as? [String: Any] {
+            rain.removeValue(forKey: "amountMm")
+            obj["rain"] = rain
+        }
+        if let days = obj["days"] as? [[String: Any]] {
+            obj["days"] = days.map { d -> [String: Any] in
+                var copy = d
+                copy.removeValue(forKey: "gust")
+                copy.removeValue(forKey: "steps")
+                if var r = copy["rain"] as? [String: Any] {
+                    r.removeValue(forKey: "amountMm")
+                    copy["rain"] = r
+                }
+                return copy
+            }
+        }
+        let back = try JSONDecoder().decode(WeatherCard.self, from: try JSONSerialization.data(withJSONObject: obj))
+        #expect(back.todaySteps == nil && !back.hasAnySavedSteps && back.hasLegacyChanceOnly)
+        #expect(back.rain.amountMm == nil && back.days.allSatisfy { $0.gust == nil && $0.steps == nil && $0.rain.amountMm == nil })
+        let shown = back.shown(seen: back.at)
+        #expect(shown.rain == "70% chance" && shown.rainPrimary == "70% chance" && shown.rainSecondary == nil)
+        #expect(shown.more == "Hours and 6 days")
+        #expect(back.spoken(seen: back.at) == "Weather for Ostrelde, as of 10:02. 4 degrees, light rain, feels like 1. Today high 6, low 1, 70 percent chance of rain. Wind 14 kilometres per hour, gusts 25.")
+
+        let minStepJSON = Data(#"{"at":0,"temp":3.5}"#.utf8)
+        let decodedStep = try JSONDecoder().decode(WeatherCard.Step.self, from: minStepJSON)
+        #expect(decodedStep.span == nil && WeatherCard.stepSpan(decodedStep) == 1 && decodedStep.temp == 3.5)
+    }
+    @Test func stepsParseCadenceAndSkipTailAndNext12Hours() throws {
+        let cases = try #require(vectors("weather")["cases"]?.items)
+        let ostrelde = try card(cases[0])
+        #expect(ostrelde.todaySteps?.count == 14)
+        #expect(ostrelde.rain.chance == 70 && abs((ostrelde.rain.amountMm ?? -1) - 1.2) < 0.001 && ostrelde.rain.mm == 0)
+        #expect(ostrelde.days[0].steps?.count == 24 && ostrelde.days[0].rain.amountMm == 0.0 && ostrelde.days[0].gust == 7.0)
+        #expect(ostrelde.days[1].steps?.count == 5)
+        #expect(ostrelde.days[1].steps?.map(WeatherCard.stepSpan) == [1, 6, 6, 6, 6])
+        #expect(ostrelde.days[2].steps?.count == 4 && ostrelde.days[2].rain.amountMm == 4.0)
+        #expect(ostrelde.shown(seen: ostrelde.at).more == "Hours and 6 days")
+
+        let lakemont = try card(cases[1])
+        #expect(lakemont.rain.chance == nil && lakemont.rain.amountMm == 1.8 && lakemont.isAmountOnlyRegion)
+        #expect(lakemont.days[0].gust == nil && lakemont.days[1].steps?.count == 16)
+        #expect(lakemont.days[1].steps?.filter { WeatherCard.stepSpan($0) == 1 }.count == 15)
+        #expect(lakemont.days[1].steps?.filter { WeatherCard.stepSpan($0) == 6 }.count == 1)
+
+        let snow = try card(cases[2])
+        #expect(snow.days[0].steps?.count == 22)
+
+        // Synthetic: n1 beats n6, n6-only gets min/max, next_12_hours-only and instant-only are skipped, missing rain is nil.
+        let synthetic = Data(#"""
+        {"properties":{"timeseries":[
+          {"time":"2026-12-21T09:00:00Z","data":{"instant":{"details":{"air_temperature":2,"wind_speed":3}},"next_1_hours":{"summary":{"symbol_code":"cloudy"},"details":{}},"next_6_hours":{"summary":{"symbol_code":"rain"},"details":{"precipitation_amount":5,"air_temperature_max":8,"air_temperature_min":1}}}},
+          {"time":"2026-12-21T10:00:00Z","data":{"instant":{"details":{"air_temperature":3,"wind_speed":4}},"next_6_hours":{"summary":{"symbol_code":"lightrain"},"details":{"precipitation_amount":1.5,"air_temperature_max":6,"air_temperature_min":2}}}},
+          {"time":"2026-12-21T16:00:00Z","data":{"instant":{"details":{"air_temperature":4,"wind_speed":2}},"next_12_hours":{"summary":{"symbol_code":"fair"},"details":{}}}},
+          {"time":"2026-12-21T18:00:00Z","data":{"instant":{"details":{"air_temperature":1,"wind_speed":1}}}}
+        ]}}
+        """#.utf8)
+        let syn = try WeatherCard.make(synthetic, place: "Northport", region: "", near: false, zone: .gmt, now: try date("2026-12-21T09:00:00Z"), units: .metric)
+        #expect(syn.todaySteps?.count == 2)
+        #expect(syn.todaySteps?[0].span == 1 && syn.todaySteps?[0].mm == nil && syn.todaySteps?[0].chance == nil && syn.todaySteps?[0].high == nil)
+        #expect(syn.todaySteps?[1].span == 6 && syn.todaySteps?[1].mm == 1.5 && syn.todaySteps?[1].high == 6 && syn.todaySteps?[1].low == 2)
+        // Missing-both day with steps shows Not given.
+        var missing = syn
+        missing.rain = .init(chance: nil, mm: 0, amountMm: nil)
+        #expect(missing.shown(seen: missing.at).rain == "Not given")
+        #expect(missing.spoken(seen: missing.at).contains("rain not given"))
+    }
+    @Test func timelineHeadersRangesSlicesAndBarsMatchSpec() throws {
+        let cases = try #require(vectors("weather")["cases"]?.items)
+        let ostrelde = try card(cases[0])
+        let tue = ostrelde.days[0], wed = ostrelde.days[1], thu = ostrelde.days[2]
+        #expect(ostrelde.timelineHeader(tue) == "Tue 22 · Hourly")
+        #expect(ostrelde.timelineHeader(wed) == "Wed 23 · Hourly, then every 6 hours")
+        #expect(ostrelde.timelineHeader(thu) == "Thu 24 · Every 6 hours")
+        let wedSlice = ostrelde.sliceSteps(wed.steps ?? [], showAllHourly: false)
+        #expect(wedSlice.isMixed && !wedSlice.hasHourlyToggle && !wedSlice.showCollapseFooter)
+        if let firstSix = wedSlice.firstSixHour {
+            #expect(ostrelde.dividerLabel(firstSix, twelve: false) == "Every 6 hours from 01:00")
+        } else {
+            Issue.record("missing first 6h step on Wed 23")
+        }
+
+        let tueSlice = ostrelde.sliceSteps(tue.steps ?? [], showAllHourly: false)
+        #expect(tueSlice.hourly.count == 8 && tueSlice.totalHourly == 24 && tueSlice.hasHourlyToggle && !tueSlice.showCollapseFooter)
+        #expect(ostrelde.stepClock(tueSlice.hourly[0], twelve: false) == "06:00" && ostrelde.stepClock(tueSlice.hourly[7], twelve: false) == "13:00")
+        let tueAll = ostrelde.sliceSteps(tue.steps ?? [], showAllHourly: true)
+        #expect(tueAll.hourly.count == 24 && tueAll.isShowingAllHourly && tueAll.showCollapseFooter)
+
+        let lakemont = try card(cases[1])
+        let lWed = lakemont.days[1], lThu = lakemont.days[2]
+        let lWedSlice = lakemont.sliceSteps(lWed.steps ?? [], showAllHourly: false)
+        #expect(lWedSlice.hourly.count == 8 && lWedSlice.sixHour.count == 1 && lWedSlice.totalHourly == 15 && lWedSlice.hasHourlyToggle && lWedSlice.showCollapseFooter)
+        #expect(lakemont.dividerLabel(lWedSlice.firstSixHour!, twelve: false) == "Every 6 hours from 18:00")
+        #expect(lakemont.dividerLabel(lWedSlice.firstSixHour!, twelve: true) == "Every 6 hours from 6:00 PM")
+        let lThuSteps = lThu.steps ?? []
+        #expect(lThuSteps.map { lakemont.stepClock($0, twelve: false) } == ["00:00-06:00", "06:00-12:00", "12:00-18:00", "18:00-00:00"])
+        #expect(lThuSteps.map { lakemont.stepClock($0, twelve: true) } == ["12 AM-6 AM", "6 AM-12 PM", "12 PM-6 PM", "6 PM-12 AM"])
+        #expect(lThuSteps.allSatisfy { !lakemont.stepClock($0, twelve: false).contains("24:00") })
+
+        // Short morning run (00:00..09:00): fewer than 8 left from 06:00, so falls back to first 8.
+        let midnight = try date("2026-12-21T23:00:00Z")
+        let morning = (0..<10).map { h in
+            WeatherCard.Step(at: midnight.addingTimeInterval(Double(h) * 3_600), span: 1, temp: Double(h))
+        }
+        let mSlice = ostrelde.sliceSteps(morning, showAllHourly: false)
+        #expect(mSlice.hourly.count == 8 && mSlice.totalHourly == 10 && mSlice.hasHourlyToggle && ostrelde.stepClock(mSlice.hourly[0], twelve: false) == "00:00")
+
+        // 8 or fewer hourly steps: show all, no toggle, no collapse footer.
+        let shortEight = Array(morning.prefix(8))
+        let sSlice = ostrelde.sliceSteps(shortEight, showAllHourly: false)
+        #expect(sSlice.hourly.count == 8 && !sSlice.hasHourlyToggle && !sSlice.showCollapseFooter)
+
+        // Rain summary & spoken matrix.
+        #expect(WeatherCard.rainSummary(chance: 70, mm: 2.4, units: .metric) == "70% chance · 2.4 mm")
+        #expect(WeatherCard.rainSummary(chance: nil, mm: 3.6, units: .us) == "0.14 in")
+        #expect(WeatherCard.rainSummary(chance: 40, mm: nil, units: .metric) == "40% chance")
+        #expect(WeatherCard.rainSummary(chance: 0, mm: 0.0, units: .metric) == "0% chance · 0 mm")
+        #expect(WeatherCard.rainSummary(chance: nil, mm: 0.0, units: .us) == "0 in")
+        #expect(WeatherCard.rainSummary(chance: nil, mm: nil, units: .metric) == "Not given")
+        #expect(WeatherCard.rainSpoken(chance: 70, mm: 2.4, units: .metric, kind: "Rain") == "70 percent chance, 2.4 millimetres of rain")
+        #expect(WeatherCard.rainSpoken(chance: nil, mm: 3.6, units: .us, kind: "Rain") == "0.14 inches of rain")
+        #expect(WeatherCard.rainSpoken(chance: 40, mm: nil, units: .metric, kind: "Rain") == "40 percent chance of rain")
+        #expect(WeatherCard.rainSpoken(chance: nil, mm: nil, units: .metric, kind: "Rain") == "rain not given")
+
+        // Legacy guard.
+        #expect(WeatherCard.effectiveAmount(.init(chance: 70, mm: 0, amountMm: nil), hasSteps: false) == nil)
+        #expect(WeatherCard.effectiveAmount(.init(chance: 70, mm: 0, amountMm: 0.0), hasSteps: true) == 0.0)
+        #expect(WeatherCard.effectiveAmount(.init(chance: nil, mm: 0, amountMm: nil), hasSteps: false) == 0.0)
+        #expect(WeatherCard.effectiveAmount(.init(chance: nil, mm: 0, amountMm: nil), hasSteps: true) == nil)
+
+        // Bar scaling floors & dry/calm cases.
+        #expect(WeatherCard.rainBar(chance: 0, mm: 0, anyChance: true, maxAmount: 0, floorMm: 5).isEmpty)
+        #expect(WeatherCard.rainBar(chance: nil, mm: 2.5, anyChance: false, maxAmount: 2.5, floorMm: 5).width == 0.5)
+        #expect(WeatherCard.rainBar(chance: nil, mm: 0.5, anyChance: false, maxAmount: 0.5, floorMm: 1).width == 0.5)
+        #expect(WeatherCard.rainBar(chance: nil, mm: 1.5, anyChance: false, maxAmount: 1.5, floorMm: 3).width == 0.5)
+        #expect(abs(WeatherCard.windBar(speed: 10 / 3.6, maxSpeed: 10 / 3.6, units: .metric).width - 0.5) < 0.001)
+        #expect(abs(WeatherCard.windBar(speed: 6 * 1609.344 / 3600, maxSpeed: 6 * 1609.344 / 3600, units: .us).width - 0.5) < 0.001)
+        #expect(WeatherCard.tempBar(low: 2, high: 2, minBound: 2, maxBound: 2) == .init(start: 0, width: 1))
+        let sixDistinct = WeatherCard.Step(at: ostrelde.at, span: 6, temp: 1, high: 2, low: -1)
+        let sixSame = WeatherCard.Step(at: ostrelde.at, span: 6, temp: 2, high: 2.1, low: 1.9)
+        #expect(ostrelde.tempRange(sixDistinct) == "-1° to 2°" && ostrelde.tempRange(sixSame) == nil)
+        #expect(ostrelde.stepSpoken(sixDistinct, metric: .temperature, twelve: false).contains("range -1 to 2"))
     }
     @Test func theCardIsKeptWithItsStep() throws {
         let c = try #require(vectors("weather")["cases"]?.items?.first), w = try card(c)

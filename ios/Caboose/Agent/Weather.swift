@@ -86,23 +86,71 @@ nonisolated enum Weather {
 /// rounded and named only when shown.
 nonisolated struct WeatherCard: Codable, Equatable, Sendable {
     enum Units: String, Codable, Sendable { case metric, us, uk }
-    /// A chance in percent where MET gives one, else the amount in mm.
-    struct Rain: Codable, Equatable, Sendable { var chance: Int?; var mm: Double }
+    /// A chance in percent where MET gives one, else the amount in mm. `amountMm` keeps the real amount even when `chance` exists.
+    struct Rain: Codable, Equatable, Sendable { var chance: Int?; var mm: Double; var amountMm: Double? = nil }
     struct Hour: Codable, Equatable, Sendable { var at: Date; var temp: Double; var sky: String?; var chance: Int?; var mm: Double }
+    /// One 1-hour (`span` 1 or nil) or 6-hour (`span` 6) forecast entry.
+    struct Step: Codable, Equatable, Sendable {
+        var at: Date
+        var span: Int? = nil
+        var temp: Double
+        var high: Double? = nil
+        var low: Double? = nil
+        var sky: String? = nil
+        var chance: Int? = nil
+        var mm: Double? = nil
+        var wind: Double? = nil
+        var gust: Double? = nil
+    }
     /// `date` is the local day as yyyy-mm-dd.
-    struct Day: Codable, Equatable, Sendable { var date: String; var sky: String?; var high: Double; var low: Double; var rain: Rain; var wind: Double }
+    struct Day: Codable, Equatable, Sendable {
+        var date: String
+        var sky: String?
+        var high: Double
+        var low: Double
+        var rain: Rain
+        var wind: Double
+        var gust: Double? = nil
+        var steps: [Step]? = nil
+    }
+    enum Metric: String, CaseIterable, Identifiable, Sendable {
+        case temperature = "Temperature"
+        case rain = "Rain"
+        case wind = "Wind"
+        var id: String { rawValue }
+    }
+    /// Normalized bar position in `[0, 1]`.
+    struct BarSpan: Equatable, Sendable {
+        let start: Double
+        let width: Double
+        var isEmpty: Bool { width <= 0 }
+    }
+    /// The slice of a day's steps to show inline, plus cadence metadata.
+    struct TimelineSlice: Equatable, Sendable {
+        let hourly: [Step]
+        let sixHour: [Step]
+        let totalHourly: Int
+        let hasHourlyToggle: Bool
+        let isShowingAllHourly: Bool
+        let showCollapseFooter: Bool
+        var visibleSteps: [Step] { hourly + sixHour }
+        var isMixed: Bool { totalHourly > 0 && !sixHour.isEmpty }
+        var firstSixHour: Step? { sixHour.first }
+    }
     var place: String, region: String, near: Bool, zone: String, units: Units, at: Date
     var temp: Double, feels: Double?, sky: String?, wind: Double, gust: Double?
     var high: Double, low: Double, rain: Rain
     var hours: [Hour], days: [Day]
     var focus: String? = nil
     var focusHours: [Hour]? = nil
+    var todaySteps: [Step]? = nil
 
     /// The lines of the card, as a person reads them on the day `seen`.
     struct Shown: Equatable {
         struct Hour: Equatable { let time: String, temp: String, rain: String }
         struct Day: Equatable { let day: String, sky: String, temps: String, more: String }
         var dayLabel = "Today", head = "", asOf = "", temp = "", sky = "", feels = "", today = "", rainLabel = "", rain = "", wind = "", hoursLabel = "", more = "", credit = ""
+        var rainPrimary = "", rainSecondary: String? = nil
         /// The source and the time in one, for Live.
         var source: String { credit.replacing("Data from ", with: "") + ", " + asOf.replacing("As of ", with: "") }
         var hours: [Hour] = [], days: [Day] = []
@@ -140,14 +188,34 @@ nonisolated struct WeatherCard: Codable, Equatable, Sendable {
     }
     private static func chance(_ e: Entry) -> Double? { e.n1 != nil ? e.n1?.chance : e.n6?.chance }
     private static func rain(_ es: [Entry]) -> Rain {
-        let ps = es.compactMap(chance)
-        if let most = ps.max() { return Rain(chance: Weather.halfUp(most), mm: 0) }
-        var total = 0.0, until: Date?
-        for e in es {
+        let sorted = es.sorted { $0.at < $1.at }
+        let ps = sorted.compactMap(chance)
+        var total = 0.0, hasAmount = false, until: Date?
+        for e in sorted {
             if let until, e.at < until { continue }
-            if let mm = e.n1?.mm { total += mm; until = e.at.addingTimeInterval(3_600) } else if let mm = e.n6?.mm { total += mm; until = e.at.addingTimeInterval(21_600) }
+            if let n1 = e.n1 {
+                if let mm = n1.mm { total += mm; hasAmount = true; until = e.at.addingTimeInterval(3_600) }
+            } else if let mm = e.n6?.mm {
+                total += mm; hasAmount = true; until = e.at.addingTimeInterval(21_600)
+            }
         }
-        return Rain(chance: nil, mm: total)
+        let amount: Double? = hasAmount ? total : nil
+        if let most = ps.max() { return Rain(chance: Weather.halfUp(most), mm: 0, amountMm: amount) }
+        return Rain(chance: nil, mm: total, amountMm: amount)
+    }
+    private static func steps(_ es: [Entry]) -> [Step] {
+        es.sorted { $0.at < $1.at }.compactMap { e in
+            guard let temp = e.temp else { return nil }
+            if let n1 = e.n1 {
+                return Step(at: e.at, span: 1, temp: temp, high: nil, low: nil, sky: n1.sky,
+                            chance: n1.chance.map(Weather.halfUp), mm: n1.mm, wind: e.wind, gust: e.gust)
+            }
+            if let n6 = e.n6 {
+                return Step(at: e.at, span: 6, temp: temp, high: n6.max, low: n6.min, sky: n6.sky,
+                            chance: n6.chance.map(Weather.halfUp), mm: n6.mm, wind: e.wind, gust: e.gust)
+            }
+            return nil
+        }
     }
     private static func span(_ es: [Entry]) -> (Double, Double)? {
         let all = es.compactMap(\.temp) + es.flatMap { [$0.n6?.max, $0.n6?.min].compactMap { $0 } }
@@ -167,7 +235,8 @@ nonisolated struct WeatherCard: Codable, Equatable, Sendable {
             return x != y ? x < y : a.at < b.at
         }
         let sky = order.lazy.compactMap { $0.n6?.sky }.first ?? order.lazy.compactMap { $0.n1?.sky }.first ?? order.lazy.compactMap { $0.n12?.sky }.first
-        return Day(date: d, sky: sky, high: h, low: l, rain: rain(des), wind: des.compactMap(\.wind).max() ?? 0)
+        return Day(date: d, sky: sky, high: h, low: l, rain: rain(des), wind: des.compactMap(\.wind).max() ?? 0,
+                   gust: des.compactMap(\.gust).max(), steps: steps(des))
     }
 
     static func make(_ data: Data, place: String, region: String, near: Bool, zone: TimeZone, now: Date, units: Units, focus: String? = nil) throws -> WeatherCard {
@@ -176,7 +245,8 @@ nonisolated struct WeatherCard: Codable, Equatable, Sendable {
         let cal = calendar(zone), today = day(now, cal)
         var byDay: [String: [Entry]] = [:]
         for e in es { byDay[day(e.at, cal), default: []].append(e) }
-        guard let (hi, lo) = span(byDay[today] ?? []) else { throw Fault() }
+        let todayEntries = byDay[today] ?? []
+        guard let (hi, lo) = span(todayEntries) else { throw Fault() }
         let hours = es.dropFirst().filter { $0.n1 != nil }.prefix(6).compactMap { e in
             e.temp.map { Hour(at: e.at, temp: $0, sky: e.n1?.sky, chance: e.n1?.chance.map(Weather.halfUp), mm: e.n1?.mm ?? 0) }
         }
@@ -195,7 +265,8 @@ nonisolated struct WeatherCard: Codable, Equatable, Sendable {
         }
         return WeatherCard(place: place, region: region, near: near, zone: zone.identifier, units: units, at: now, temp: temp, feels: first.feels,
                            sky: first.n1?.sky ?? first.n6?.sky ?? first.n12?.sky, wind: first.wind ?? 0, gust: first.gust,
-                           high: hi, low: lo, rain: rain(byDay[today] ?? []), hours: Array(hours), days: days, focus: wanted, focusHours: focusHours)
+                           high: hi, low: lo, rain: rain(todayEntries), hours: Array(hours), days: days, focus: wanted, focusHours: focusHours,
+                           todaySteps: steps(todayEntries))
     }
 
     /// Every whole day of the answer by its date, and what is left of today. The last one that ends before the afternoon is left out: its highest
@@ -273,6 +344,198 @@ nonisolated struct WeatherCard: Codable, Equatable, Sendable {
         return "\(Weather.weekdays[p.weekday].prefix(3)) \(p.day)"
     }
 
+    // MARK: Honest rain & step helpers
+
+    /// True precipitation amount in mm, guarding legacy v1 cards where `chance != nil` saved `mm = 0`.
+    static func effectiveAmount(_ r: Rain, hasSteps: Bool) -> Double? {
+        if let a = r.amountMm { return a }
+        if r.chance != nil { return nil }
+        if hasSteps && r.mm == 0 { return nil }
+        return r.mm
+    }
+    static func stepSpan(_ s: Step) -> Int { (s.span ?? 1) >= 6 ? 6 : 1 }
+    static func rainSummary(chance: Int?, mm: Double?, units: Units, labelBoth: Bool = false) -> String {
+        switch (chance, mm) {
+        case let (c?, a?): return labelBoth ? "Chance \(c)% · Amount \(Weather.amount(a, units))" : "\(c)% chance · \(Weather.amount(a, units))"
+        case let (c?, nil): return "\(c)% chance"
+        case let (nil, a?): return Weather.amount(a, units)
+        case (nil, nil): return "Not given"
+        }
+    }
+    static func rainPair(chance: Int?, mm: Double?, units: Units, compact: Bool = false) -> (primary: String, secondary: String?) {
+        switch (chance, mm) {
+        case let (c?, a?): return (compact ? "\(c)%" : "\(c)% chance", Weather.amount(a, units))
+        case let (c?, nil): return ("\(c)% chance", nil)
+        case let (nil, a?): return (Weather.amount(a, units), nil)
+        case (nil, nil): return ("Not given", nil)
+        }
+    }
+    static func rainSpoken(chance: Int?, mm: Double?, units: Units, kind: String) -> String {
+        let k = kind.lowercased()
+        switch (chance, mm) {
+        case let (c?, a?): return "\(c) percent chance, \(Weather.amount(a, units, words: true)) of \(k)"
+        case let (c?, nil): return "\(c) percent chance of \(k)"
+        case let (nil, a?): return "\(Weather.amount(a, units, words: true)) of \(k)"
+        case (nil, nil): return "\(k) not given"
+        }
+    }
+    /// Short day name like `"Tue 22"` and full spoken form like `"Tuesday 22"`.
+    func shortDay(_ date: String) -> String {
+        let p = parts(date)
+        return "\(Weather.weekdays[p.weekday].prefix(3)) \(p.day)"
+    }
+    func fullDay(_ date: String) -> String {
+        let p = parts(date)
+        return "\(Weather.weekdays[p.weekday]) \(p.day)"
+    }
+    func cadenceLabel(_ steps: [Step]) -> String {
+        let has1 = steps.contains { Self.stepSpan($0) == 1 }
+        let has6 = steps.contains { Self.stepSpan($0) == 6 }
+        if has1 && has6 { return "Hourly, then every 6 hours" }
+        return has6 ? "Every 6 hours" : "Hourly"
+    }
+    func timelineHeader(_ d: Day) -> String { "\(shortDay(d.date)) · \(cadenceLabel(d.steps ?? []))" }
+    func timelineSpokenHeader(_ d: Day) -> String { "\(fullDay(d.date)), \(cadenceLabel(d.steps ?? []).lowercased())" }
+    func nextHoursHeader(_ steps: [Step]) -> String { "Next hours · \(cadenceLabel(steps))" }
+    func dividerLabel(_ firstSix: Step, twelve: Bool) -> String { "Every 6 hours from \(clock(firstSix.at, twelve: twelve))" }
+    func stepClock(_ s: Step, twelve: Bool, spoken: Bool = false) -> String {
+        let span = Self.stepSpan(s)
+        if span == 1 { return clock(s.at, twelve: twelve, hourOnly: true) }
+        let end = s.at.addingTimeInterval(Double(span) * 3_600)
+        let a = clock(s.at, twelve: twelve, hourOnly: twelve)
+        let b = clock(end, twelve: twelve, hourOnly: twelve)
+        return spoken ? "\(a) to \(b)" : "\(a)-\(b)"
+    }
+    func tempRange(_ s: Step) -> String? {
+        guard Self.stepSpan(s) == 6, let lo = s.low, let hi = s.high else { return nil }
+        let l = deg(lo), h = deg(hi)
+        return l == h ? nil : "\(l)° to \(h)°"
+    }
+    func degValue(_ c: Double) -> Int { deg(c) }
+    func speedValue(_ ms: Double) -> Int { speed(ms) }
+    var speedUnit: String { windUnit }
+    var speedUnitSpoken: String { units == .metric ? "kilometres per hour" : "miles per hour" }
+    /// Slices a day's steps to 8 consecutive daytime hours (starting at local 06:00 when possible) when hourly steps exceed 8.
+    func sliceSteps(_ raw: [Step], showAllHourly: Bool) -> TimelineSlice {
+        let hourlyAll = raw.filter { Self.stepSpan($0) == 1 }
+        let six = raw.filter { Self.stepSpan($0) == 6 }
+        let hasToggle = hourlyAll.count > 8
+        let visibleHourly: [Step]
+        if hasToggle && !showAllHourly {
+            if let start = hourlyAll.firstIndex(where: { cal.component(.hour, from: $0.at) >= 6 }), start + 8 <= hourlyAll.count {
+                visibleHourly = Array(hourlyAll[start..<(start + 8)])
+            } else {
+                visibleHourly = Array(hourlyAll.prefix(8))
+            }
+        } else {
+            visibleHourly = hourlyAll
+        }
+        return TimelineSlice(
+            hourly: visibleHourly,
+            sixHour: six,
+            totalHourly: hourlyAll.count,
+            hasHourlyToggle: hasToggle,
+            isShowingAllHourly: hasToggle && showAllHourly,
+            showCollapseFooter: (visibleHourly.count + six.count) > 8
+        )
+    }
+    var hasAnySavedSteps: Bool { days.contains { $0.steps != nil } }
+    var hasLegacyChanceOnly: Bool { days.contains { $0.steps == nil && $0.rain.chance != nil && $0.rain.amountMm == nil } }
+    var isAmountOnlyRegion: Bool {
+        let entries: [(Rain, Bool)] = (focusDay == nil ? [(rain, todaySteps != nil)] : []) + days.map { ($0.rain, $0.steps != nil) }
+        guard !entries.contains(where: { $0.0.chance != nil }) else { return false }
+        return entries.contains { Self.effectiveAmount($0.0, hasSteps: $0.1) != nil }
+    }
+    private static func clamp01(_ x: Double) -> Double { min(1, max(0, x)) }
+    static func tempBar(low: Double, high: Double, minBound: Double, maxBound: Double) -> BarSpan {
+        let span = maxBound - minBound
+        guard span > 0 else { return BarSpan(start: 0, width: 1) }
+        let s = clamp01((low - minBound) / span)
+        let e = clamp01((high - minBound) / span)
+        let w = max(e - s, 0.08)
+        return BarSpan(start: min(s, 1 - w), width: w)
+    }
+    static func rainBar(chance: Int?, mm: Double?, anyChance: Bool, maxAmount: Double, floorMm: Double) -> BarSpan {
+        if anyChance {
+            let w = chance.map { clamp01(Double($0) / 100.0) } ?? 0
+            return BarSpan(start: 0, width: w)
+        }
+        guard let a = mm, a > 0 else { return BarSpan(start: 0, width: 0) }
+        let ceiling = max(maxAmount, floorMm)
+        return BarSpan(start: 0, width: clamp01(a / ceiling))
+    }
+    static func windBar(speed: Double, maxSpeed: Double, units: Units) -> BarSpan {
+        let displaySpeed = units == .metric ? speed * 3.6 : speed * 3600 / 1609.344
+        let displayMax = units == .metric ? maxSpeed * 3.6 : maxSpeed * 3600 / 1609.344
+        let floor: Double = units == .metric ? 20.0 : 12.0
+        guard displaySpeed > 0 else { return BarSpan(start: 0, width: 0) }
+        return BarSpan(start: 0, width: clamp01(displaySpeed / max(displayMax, floor)))
+    }
+    func dayBounds() -> (minTemp: Double, maxTemp: Double, anyChance: Bool, maxAmount: Double, maxWind: Double) {
+        let minT = days.map(\.low).min() ?? 0
+        let maxT = days.map(\.high).max() ?? 0
+        let anyChance = days.contains { $0.rain.chance != nil }
+        let maxMm = days.compactMap { Self.effectiveAmount($0.rain, hasSteps: $0.steps != nil) }.max() ?? 0
+        let maxW = days.map(\.wind).max() ?? 0
+        return (minT, maxT, anyChance, maxMm, maxW)
+    }
+    func stepBounds(_ steps: [Step], fallbackLow: Double? = nil, fallbackHigh: Double? = nil) -> (minTemp: Double, maxTemp: Double, anyChance: Bool, maxAmount1h: Double, maxAmount6h: Double, maxWind: Double) {
+        var temps = steps.flatMap { [$0.temp, $0.low, $0.high].compactMap { $0 } }
+        if let lo = fallbackLow { temps.append(lo) }
+        if let hi = fallbackHigh { temps.append(hi) }
+        let minT = temps.min() ?? 0
+        let maxT = temps.max() ?? 0
+        let anyChance = steps.contains { $0.chance != nil }
+        let max1 = steps.filter { Self.stepSpan($0) == 1 }.compactMap(\.mm).max() ?? 0
+        let max6 = steps.filter { Self.stepSpan($0) == 6 }.compactMap(\.mm).max() ?? 0
+        let maxW = steps.compactMap(\.wind).max() ?? 0
+        return (minT, maxT, anyChance, max1, max6, maxW)
+    }
+    func daySpoken(_ d: Day, metric: Metric) -> String {
+        let name = fullDay(d.date)
+        let steps = d.steps ?? []
+        let cadence: String
+        if steps.isEmpty {
+            cadence = ""
+        } else {
+            let label = cadenceLabel(steps).lowercased()
+            cadence = label == "hourly" ? ", hourly steps" : ", \(label)"
+        }
+        switch metric {
+        case .temperature:
+            let skyPart = Weather.sky(d.sky).map { ", \($0)" } ?? ""
+            return "\(name)\(skyPart), high \(deg(d.high)), low \(deg(d.low))\(cadence)."
+        case .rain:
+            let r = Self.rainSpoken(chance: d.rain.chance, mm: Self.effectiveAmount(d.rain, hasSteps: d.steps != nil), units: units, kind: Weather.kind(d.sky))
+            return "\(name), \(r)\(cadence)."
+        case .wind:
+            let gustPart = d.gust.map { ", gusts \(speed($0))" } ?? ""
+            return "\(name), wind \(speed(d.wind)) \(speedUnitSpoken)\(gustPart)\(cadence)."
+        }
+    }
+    func stepSpoken(_ s: Step, metric: Metric, twelve: Bool) -> String {
+        let time = stepClock(s, twelve: twelve, spoken: true)
+        let skyPart = Weather.sky(s.sky).map { ", \($0)" } ?? ""
+        switch metric {
+        case .temperature:
+            let rangePart = (Self.stepSpan(s) == 6 ? s.low.flatMap { lo in s.high.flatMap { hi in deg(lo) != deg(hi) ? ", range \(deg(lo)) to \(deg(hi))" : nil } } : nil) ?? ""
+            return "\(time)\(skyPart), \(deg(s.temp)) degrees\(rangePart)."
+        case .rain:
+            let r: String
+            switch (s.chance, s.mm) {
+            case let (c?, a?): r = "\(c) percent chance, \(Weather.amount(a, units, words: true))"
+            case let (c?, nil): r = "\(c) percent chance"
+            case let (nil, a?): r = Weather.amount(a, units, words: true)
+            case (nil, nil): r = "not given"
+            }
+            return "\(time)\(skyPart), \(r)."
+        case .wind:
+            guard let w = s.wind else { return "\(time)\(skyPart), wind not given." }
+            let gustPart = s.gust.map { ", gusts \(speed($0))" } ?? ""
+            return "\(time)\(skyPart), wind \(speed(w)) \(speedUnitSpoken)\(gustPart)."
+        }
+    }
+
     /// What the card shows, read on the day `seen`: the time alone on the day of the forecast, the day too later.
     func shown(seen: Date = .now, twelve: Bool = false) -> Shown {
         let l = long(at)
@@ -280,35 +543,47 @@ nonisolated struct WeatherCard: Codable, Equatable, Sendable {
         s.head = "Weather · " + (place.isEmpty ? "where you are" : place)
         s.asOf = "As of " + (sameDay(seen) ? clock(at, twelve: twelve) : "\(l.weekday.prefix(3)) \(l.day) \(l.month.prefix(3)), \(clock(at, twelve: twelve))")
         if let d = focusDay {
-            let label = focusLabel(d), fh = focusHours ?? []
+            let label = focusLabel(d), fh = focusHours ?? [], amt = Self.effectiveAmount(d.rain, hasSteps: d.steps != nil)
+            let pair = Self.rainPair(chance: d.rain.chance, mm: amt, units: units)
             s.dayLabel = label
             s.temp = "\(deg(d.high))°"
             s.sky = Self.capital(Weather.sky(d.sky))
             s.feels = "Low \(deg(d.low))°"
             s.today = "High \(deg(d.high))° · Low \(deg(d.low))°"
             s.rainLabel = Weather.kind(d.sky)
-            s.rain = d.rain.chance.map { "\($0)% chance" } ?? Weather.amount(d.rain.mm, units)
+            s.rain = Self.rainSummary(chance: d.rain.chance, mm: amt, units: units)
+            s.rainPrimary = pair.primary
+            s.rainSecondary = pair.secondary
             s.wind = "\(speed(d.wind)) \(windUnit)"
             s.hoursLabel = "\(label) · " + (!fh.isEmpty && fh.allSatisfy { $0.chance != nil } ? "rain chance" : "rain")
             s.hours = fh.map { .init(time: clock($0.at, twelve: twelve, hourOnly: true), temp: "\(deg($0.temp))°", rain: hourRain($0)) }
             s.more = "Hours and \(days.count) days"
         } else {
-            let kind = Weather.kind(sky)
+            let kind = Weather.kind(sky), amt = Self.effectiveAmount(rain, hasSteps: todaySteps != nil)
+            let pair = Self.rainPair(chance: rain.chance, mm: amt, units: units)
             s.temp = "\(deg(temp))°"
             s.sky = Self.capital(Weather.sky(sky))
             s.feels = feels.map { "Feels like \(deg($0))°" } ?? ""
             s.today = "High \(deg(high))° · Low \(deg(low))°"
             s.rainLabel = kind
-            s.rain = rain.chance.map { "\($0)% chance" } ?? Weather.amount(rain.mm, units)
+            s.rain = Self.rainSummary(chance: rain.chance, mm: amt, units: units)
+            s.rainPrimary = pair.primary
+            s.rainSecondary = pair.secondary
             s.wind = "\(speed(wind)) \(windUnit)" + (gust.map { ", gusts \(speed($0))" } ?? "")
             s.hoursLabel = "Next hours · " + (hours.allSatisfy { $0.chance != nil } ? "rain chance" : "rain")
             s.hours = hours.map { .init(time: clock($0.at, twelve: twelve, hourOnly: true), temp: "\(deg($0.temp))°", rain: hourRain($0)) }
-            s.more = "Next hours and \(days.count) days"
+            s.more = "Hours and \(days.count) days"
         }
         s.days = days.map { d in
-            let p = parts(d.date)
-            let rain = d.rain.chance.map { "\(Weather.kind(d.sky)) \($0)%" } ?? "\(Weather.kind(d.sky)) \(Weather.amount(d.rain.mm, units))"
-            return .init(day: "\(Weather.weekdays[p.weekday].prefix(3)) \(p.day)", sky: Self.capital(Weather.sky(d.sky)), temps: "\(deg(d.high))° / \(deg(d.low))°", more: "\(rain) · wind \(speed(d.wind)) \(windUnit)")
+            let p = parts(d.date), kind = Weather.kind(d.sky), amt = Self.effectiveAmount(d.rain, hasSteps: d.steps != nil)
+            let rainText: String
+            switch (d.rain.chance, amt) {
+            case let (c?, a?): rainText = "\(kind) \(c)% · \(Weather.amount(a, units))"
+            case let (c?, nil): rainText = "\(kind) \(c)%"
+            case let (nil, a?): rainText = "\(kind) \(Weather.amount(a, units))"
+            case (nil, nil): rainText = "\(kind) not given"
+            }
+            return .init(day: "\(Weather.weekdays[p.weekday].prefix(3)) \(p.day)", sky: Self.capital(Weather.sky(d.sky)), temps: "\(deg(d.high))° / \(deg(d.low))°", more: "\(rainText) · wind \(speed(d.wind)) \(windUnit)")
         }
         s.credit = "Data from MET Norway"
         return s
@@ -324,7 +599,7 @@ nonisolated struct WeatherCard: Codable, Equatable, Sendable {
             s += label
             if let w = Weather.sky(d.sky) { s += ", \(w)" }
             s += ", high \(deg(d.high)), low \(deg(d.low)), "
-            s += d.rain.chance.map { "\($0) percent chance of \(kind)" } ?? "\(Weather.amount(d.rain.mm, units, words: true)) of \(kind)"
+            s += Self.rainSpoken(chance: d.rain.chance, mm: Self.effectiveAmount(d.rain, hasSteps: d.steps != nil), units: units, kind: kind)
             return s + ". Wind \(speed(d.wind)) \(units == .metric ? "kilometres per hour" : "miles per hour")."
         }
         let kind = Weather.kind(sky).lowercased()
@@ -332,7 +607,7 @@ nonisolated struct WeatherCard: Codable, Equatable, Sendable {
         if let w = Weather.sky(sky) { s += ", \(w)" }
         if let f = feels { s += ", feels like \(deg(f))" }
         s += ". Today high \(deg(high)), low \(deg(low)), "
-        s += rain.chance.map { "\($0) percent chance of \(kind)" } ?? "\(Weather.amount(rain.mm, units, words: true)) of \(kind)"
+        s += Self.rainSpoken(chance: rain.chance, mm: Self.effectiveAmount(rain, hasSteps: todaySteps != nil), units: units, kind: kind)
         s += ". Wind \(speed(wind)) \(units == .metric ? "kilometres per hour" : "miles per hour")"
         if let g = gust { s += ", gusts \(speed(g))" }
         return s + "."
