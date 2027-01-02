@@ -52,6 +52,7 @@ struct ChatsView: View {
     @Query private var runs: [Automation]
     @Query(filter: #Predicate<Folder> { $0.stateName == "kept" || $0.stateName == "closed" }, sort: \Folder.created, order: .reverse) private var folders: [Folder]
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.scenePhase) private var scenePhase
     @State private var desk = FileDesk()
     @State private var words = ""
     @State private var said: SearchSaid?
@@ -76,7 +77,12 @@ struct ChatsView: View {
     @State private var sharing: Folder?
     /// The room of the line about an update, kept after its cross for as long as Chats stays open.
     @State private var newsRoom = false
-    private var updated: Bool { WhatsNew.line(WhatsNew.here, seen: app.settings.newsSeen) }
+    private var updated: Bool { WhatsNew.showsLine(WhatsNew.here, seen: app.settings.newsSeen, window: app.newsWindow, app: WhatsNew.version, now: now) }
+    private func refreshNews() {
+        let current = app.folders.now()
+        now = current
+        newsRoom = app.syncNewsWindow(now: current)
+    }
     @AccessibilityFocusState private var focusedRow: Router.ReturnMark?
     private let nearby: ((String) async -> Meanings.Near?)?
     /// `closest` stands in for what the server finds near to the words in meaning.
@@ -135,10 +141,10 @@ struct ChatsView: View {
                         if let temp = router.temporary {
                             temporaryRow(temp)
                         }
-                        YourTurnSection(list: day, board: board, now: now, limit: 3, onUndo: { msg, undo in turnUndo = YourTurnUndo(message: msg, undo: undo) }, onBanner: { mailBanner = $0 })
                         if updated || newsRoom {
-                            NewsLine(on: updated, open: { router.settingsFocus = .whatsNew; router.showSettings = true }, close: { app.settings.newsSeen = WhatsNew.seen(app.settings.newsSeen, app: WhatsNew.version) })
+                            NewsLine(on: updated, open: { router.settingsFocus = .whatsNew; router.showSettings = true }, close: { app.markNewsSeen() })
                         }
+                        YourTurnSection(list: day, board: board, now: now, limit: 3, onUndo: { msg, undo in turnUndo = YourTurnUndo(message: msg, undo: undo) }, onBanner: { mailBanner = $0 })
                         NavigationLink { AboutMeView() } label: { way("About me", "bookmark", memories.count { !$0.never }, "saved") }.plainRow()
                         let kept = (documents.map(Filed.document) + attached.map(Filed.file) + pictures.map(Filed.picture)).filter(router.there), open = kept.count { !app.locked($0.chat) }
                         NavigationLink(value: Router.Page.files) { way("Files", "folder", open, "kept", countWord: open == 0 && !kept.isEmpty ? "Locked" : nil) }.plainRow()
@@ -163,10 +169,13 @@ struct ChatsView: View {
                 .contentMargins(.bottom, typed.isEmpty ? bar : 12, for: .scrollContent)
                 .scrollDismissesKeyboard(.interactively)
                 .dayClock($now, held)
-                .onAppear { newsRoom = updated; focusReturned(proxy) }
+                .onAppear { refreshNews(); focusReturned(proxy) }
                 .onChange(of: updated) { if updated { newsRoom = true } }
                 // Under the sheet of Settings the rows may close up.
                 .onChange(of: router.showSettings) { newsRoom = updated && !router.showSettings }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active { refreshNews() }
+                }
                 .onChange(of: router.returned) { focusReturned(proxy) }
             }
             VStack(spacing: 0) {

@@ -232,7 +232,38 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     }
     /// The versions that ran on this iPhone, for the rule on What's new. Apart from `newsSeen`, which says whether the line is closed. Not in backups.
     private(set) var ran: WhatsNew.Ran
-    func keep(_ r: WhatsNew.Ran) { if r != ran { ran = r; defaults.set(r.last, forKey: "newsRan"); defaults.set(r.before, forKey: "newsBefore") } }
+    func keep(_ r: WhatsNew.Ran) { if r != ran { ran = r; defaults.set(r.last, forKey: WhatsNew.ranKey); defaults.set(r.before, forKey: WhatsNew.beforeKey) } }
+    /// Local-only expiry window for the update line on Chats. Not in backups.
+    private(set) var newsWindow: WhatsNew.Window
+    @ObservationIgnored var newsClock: () -> Date = { .now }
+    @ObservationIgnored private let newsVersion: String
+    @ObservationIgnored private let newsReleases: [WhatsNew.Release]
+    func keep(_ w: WhatsNew.Window) {
+        guard w != newsWindow else { return }
+        newsWindow = w
+        if w.isEmpty {
+            defaults.removeObject(forKey: WhatsNew.untilKey)
+            defaults.removeObject(forKey: WhatsNew.versionKey)
+        } else {
+            defaults.set(w.until, forKey: WhatsNew.untilKey)
+            defaults.set(w.version, forKey: WhatsNew.versionKey)
+        }
+    }
+    /// Syncs the local expiry window with the base `WhatsNew.line` rule without resetting an existing same-version window.
+    @discardableResult func syncNewsWindow(news: [WhatsNew.Release]? = nil, version: String? = nil, now: Date? = nil) -> Bool {
+        let shown = news ?? newsReleases
+        let currentVersion = version ?? newsVersion
+        let currentNow = now ?? newsClock()
+        let due = WhatsNew.line(shown, seen: settings.newsSeen)
+        let next = WhatsNew.window(newsWindow, due: due, app: currentVersion, now: currentNow)
+        keep(next)
+        return WhatsNew.showsLine(shown, seen: settings.newsSeen, window: next, app: currentVersion, now: currentNow)
+    }
+    /// Marks the current version's news as seen and clears the local expiry window.
+    func markNewsSeen(version: String? = nil) {
+        settings.newsSeen = WhatsNew.seen(settings.newsSeen, app: version ?? newsVersion)
+        keep(.empty)
+    }
     /// What is known of each server. What follows here without the name of a job is about the server that chats run on.
     let states: ServerStates
     var list: ModelList? { list(of: .chat) }
@@ -341,9 +372,10 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     let chatGpt: ChatGptAccounts
     @ObservationIgnored private(set) lazy var kagi: KagiSignIn = KagiSignIn(app: self, keychain: secrets.drawer)
 
-    init(store: Store, defaults: UserDefaults = .standard, secrets: Secrets = Secrets(), lock customLock: AppLock? = nil, version: String = WhatsNew.version, calendarClient: CalDavClient = .shared) {
+    init(store: Store, defaults: UserDefaults = .standard, secrets: Secrets = Secrets(), lock customLock: AppLock? = nil, version: String = WhatsNew.version, news: [WhatsNew.Release] = WhatsNew.here, now: @escaping () -> Date = { .now }, calendarClient: CalDavClient = .shared) {
         SelfHelpFaults.use(store.home.appending(path: "selfhelp.json"))
         self.store = store; self.defaults = defaults; links = FolderLinks(store.home, moving: defaults); self.secrets = secrets; connections = Connections(folder: store.home, secrets: secrets)
+        newsVersion = version; newsReleases = news; newsClock = now
         lock = customLock ?? AppLock()
         let mail = Mailboxes(folder: store.home, secrets: secrets), proton = ProtonCalendars(folder: store.home, saved: secrets.saved)
         self.mail = mail; self.proton = proton
@@ -354,7 +386,10 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         let fresh = kept.newsSeen.isEmpty && kept.servers.isEmpty
         if fresh { kept.newsSeen = version }
         settings = kept
-        ran = WhatsNew.Ran(last: defaults.string(forKey: "newsRan") ?? "", before: defaults.string(forKey: "newsBefore") ?? "")
+        ran = WhatsNew.Ran(last: defaults.string(forKey: WhatsNew.ranKey) ?? "", before: defaults.string(forKey: WhatsNew.beforeKey) ?? "")
+        let winVersion = defaults.string(forKey: WhatsNew.versionKey) ?? ""
+        let winUntil = defaults.double(forKey: WhatsNew.untilKey)
+        newsWindow = (winVersion.isEmpty || winUntil <= 0) ? .empty : WhatsNew.Window(version: winVersion, until: winUntil)
         states = ServerStates(defaults, kept.servers.map(\.url), secrets)
         chatGpt = ChatGptAccounts(secrets)
         blind = load("blind") ?? [:]; takesTools = load("tools") ?? [:]; strictTools = load("strict") ?? [:]; inWords = load("inWords") ?? [:]; nameless = load("nameless") ?? []; learned = load("learned") ?? [:]; edits = load("edits") ?? [:]
@@ -387,6 +422,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         audio.title = { [weak self] in self?.playing($0, $1) ?? $0 }
         audio.hush = { [weak self] in self?.hush($0, $1) }
         keep(WhatsNew.start(ran, app: version, fresh: fresh))
+        syncNewsWindow()
     }
 
     /// The chat stands behind the shut lock, so no list, search or tool gives anything of it but the title that Chats shows.

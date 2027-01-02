@@ -101,8 +101,14 @@ struct WhatsNewTests {
 
     // What the iPhone keeps, from the stored settings on.
 
-    private static func app(_ d: UserDefaults, _ version: String) throws -> AppModel { AppModel(store: try Store.temporary(), defaults: d, secrets: Secrets(saved: false), version: version) }
+    private static func app(_ d: UserDefaults, _ version: String, news: [WhatsNew.Release] = WhatsNew.here, now: Date = .now) throws -> AppModel {
+        AppModel(store: try Store.temporary(), defaults: d, secrets: Secrets(saved: false), version: version, news: news, now: { now })
+    }
     private static func empty() -> UserDefaults { UserDefaults(suiteName: "whats-new-\(UUID().uuidString)")! }
+    private static let sampleStart = Date(timeIntervalSince1970: 1_800_000_000)
+    private static func sampleNews(app: String) throws -> [WhatsNew.Release] {
+        WhatsNew.shown(WhatsNew.read(try Self.doc().text), app: app, phone: "iPhone")
+    }
 
     @Test func aFirstInstallHasNoNews() throws {
         let d = Self.empty()
@@ -131,5 +137,152 @@ struct WhatsNewTests {
         #expect(try Self.app(d, "2.0.0").settings.newsSeen == "", "another change does not end the line")
         app.settings.newsSeen = "2.0.0"
         #expect(try Self.app(d, "2.0.1").settings.newsSeen == "2.0.0")
+    }
+
+    @Test func windowHelpersKeepStartExpireAndResetPerVersion() throws {
+        let shown = try Self.sampleNews(app: "2.10.0")
+        let t0 = Self.sampleStart
+        let first = WhatsNew.window(.empty, due: true, app: "2.10.0", now: t0)
+        #expect(first == WhatsNew.Window(version: "2.10.0", until: t0.timeIntervalSince1970 + WhatsNew.lifetime))
+        #expect(WhatsNew.showsLine(shown, seen: "2.9.0", window: first, app: "2.10.0", now: t0))
+        #expect(WhatsNew.showsLine(shown, seen: "2.9.0", window: first, app: "2.10.0", now: t0.addingTimeInterval(WhatsNew.lifetime - 1)))
+
+        let restarted = WhatsNew.window(first, due: true, app: "2.10.0", now: t0.addingTimeInterval(2 * 86_400))
+        #expect(restarted == first)
+
+        let atExpiry = t0.addingTimeInterval(WhatsNew.lifetime)
+        #expect(!WhatsNew.showsLine(shown, seen: "2.9.0", window: first, app: "2.10.0", now: atExpiry))
+        #expect(!WhatsNew.showsLine(shown, seen: "2.9.0", window: first, app: "2.10.0", now: atExpiry.addingTimeInterval(86_400)))
+        #expect(WhatsNew.window(first, due: true, app: "2.10.0", now: atExpiry.addingTimeInterval(86_400)) == first)
+
+        let next = WhatsNew.window(first, due: true, app: "2.11.0", now: atExpiry.addingTimeInterval(86_400))
+        #expect(next == WhatsNew.Window(version: "2.11.0", until: atExpiry.addingTimeInterval(86_400).timeIntervalSince1970 + WhatsNew.lifetime))
+        #expect(WhatsNew.window(first, due: false, app: "2.10.0", now: t0) == .empty)
+        #expect(!WhatsNew.showsLine(shown, seen: "2.9.0", window: first, app: "2.11.0", now: t0))
+    }
+
+    @Test func appStartsWindowOnceKeepsItAcrossRestartsExpiresAndRenewsPerVersion() throws {
+        let d = Self.empty()
+        let news = try Self.sampleNews(app: "2.10.0")
+        let t0 = Self.sampleStart
+        let expectedUntil = t0.timeIntervalSince1970 + WhatsNew.lifetime
+
+        // Seed an older installed app that has already seen 2.8.0.
+        let initial = try Self.app(d, "2.8.0", news: try Self.sampleNews(app: "2.8.0"), now: t0)
+        initial.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Kite")]
+        #expect(initial.newsWindow == .empty)
+        #expect(d.object(forKey: WhatsNew.untilKey) == nil && d.object(forKey: WhatsNew.versionKey) == nil)
+
+        // Update to 2.10.0: starts a 7-day window once.
+        let first = try Self.app(d, "2.10.0", news: news, now: t0)
+        #expect(first.newsWindow == WhatsNew.Window(version: "2.10.0", until: expectedUntil))
+        #expect(d.double(forKey: WhatsNew.untilKey) == expectedUntil)
+        #expect(d.string(forKey: WhatsNew.versionKey) == "2.10.0")
+        #expect(first.syncNewsWindow(now: t0))
+
+        // Same-version restart 3 days later keeps the exact absolute expiry.
+        let t3 = t0.addingTimeInterval(3 * 86_400)
+        let restart = try Self.app(d, "2.10.0", news: news, now: t3)
+        #expect(restart.newsWindow == WhatsNew.Window(version: "2.10.0", until: expectedUntil))
+        #expect(d.double(forKey: WhatsNew.untilKey) == expectedUntil)
+        #expect(restart.syncNewsWindow(now: t3))
+
+        // At expiry and after a later same-version restart, the line hides and the window does not reset.
+        let t7 = t0.addingTimeInterval(WhatsNew.lifetime)
+        #expect(!restart.syncNewsWindow(now: t7))
+        let afterExpiry = try Self.app(d, "2.10.0", news: news, now: t7.addingTimeInterval(86_400))
+        #expect(afterExpiry.newsWindow == WhatsNew.Window(version: "2.10.0", until: expectedUntil))
+        #expect(!afterExpiry.syncNewsWindow(now: t7.addingTimeInterval(86_400)))
+
+        // Next version with new items starts a fresh 7-day window.
+        let t10 = t0.addingTimeInterval(10 * 86_400)
+        let nextNews = [WhatsNew.Release(version: "2.11.0", date: "10 March 2031", new: ["A brighter tail."])] + news
+        let nextApp = try Self.app(d, "2.11.0", news: nextNews, now: t10)
+        let nextUntil = t10.timeIntervalSince1970 + WhatsNew.lifetime
+        #expect(nextApp.newsWindow == WhatsNew.Window(version: "2.11.0", until: nextUntil))
+        #expect(d.double(forKey: WhatsNew.untilKey) == nextUntil)
+        #expect(d.string(forKey: WhatsNew.versionKey) == "2.11.0")
+        #expect(nextApp.syncNewsWindow(now: t10))
+    }
+
+    @Test func markNewsSeenClearsWindowAndPreventsReopen() throws {
+        let d = Self.empty()
+        let news = try Self.sampleNews(app: "2.10.0")
+        let t0 = Self.sampleStart
+        let seed = try Self.app(d, "2.8.0", news: try Self.sampleNews(app: "2.8.0"), now: t0)
+        seed.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Kite")]
+
+        let app = try Self.app(d, "2.10.0", news: news, now: t0)
+        #expect(app.syncNewsWindow(now: t0))
+        app.markNewsSeen()
+        #expect(app.settings.newsSeen == "2.10.0")
+        #expect(app.newsWindow == .empty)
+        #expect(d.object(forKey: WhatsNew.untilKey) == nil && d.object(forKey: WhatsNew.versionKey) == nil)
+        #expect(!app.syncNewsWindow(now: t0))
+
+        let reopened = try Self.app(d, "2.10.0", news: news, now: t0.addingTimeInterval(60))
+        #expect(reopened.newsWindow == .empty)
+        #expect(!reopened.syncNewsWindow(now: t0.addingTimeInterval(60)))
+    }
+
+    @Test func chatNavigationDoesNotClearLineOrWindow() throws {
+        let d = Self.empty()
+        let news = try Self.sampleNews(app: "2.10.0")
+        let t0 = Self.sampleStart
+        let seed = try Self.app(d, "2.8.0", news: try Self.sampleNews(app: "2.8.0"), now: t0)
+        seed.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Kite")]
+
+        let app = try Self.app(d, "2.10.0", news: news, now: t0)
+        let beforeWindow = app.newsWindow
+        let router = Router(app)
+        let chat = Chat(title: "Kite notes", system: "")
+        app.store.context.insert(chat)
+        try app.store.context.save()
+
+        router.open(chat)
+        #expect(!router.path.isEmpty)
+        router.path = []
+
+        #expect(app.settings.newsSeen == "2.8.0")
+        #expect(app.newsWindow == beforeWindow)
+        #expect(d.double(forKey: WhatsNew.untilKey) == beforeWindow.until)
+        #expect(d.string(forKey: WhatsNew.versionKey) == "2.10.0")
+        #expect(app.syncNewsWindow(now: t0.addingTimeInterval(3_600)))
+    }
+
+    @Test func backupRestoreDoesNotCarryExpiryWindow() async throws {
+        let encodedSettings = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(Settings())) as? [String: Any])
+        #expect(encodedSettings[WhatsNew.untilKey] == nil)
+        #expect(encodedSettings[WhatsNew.versionKey] == nil)
+
+        let t0 = Self.sampleStart
+        let sourceDefaults = Self.empty()
+        let sourceSeed = try Self.app(sourceDefaults, "2.8.0", news: try Self.sampleNews(app: "2.8.0"), now: t0)
+        sourceSeed.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Kite")]
+        let source = try Self.app(sourceDefaults, "2.10.0", news: try Self.sampleNews(app: "2.10.0"), now: t0)
+        #expect(!source.newsWindow.isEmpty)
+
+        let file = FileManager.default.temporaryDirectory.appending(path: "whats-new-backup-\(UUID().uuidString).cbk")
+        defer { try? FileManager.default.removeItem(at: file) }
+        _ = try await BackupMake.write(source, pass: "", pictures: false, to: file)
+
+        let targetDefaults = Self.empty()
+        let targetSeed = try Self.app(targetDefaults, "2.8.0", news: try Self.sampleNews(app: "2.8.0"), now: t0)
+        targetSeed.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Kite")]
+        let target = try Self.app(targetDefaults, "2.10.0", news: try Self.sampleNews(app: "2.10.0"), now: t0.addingTimeInterval(2 * 86_400))
+        let targetWindow = target.newsWindow
+        #expect(targetWindow != source.newsWindow)
+
+        _ = try await BackupRestore.run(target, file, pass: "")
+        #expect(target.newsWindow == targetWindow)
+        #expect(targetDefaults.double(forKey: WhatsNew.untilKey) == targetWindow.until)
+        #expect(targetDefaults.string(forKey: WhatsNew.versionKey) == targetWindow.version)
+
+        let cleanDefaults = Self.empty()
+        let clean = try Self.app(cleanDefaults, "2.10.0", news: try Self.sampleNews(app: "2.10.0"), now: t0)
+        #expect(clean.newsWindow == .empty)
+        _ = try await BackupRestore.run(clean, file, pass: "")
+        #expect(clean.newsWindow == .empty)
+        #expect(cleanDefaults.object(forKey: WhatsNew.untilKey) == nil && cleanDefaults.object(forKey: WhatsNew.versionKey) == nil)
     }
 }

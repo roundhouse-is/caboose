@@ -64,7 +64,7 @@ struct WhatsNewPage: View {
         .settingsPage(WhatsNew.title)
         .onAppear {
             if was == nil { was = app.ran.before }
-            app.settings.newsSeen = WhatsNew.seen(app.settings.newsSeen, app: WhatsNew.version)
+            app.markNewsSeen()
             app.keep(.init(last: app.ran.last, before: ""))
         }
     }

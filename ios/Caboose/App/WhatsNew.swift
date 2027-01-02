@@ -16,7 +16,22 @@ nonisolated enum WhatsNew {
     static let small = "Small repairs. Nothing works differently."
     /// The last version that did not keep what was seen. An app that kept nothing had this one or an older one, and nothing on the iPhone says which.
     static let lastSilent = "0.18.1"
+    /// How long the line on Chats stays shown after it first appears for a version.
+    static let lifetime: TimeInterval = 7 * 86_400
+    static let ranKey = "newsRan"
+    static let beforeKey = "newsBefore"
+    static let untilKey = "newsUntil"
+    static let versionKey = "newsVersion"
     private static let phones = ["Android", "iPhone"]
+
+    /// Local-only expiry window for the update line on Chats: the version it belongs to and its expiry in epoch seconds.
+    struct Window: Equatable {
+        let version: String
+        let until: TimeInterval
+
+        static let empty = Window(version: "", until: 0)
+        var isEmpty: Bool { version.isEmpty || until <= 0 }
+    }
 
     /// Every version in the file, in its order. A heading that is no version ends the one before it, and what stands under it is left out.
     static func read(_ text: String) -> [Release] {
@@ -50,6 +65,18 @@ nonisolated enum WhatsNew {
 
     /// Whether Chats says that the app was updated. `seen` is the last version whose news was seen, empty for an app that kept none.
     static func line(_ shown: [Release], seen: String) -> Bool { shown.contains { !$0.new.isEmpty && after($0.version, seen.isEmpty ? lastSilent : seen) } }
+
+    /// Keeps the existing absolute expiry on same-version restarts, starts a new 7-day window when the version changes and `due`, and clears it when not due.
+    static func window(_ current: Window, due: Bool, app: String, now: Date) -> Window {
+        guard due else { return .empty }
+        if current.version == app, current.until > 0 { return current }
+        return Window(version: app, until: now.timeIntervalSince1970 + lifetime)
+    }
+
+    /// Whether Chats shows the update line right now: base rule is due, stored window belongs to `app`, and `now` is before expiry.
+    static func showsLine(_ shown: [Release], seen: String, window: Window, app: String, now: Date) -> Bool {
+        line(shown, seen: seen) && window.version == app && now.timeIntervalSince1970 < window.until
+    }
 
     /// What is kept as seen when the news of `app` is. An older app than the kept one changes nothing, so a closed line stays closed when the newer one is back.
     static func seen(_ kept: String, app: String) -> String { kept.isEmpty || after(app, kept) ? app : kept }
