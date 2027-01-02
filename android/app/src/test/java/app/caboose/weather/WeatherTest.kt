@@ -1,12 +1,16 @@
 package app.caboose.weather
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.double
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -28,6 +32,11 @@ class WeatherTest {
     private val cases by lazy { v["cases"]!!.jsonArray.map { it.jsonObject } }
     private val focusCases by lazy { v["focusCases"]!!.jsonArray.map { it.jsonObject } }
     private val dayArgs by lazy { v["dayArgs"]!!.jsonArray.map { it.jsonObject } }
+    private val rainStates by lazy { v["rainStates"]!!.jsonArray.map { it.jsonObject } }
+    private val timelineCases by lazy { v["timelineCases"]!!.jsonArray.map { it.jsonObject } }
+    private val legacyCards by lazy { v["legacyCards"]!!.jsonArray.map { it.jsonObject } }
+    private fun JsonObject.nd(k: String) = (this[k] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.doubleOrNull
+    private fun JsonObject.ni(k: String) = (this[k] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.intOrNull
 
     private fun read(c: JsonObject, focus: LocalDate? = c.ns("focus")?.let(LocalDate::parse)) = Met.read(
         text(c.s("file")), Instant.parse(c.s("now")), ZoneId.of(c.s("zone")),
@@ -86,7 +95,7 @@ class WeatherTest {
         val c = focusCases.first()
         val seen = Instant.parse(c.s("now"))
         val card = read(c).let { it.copy(days = it.days.map { d -> if (d.date == it.focus) d.copy(sky = null) else d }) }
-        assertEquals("Weather for Ostrelde, as of 10:02. Tomorrow, high 6, low -1, 20 percent chance of rain. Wind 14 kilometres per hour.", WeatherWords.spoken(card, seen))
+        assertEquals("Weather for Ostrelde, as of 10:02. Tomorrow, high 6, low -1, 20 percent chance, 0 millimetres of rain. Wind 14 kilometres per hour.", WeatherWords.spoken(card, seen))
     }
 
     @Test fun focusCardLinesUseTheDayLabel() {
@@ -164,4 +173,151 @@ class WeatherTest {
     }
 
     @Test fun anUnknownSkyHasNoWords() = assertNull(Sky.words("thundersnowstorm_day"))
+
+    @Test fun rainStatesMatchSharedVectors() = rainStates.forEach { c ->
+        val name = c.s("name")
+        val units = Units.valueOf(c.s("units").uppercase())
+        val legacy = c["legacyNoSteps"]!!.jsonPrimitive.boolean
+        val stepList = if (legacy) emptyList() else listOf(WeatherCard.Step(at = 0L, span = 1, temp = 4.0, sky = c.s("sky"), chance = c.ni("chance"), mm = c.nd("amountMm")))
+        val day = WeatherCard.Day(
+            date = "2026-12-21",
+            high = 6.0,
+            low = 1.0,
+            sky = c.s("sky"),
+            chance = c.ni("chance"),
+            mm = c["mm"]!!.jsonPrimitive.double,
+            amountMm = c.nd("amountMm"),
+            steps = stepList,
+        )
+        val mm = WeatherWords.effectiveMm(day)
+        assertEquals(name, c.s("summary"), WeatherWords.rainSummary(day.chance, mm, units))
+        assertEquals(name, c.s("compact"), WeatherWords.rainCompact(day.chance, mm, units))
+        assertEquals(name, c.s("spoken"), WeatherWords.rainSpoken(day.chance, mm, units, WeatherWords.rainKind(day.sky).lowercase()))
+    }
+
+    @Test fun timelineCasesMatchSharedVectors() = timelineCases.forEach { c ->
+        val name = c.s("name")
+        val zone = ZoneId.of(c.s("zone"))
+        val json = c.ns("file")?.let(::text) ?: JsonObject(mapOf("properties" to JsonObject(mapOf("timeseries" to c["data"]!!)))).toString()
+        val card = Met.read(
+            json,
+            Instant.parse(c.s("now")),
+            zone,
+            Place(c.s("place"), c.s("region"), c["near"]!!.jsonPrimitive.boolean),
+            Units.valueOf(c.s("units").uppercase()),
+        )
+        c.ns("todayRainSummary")?.let { want ->
+            assertEquals(name, want, WeatherWords.rainSummary(card.today.chance, WeatherWords.effectiveMm(card.today), card.units))
+        }
+        if (c.containsKey("todayChance")) assertEquals(name, c.ni("todayChance"), card.today.chance)
+        if (c.containsKey("todayAmountMm")) assertEquals(name, c.nd("todayAmountMm"), card.today.amountMm)
+        val targetDate = c.s("day")
+        val day = if (card.today.date == targetDate) card.today else card.days.first { it.date == targetDate }
+        val expectedCadence = WeatherWords.Cadence.valueOf(c.s("cadence").uppercase())
+        assertEquals(name, expectedCadence, WeatherWords.cadence(day.steps))
+        assertEquals(name, c.s("header"), WeatherWords.timelineHeader(day))
+        assertEquals(name, c.s("headerSpoken"), WeatherWords.timelineHeaderSpoken(day))
+        assertEquals(name, c["stepCount"]!!.jsonPrimitive.int, day.steps.size)
+        assertEquals(name, c["hourlyCount"]!!.jsonPrimitive.int, day.steps.count { it.span == 1 })
+        assertEquals(name, c["sixHourCount"]!!.jsonPrimitive.int, day.steps.count { it.span == 6 })
+        val win = WeatherWords.dayWindow(day.steps, zone, showAll = false)
+        assertEquals(name, c["windowCount"]!!.jsonPrimitive.int, win.hourly.size + win.sixHour.size)
+        assertEquals(name, c["truncated"]!!.jsonPrimitive.boolean, win.truncated)
+        assertEquals(name, c["showCollapseFooter"]!!.jsonPrimitive.boolean, win.showCollapseFooter)
+        c.ns("windowFirst24")?.let { assertEquals(name, it, WeatherWords.stepTime(win.hourly.first(), zone, true)) }
+        c.ns("windowLast24")?.let { assertEquals(name, it, WeatherWords.stepTime(win.hourly.last(), zone, true)) }
+        if (win.truncated) assertEquals(name, c.s("showAllLabel"), "Show all ${win.totalHourly} hours")
+        else assertNull(name, c.ns("showAllLabel"))
+        assertEquals(name, c.ns("divider24"), WeatherWords.sixHourDivider(day.steps, zone, true))
+        assertEquals(name, c.ns("divider12"), WeatherWords.sixHourDivider(day.steps, zone, false))
+        val first6 = day.steps.firstOrNull { it.span == 6 }
+        val last6 = day.steps.lastOrNull { it.span == 6 }
+        assertEquals(name, c.ns("first6hRange24"), first6?.let { WeatherWords.stepTime(it, zone, true) })
+        assertEquals(name, c.ns("first6hRange12"), first6?.let { WeatherWords.stepTime(it, zone, false) })
+        assertEquals(name, c.ns("last6hRange24"), last6?.let { WeatherWords.stepTime(it, zone, true) })
+        assertEquals(name, c.ns("last6hRange12"), last6?.let { WeatherWords.stepTime(it, zone, false) })
+        if (c.containsKey("first6hHigh")) assertEquals(name, c.nd("first6hHigh")!!, first6!!.high!!, 0.001)
+        if (c.containsKey("first6hLow")) assertEquals(name, c.nd("first6hLow")!!, first6!!.low!!, 0.001)
+        assertEquals(name, c.ni("chance"), day.chance)
+        val wantAmt = c.nd("amountMm")
+        if (wantAmt == null) assertNull(name, day.amountMm) else assertEquals(name, wantAmt, day.amountMm!!, 0.001)
+        val wantGust = c.nd("gust")
+        if (wantGust == null) assertNull(name, day.gust) else assertEquals(name, wantGust, day.gust!!, 0.001)
+        c.ns("dayRainSummary")?.let { want ->
+            assertEquals(name, want, WeatherWords.rainSummary(day.chance, WeatherWords.effectiveMm(day), card.units))
+        }
+    }
+
+    @Test fun legacySavedCardsDecodeAndGuardAmount() = legacyCards.forEach { c ->
+        val name = c.s("name")
+        val seen = Instant.parse(c.s("seen"))
+        val loaded = Json.decodeFromString<WeatherCard>(c["cardJson"]!!.jsonObject.toString())
+        val want = c["expected"]!!.jsonObject
+        assertNull(name, loaded.today.amountMm)
+        assertNull(name, loaded.today.gust)
+        assertEquals(name, want["hasSteps"]!!.jsonPrimitive.boolean, loaded.days.any { it.steps.isNotEmpty() })
+        val lines = WeatherWords.card(loaded, seen)
+        assertEquals(name, want.s("rain"), lines.rain)
+        assertEquals(name, want.s("more"), lines.more)
+        assertEquals(name, want.s("dayMore"), lines.days.first().more)
+        assertEquals(name, want.s("spoken"), WeatherWords.spoken(loaded, seen))
+    }
+
+    @Test fun barScalingRespectsFloorsAndDryWeeks() {
+        assertEquals(0f, WeatherWords.rainFill(0, 0.0, useChance = true, maxMm = 0.0, floorMm = 5.0), 0.001f)
+        assertEquals(0f, WeatherWords.rainFill(null, 0.0, useChance = false, maxMm = 0.0, floorMm = 5.0), 0.001f)
+        assertEquals(0.4f, WeatherWords.rainFill(null, 2.0, useChance = false, maxMm = 2.0, floorMm = 5.0), 0.001f)
+        assertEquals(0.5f, WeatherWords.rainFill(null, 0.5, useChance = false, maxMm = 0.5, floorMm = 1.0), 0.001f)
+        assertEquals(0.5f, WeatherWords.rainFill(null, 1.5, useChance = false, maxMm = 1.5, floorMm = 3.0), 0.001f)
+        assertEquals(20.0, WeatherWords.windScale(listOf(1.5, 2.0), Units.METRIC), 0.001)
+        assertEquals(12.0, WeatherWords.windScale(listOf(1.5, 2.0), Units.US), 0.001)
+        assertEquals(30.0, WeatherWords.windScale(listOf(3.9, 8.3), Units.METRIC), 0.001)
+        assertEquals(0.44f to 0.56f, WeatherWords.barRange(2.0, 2.0, 2.0, 2.0))
+    }
+
+    @Test fun stepAndDaySpokenLinesNameActiveMetricOnly() {
+        val zone = ZoneId.of("Europe/Oslo")
+        val t = Instant.parse("2026-12-23T06:00:00Z").toEpochMilli()
+        val six = WeatherCard.Step(at = t, span = 6, temp = 1.8, high = 2.6, low = 0.1, sky = "lightrain", chance = 40, mm = 0.5, wind = 3.9, gust = 7.0)
+        assertEquals("07:00 to 13:00, light rain, 2 degrees, range 0 to 3.", WeatherWords.stepSpoken(six, zone, true, WeatherWords.Metric.TEMP, Units.METRIC))
+        assertEquals("07:00 to 13:00, light rain, 40 percent chance, 0.5 millimetres.", WeatherWords.stepSpoken(six, zone, true, WeatherWords.Metric.RAIN, Units.METRIC))
+        assertEquals("07:00 to 13:00, light rain, wind 14 kilometres per hour, gusts 25.", WeatherWords.stepSpoken(six, zone, true, WeatherWords.Metric.WIND, Units.METRIC))
+        assertEquals("7 AM to 1 PM, light rain, 2 degrees, range 0 to 3.", WeatherWords.stepSpoken(six, zone, false, WeatherWords.Metric.TEMP, Units.METRIC))
+        val day = WeatherCard.Day("2026-12-23", 6.0, -1.0, "partlycloudy", chance = 20, mm = 0.0, wind = 3.9, amountMm = 0.2, gust = 6.1, steps = listOf(six))
+        assertEquals("Wednesday 23 December, partly cloudy, high 6, low -1, every 6 hours.", WeatherWords.dayRowSpoken(day, WeatherWords.Metric.TEMP, Units.METRIC, hasSteps = true))
+        assertEquals("Wednesday 23 December, rain 20 percent chance, 0.2 millimetres, every 6 hours.", WeatherWords.dayRowSpoken(day, WeatherWords.Metric.RAIN, Units.METRIC, hasSteps = true))
+        assertEquals("Wednesday 23 December, wind 14 kilometres per hour, gusts 22, every 6 hours.", WeatherWords.dayRowSpoken(day, WeatherWords.Metric.WIND, Units.METRIC, hasSteps = true))
+        assertEquals("Wednesday 23 December, partly cloudy, high 6, low -1.", WeatherWords.dayRowSpoken(day.copy(steps = emptyList()), WeatherWords.Metric.TEMP, Units.METRIC, hasSteps = false))
+    }
+
+    @Test fun dayWindowFallsBackToFirstEightWhenNoStepAtOrAfterSix() {
+        val zone = ZoneId.of("UTC")
+        val early = (0..9).map { h -> WeatherCard.Step(Instant.parse("2026-12-22T${"%02d".format(h)}:00:00Z").toEpochMilli(), 1, h.toDouble()) }
+        val w = WeatherWords.dayWindow(early, zone, showAll = false)
+        assertEquals(8, w.hourly.size)
+        assertTrue(w.truncated)
+        val nightOnly = (0..8).map { h -> WeatherCard.Step(Instant.parse("2026-12-22T0${h % 6}:0${h / 6}:00Z").toEpochMilli(), 1, h.toDouble()) }
+        val nw = WeatherWords.dayWindow(nightOnly, zone, showAll = false)
+        assertEquals("00:00", WeatherWords.stepTime(nw.hourly.first(), zone, true))
+        assertEquals(8, nw.hourly.size)
+        assertTrue(nw.truncated)
+        val shortDay = early.take(8)
+        val sw = WeatherWords.dayWindow(shortDay, zone, showAll = false)
+        assertEquals(8, sw.hourly.size)
+        assertTrue(!sw.truncated)
+        assertTrue(!sw.showCollapseFooter)
+    }
+
+    @Test fun anOldSavedCardWithoutNewStepFieldsStillLoads() {
+        val card = read(cases.first())
+        val raw = Json.encodeToJsonElement(WeatherCard.serializer(), card).jsonObject
+        val strippedDays = JsonArray(raw["days"]!!.jsonArray.map { el -> JsonObject(el.jsonObject - setOf("amountMm", "gust", "steps")) })
+        val saved = JsonObject(raw + ("today" to JsonObject(raw["today"]!!.jsonObject - setOf("amountMm", "gust", "steps"))) + ("days" to strippedDays))
+        val loaded = Json.decodeFromString<WeatherCard>(saved.toString())
+        assertNull(loaded.today.amountMm)
+        assertNull(loaded.today.gust)
+        assertTrue(loaded.today.steps.isEmpty())
+        assertTrue(loaded.days.all { it.amountMm == null && it.gust == null && it.steps.isEmpty() })
+        assertEquals("70% chance", WeatherWords.card(loaded, Instant.parse(cases.first().s("now"))).rain)
+    }
 }

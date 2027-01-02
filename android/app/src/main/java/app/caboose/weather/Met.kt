@@ -63,8 +63,32 @@ enum class Units {
     val focusHours: List<Hour> = emptyList(),
 ) {
     @Serializable data class Now(val temp: Double, val feels: Double? = null, val sky: String? = null, val wind: Double, val gust: Double? = null)
-    /** [chance] in percent where MET gives one, else [mm]. */
-    @Serializable data class Day(val date: String, val high: Double, val low: Double, val sky: String? = null, val chance: Int? = null, val mm: Double = 0.0, val wind: Double = 0.0)
+    /** One forecast block: [span] is 1 for next_1_hours or 6 for next_6_hours. Temperatures in °C, speeds in m/s. */
+    @Serializable data class Step(
+        val at: Long,
+        val span: Int = 1,
+        val temp: Double,
+        val high: Double? = null,
+        val low: Double? = null,
+        val sky: String? = null,
+        val chance: Int? = null,
+        val mm: Double? = null,
+        val wind: Double? = null,
+        val gust: Double? = null,
+    )
+    /** [chance] in percent where MET gives one, else [mm]. [amountMm] keeps true rain total even when [chance] exists. */
+    @Serializable data class Day(
+        val date: String,
+        val high: Double,
+        val low: Double,
+        val sky: String? = null,
+        val chance: Int? = null,
+        val mm: Double = 0.0,
+        val wind: Double = 0.0,
+        val amountMm: Double? = null,
+        val gust: Double? = null,
+        val steps: List<Step> = emptyList(),
+    )
     @Serializable data class Hour(val at: Long, val temp: Double, val sky: String? = null, val chance: Int? = null, val mm: Double = 0.0)
 }
 
@@ -128,20 +152,55 @@ object Met {
     private const val WET_CHANCE = 50.0; private const val WET_MM = 0.5; private const val WET_LEAST = 0.2
 
     private fun day(d: LocalDate, es: List<Entry>, zone: ZoneId): WeatherCard.Day? {
-        val temps = es.mapNotNull { it.temp } + es.flatMap { listOfNotNull(it.n6?.max, it.n6?.min) }
+        val sorted = es.sortedBy { it.t }
+        val temps = sorted.mapNotNull { it.temp } + sorted.flatMap { listOfNotNull(it.n6?.max, it.n6?.min) }
         if (temps.isEmpty()) return null
-        val noon = es.sortedWith(compareBy<Entry> { abs(it.t.atZone(zone).hour - 12) }.thenBy { it.t })
+        val noon = sorted.sortedWith(compareBy<Entry> { abs(it.t.atZone(zone).hour - 12) }.thenBy { it.t })
         val sky = noon.firstNotNullOfOrNull { it.n6?.sky } ?: noon.firstNotNullOfOrNull { it.n1?.sky } ?: noon.firstNotNullOfOrNull { it.n12?.sky }
-        val chances = es.mapNotNull { it.chance }
+        val chances = sorted.mapNotNull { it.chance }
         var mm = 0.0
+        var hasMm = false
         var until: Instant? = null
-        for (e in es) {
+        for (e in sorted) {
             if (until != null && e.t < until) continue
             val n1 = e.n1?.mm; val n6 = e.n6?.mm
-            if (e.n1 != null && n1 != null) { mm += n1; until = e.t.plus(1, ChronoUnit.HOURS) }
-            else if (e.n6 != null && n6 != null) { mm += n6; until = e.t.plus(6, ChronoUnit.HOURS) }
+            if (e.n1 != null && n1 != null) { mm += n1; hasMm = true; until = e.t.plus(1, ChronoUnit.HOURS) }
+            else if (e.n6 != null && n6 != null) { mm += n6; hasMm = true; until = e.t.plus(6, ChronoUnit.HOURS) }
         }
-        return WeatherCard.Day(d.toString(), temps.max(), temps.min(), sky, chances.maxOrNull()?.let(Units::up), if (chances.isEmpty()) mm else 0.0, es.mapNotNull { it.wind }.maxOrNull() ?: 0.0)
+        val steps = sorted.mapNotNull { e ->
+            val (span, part) = when {
+                e.n1 != null -> 1 to e.n1
+                e.n6 != null -> 6 to e.n6
+                else -> return@mapNotNull null
+            }
+            val temp = e.temp ?: return@mapNotNull null
+            WeatherCard.Step(
+                at = e.t.toEpochMilli(),
+                span = span,
+                temp = temp,
+                high = if (span == 6) part.max else null,
+                low = if (span == 6) part.min else null,
+                sky = part.sky,
+                chance = part.chance?.let(Units::up),
+                mm = part.mm,
+                wind = e.wind,
+                gust = e.gust,
+            )
+        }
+        val amountMm = if (hasMm) mm else null
+        val gust = sorted.mapNotNull { it.gust }.maxOrNull()
+        return WeatherCard.Day(
+            date = d.toString(),
+            high = temps.max(),
+            low = temps.min(),
+            sky = sky,
+            chance = chances.maxOrNull()?.let(Units::up),
+            mm = if (chances.isEmpty()) mm else 0.0,
+            wind = sorted.mapNotNull { it.wind }.maxOrNull() ?: 0.0,
+            amountMm = amountMm,
+            gust = gust,
+            steps = steps,
+        )
     }
 
     private fun entry(o: JsonObject): Entry? {

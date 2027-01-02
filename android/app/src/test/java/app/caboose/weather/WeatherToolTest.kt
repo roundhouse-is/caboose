@@ -109,6 +109,7 @@ class WeatherToolTest {
         val (text, card) = ask("Ostrelde", metOk, day = "tomorrow")
         assertEquals("2026-12-22", card?.focus)
         assertEquals(24, card?.focusHours?.size)
+        assertEquals(24, WeatherWords.focusDay(card!!)?.steps?.size)
         assertEquals(plainText, text)
     }
 

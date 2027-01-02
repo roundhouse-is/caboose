@@ -262,7 +262,7 @@
     "feels": "Feels like 1°",
     "today": "High 6° · Low 1°",
     "rainLabel": "Rain",
-    "rain": "70% chance",
+    "rain": "70% chance · 1.2 mm",
     "wind": "14 km/h, gusts 25",
     "hoursLabel": "Next hours · rain chance",
     "hours": [
@@ -302,44 +302,44 @@
       "day": "Tue 22",
       "sky": "Cloudy",
       "temps": "6° / -1°",
-      "more": "Rain 20% · wind 14 km/h"
+      "more": "Rain 20% · 0 mm · wind 14 km/h"
      },
      {
       "day": "Wed 23",
       "sky": "Light rain",
       "temps": "2° / -1°",
-      "more": "Rain 20% · wind 14 km/h"
+      "more": "Rain 20% · 4 mm · wind 14 km/h"
      },
      {
       "day": "Thu 24",
       "sky": "Cloudy",
       "temps": "3° / -2°",
-      "more": "Rain 60% · wind 26 km/h"
+      "more": "Rain 60% · 4 mm · wind 26 km/h"
      },
      {
       "day": "Fri 25",
       "sky": "Snow showers",
       "temps": "1° / -4°",
-      "more": "Snow 0% · wind 8 km/h"
+      "more": "Snow 0% · 4 mm · wind 8 km/h"
      },
      {
       "day": "Sat 26",
       "sky": "Fair",
       "temps": "2° / -5°",
-      "more": "Rain 10% · wind 11 km/h"
+      "more": "Rain 10% · 4 mm · wind 11 km/h"
      },
      {
       "day": "Sun 27",
       "sky": "Partly cloudy",
       "temps": "3° / -2°",
-      "more": "Rain 80% · wind 30 km/h"
+      "more": "Rain 80% · 4 mm · wind 30 km/h"
      }
     ],
-    "more": "Next hours and 6 days",
+    "more": "Hours and 6 days",
     "credit": "Data from MET Norway",
     "dayLabel": "Today"
    },
-   "spoken": "Weather for Ostrelde, as of 10:02. 4 degrees, light rain, feels like 1. Today high 6, low 1, 70 percent chance of rain. Wind 14 kilometres per hour, gusts 25."
+   "spoken": "Weather for Ostrelde, as of 10:02. 4 degrees, light rain, feels like 1. Today high 6, low 1, 70 percent chance, 1.2 millimetres of rain. Wind 14 kilometres per hour, gusts 25."
   },
   {
    "name": "outside the Nordic area in US units, late evening, so today is one hour",
@@ -432,7 +432,7 @@
       "more": "Rain 0.31 in · wind 14 mph"
      }
     ],
-    "more": "Next hours and 6 days",
+    "more": "Hours and 6 days",
     "credit": "Data from MET Norway",
     "dayLabel": "Today"
    },
@@ -457,7 +457,7 @@
     "feels": "Feels like -6°",
     "today": "High 1° · Low -2°",
     "rainLabel": "Snow",
-    "rain": "90% chance",
+    "rain": "90% chance · 3.6 mm",
     "wind": "20 mph, gusts 34",
     "hoursLabel": "Next hours · rain chance",
     "hours": [
@@ -497,44 +497,44 @@
       "day": "Tue 22",
       "sky": "Heavy snow",
       "temps": "1° / -2°",
-      "more": "Snow 10% · wind 13 mph"
+      "more": "Snow 10% · 0 mm · wind 13 mph"
      },
      {
       "day": "Wed 23",
       "sky": "Light snow showers and thunder",
       "temps": "1° / -3°",
-      "more": "Snow 50% · wind 13 mph"
+      "more": "Snow 50% · 6 mm · wind 13 mph"
      },
      {
       "day": "Thu 24",
       "sky": "Fog",
       "temps": "1° / -3°",
-      "more": "Rain 50% · wind 13 mph"
+      "more": "Rain 50% · 6 mm · wind 13 mph"
      },
      {
       "day": "Fri 25",
       "sky": "Sleet",
       "temps": "1° / -3°",
-      "more": "Rain 50% · wind 13 mph"
+      "more": "Rain 50% · 6 mm · wind 13 mph"
      },
      {
       "day": "Sat 26",
       "sky": "Light snow showers and thunder",
       "temps": "1° / -3°",
-      "more": "Snow 50% · wind 13 mph"
+      "more": "Snow 50% · 6 mm · wind 13 mph"
      },
      {
       "day": "Sun 27",
       "sky": "Fog",
       "temps": "1° / -3°",
-      "more": "Rain 50% · wind 13 mph"
+      "more": "Rain 50% · 6 mm · wind 13 mph"
      }
     ],
-    "more": "Next hours and 6 days",
+    "more": "Hours and 6 days",
     "credit": "Data from MET Norway",
     "dayLabel": "Today"
    },
-   "spoken": "Weather where you are, as of Monday 21 December, 06:40. -1 degrees, light snow, feels like -6. Today high 1, low -2, 90 percent chance of snow. Wind 20 miles per hour, gusts 34."
+   "spoken": "Weather where you are, as of Monday 21 December, 06:40. -1 degrees, light snow, feels like -6. Today high 1, low -2, 90 percent chance, 3.6 millimetres of snow. Wind 20 miles per hour, gusts 34."
   },
   {
    "name": "the position with its name",
@@ -554,7 +554,7 @@
     "feels": "Feels like 1°",
     "today": "High 6° · Low 1°",
     "rainLabel": "Rain",
-    "rain": "70% chance",
+    "rain": "70% chance · 1.2 mm",
     "wind": "9 mph, gusts 16",
     "hoursLabel": "Next hours · rain chance",
     "hours": [
@@ -594,51 +594,287 @@
       "day": "Tue 22",
       "sky": "Cloudy",
       "temps": "6° / -1°",
-      "more": "Rain 20% · wind 9 mph"
+      "more": "Rain 20% · 0 mm · wind 9 mph"
      },
      {
       "day": "Wed 23",
       "sky": "Light rain",
       "temps": "2° / -1°",
-      "more": "Rain 20% · wind 9 mph"
+      "more": "Rain 20% · 4 mm · wind 9 mph"
      },
      {
       "day": "Thu 24",
       "sky": "Cloudy",
       "temps": "3° / -2°",
-      "more": "Rain 60% · wind 16 mph"
+      "more": "Rain 60% · 4 mm · wind 16 mph"
      },
      {
       "day": "Fri 25",
       "sky": "Snow showers",
       "temps": "1° / -4°",
-      "more": "Snow 0% · wind 5 mph"
+      "more": "Snow 0% · 4 mm · wind 5 mph"
      },
      {
       "day": "Sat 26",
       "sky": "Fair",
       "temps": "2° / -5°",
-      "more": "Rain 10% · wind 7 mph"
+      "more": "Rain 10% · 4 mm · wind 7 mph"
      },
      {
       "day": "Sun 27",
       "sky": "Partly cloudy",
       "temps": "3° / -2°",
-      "more": "Rain 80% · wind 19 mph"
+      "more": "Rain 80% · 4 mm · wind 19 mph"
      }
     ],
-    "more": "Next hours and 6 days",
+    "more": "Hours and 6 days",
     "credit": "Data from MET Norway",
     "dayLabel": "Today"
    },
-   "spoken": "Weather for Ostrelde, as of 10:02. 4 degrees, light rain, feels like 1. Today high 6, low 1, 70 percent chance of rain. Wind 9 miles per hour, gusts 16."
+   "spoken": "Weather for Ostrelde, as of 10:02. 4 degrees, light rain, feels like 1. Today high 6, low 1, 70 percent chance, 1.2 millimetres of rain. Wind 9 miles per hour, gusts 16."
   }
  ],
  "wet": [
-  {"name": "the amount decides where no chance is given", "day": "2027-04-13", "zone": "Europe/Oslo", "hours": [10, 11], "data": [{"time": "2027-04-13T07:00:00Z", "data": {"instant": {"details": {"air_temperature": 6}}, "next_1_hours": {"summary": {"symbol_code": "rain"}, "details": {"precipitation_amount": 0.4}}}}, {"time": "2027-04-13T08:00:00Z", "data": {"instant": {"details": {"air_temperature": 6}}, "next_1_hours": {"summary": {"symbol_code": "rain"}, "details": {"precipitation_amount": 0.5}}}}, {"time": "2027-04-13T09:00:00Z", "data": {"instant": {"details": {"air_temperature": 6}}, "next_1_hours": {"summary": {"symbol_code": "rain"}, "details": {"precipitation_amount": 1.5}}}}, {"time": "2027-04-13T10:00:00Z", "data": {"instant": {"details": {"air_temperature": 6}}, "next_1_hours": {"summary": {"symbol_code": "rain"}, "details": {"precipitation_amount": 0}}}}]},
-  {"name": "a chance under one half is no rain", "day": "2027-04-13", "zone": "Europe/Oslo", "hours": [12], "data": [{"time": "2027-04-13T09:00:00Z", "data": {"instant": {"details": {"air_temperature": 6}}, "next_1_hours": {"summary": {"symbol_code": "rain"}, "details": {"precipitation_amount": 0.9, "probability_of_precipitation": 49}}}}, {"time": "2027-04-13T10:00:00Z", "data": {"instant": {"details": {"air_temperature": 6}}, "next_1_hours": {"summary": {"symbol_code": "rain"}, "details": {"precipitation_amount": 0.9, "probability_of_precipitation": 50}}}}, {"time": "2027-04-13T11:00:00Z", "data": {"instant": {"details": {"air_temperature": 6}}, "next_1_hours": {"summary": {"symbol_code": "rain"}, "details": {"precipitation_amount": 0.1, "probability_of_precipitation": 80}}}}]},
-  {"name": "an hour is of the day where the place is", "day": "2027-04-13", "zone": "Asia/Tokyo", "hours": [0], "data": [{"time": "2027-04-12T14:00:00Z", "data": {"instant": {"details": {"air_temperature": 6}}, "next_1_hours": {"summary": {"symbol_code": "rain"}, "details": {"precipitation_amount": 2}}}}, {"time": "2027-04-12T15:00:00Z", "data": {"instant": {"details": {"air_temperature": 6}}, "next_1_hours": {"summary": {"symbol_code": "rain"}, "details": {"precipitation_amount": 2}}}}, {"time": "2027-04-13T15:00:00Z", "data": {"instant": {"details": {"air_temperature": 6}}, "next_1_hours": {"summary": {"symbol_code": "rain"}, "details": {"precipitation_amount": 2}}}}]},
-  {"name": "past the hours of the forecast nothing is said", "day": "2027-04-14", "zone": "Europe/Oslo", "hours": [], "data": [{"time": "2027-04-14T06:00:00Z", "data": {"instant": {"details": {"air_temperature": 6}}, "next_6_hours": {"summary": {"symbol_code": "rain"}, "details": {"precipitation_amount": 9}}}}]}
+  {
+   "name": "the amount decides where no chance is given",
+   "day": "2027-04-13",
+   "zone": "Europe/Oslo",
+   "hours": [
+    10,
+    11
+   ],
+   "data": [
+    {
+     "time": "2027-04-13T07:00:00Z",
+     "data": {
+      "instant": {
+       "details": {
+        "air_temperature": 6
+       }
+      },
+      "next_1_hours": {
+       "summary": {
+        "symbol_code": "rain"
+       },
+       "details": {
+        "precipitation_amount": 0.4
+       }
+      }
+     }
+    },
+    {
+     "time": "2027-04-13T08:00:00Z",
+     "data": {
+      "instant": {
+       "details": {
+        "air_temperature": 6
+       }
+      },
+      "next_1_hours": {
+       "summary": {
+        "symbol_code": "rain"
+       },
+       "details": {
+        "precipitation_amount": 0.5
+       }
+      }
+     }
+    },
+    {
+     "time": "2027-04-13T09:00:00Z",
+     "data": {
+      "instant": {
+       "details": {
+        "air_temperature": 6
+       }
+      },
+      "next_1_hours": {
+       "summary": {
+        "symbol_code": "rain"
+       },
+       "details": {
+        "precipitation_amount": 1.5
+       }
+      }
+     }
+    },
+    {
+     "time": "2027-04-13T10:00:00Z",
+     "data": {
+      "instant": {
+       "details": {
+        "air_temperature": 6
+       }
+      },
+      "next_1_hours": {
+       "summary": {
+        "symbol_code": "rain"
+       },
+       "details": {
+        "precipitation_amount": 0
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "a chance under one half is no rain",
+   "day": "2027-04-13",
+   "zone": "Europe/Oslo",
+   "hours": [
+    12
+   ],
+   "data": [
+    {
+     "time": "2027-04-13T09:00:00Z",
+     "data": {
+      "instant": {
+       "details": {
+        "air_temperature": 6
+       }
+      },
+      "next_1_hours": {
+       "summary": {
+        "symbol_code": "rain"
+       },
+       "details": {
+        "precipitation_amount": 0.9,
+        "probability_of_precipitation": 49
+       }
+      }
+     }
+    },
+    {
+     "time": "2027-04-13T10:00:00Z",
+     "data": {
+      "instant": {
+       "details": {
+        "air_temperature": 6
+       }
+      },
+      "next_1_hours": {
+       "summary": {
+        "symbol_code": "rain"
+       },
+       "details": {
+        "precipitation_amount": 0.9,
+        "probability_of_precipitation": 50
+       }
+      }
+     }
+    },
+    {
+     "time": "2027-04-13T11:00:00Z",
+     "data": {
+      "instant": {
+       "details": {
+        "air_temperature": 6
+       }
+      },
+      "next_1_hours": {
+       "summary": {
+        "symbol_code": "rain"
+       },
+       "details": {
+        "precipitation_amount": 0.1,
+        "probability_of_precipitation": 80
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "an hour is of the day where the place is",
+   "day": "2027-04-13",
+   "zone": "Asia/Tokyo",
+   "hours": [
+    0
+   ],
+   "data": [
+    {
+     "time": "2027-04-12T14:00:00Z",
+     "data": {
+      "instant": {
+       "details": {
+        "air_temperature": 6
+       }
+      },
+      "next_1_hours": {
+       "summary": {
+        "symbol_code": "rain"
+       },
+       "details": {
+        "precipitation_amount": 2
+       }
+      }
+     }
+    },
+    {
+     "time": "2027-04-12T15:00:00Z",
+     "data": {
+      "instant": {
+       "details": {
+        "air_temperature": 6
+       }
+      },
+      "next_1_hours": {
+       "summary": {
+        "symbol_code": "rain"
+       },
+       "details": {
+        "precipitation_amount": 2
+       }
+      }
+     }
+    },
+    {
+     "time": "2027-04-13T15:00:00Z",
+     "data": {
+      "instant": {
+       "details": {
+        "air_temperature": 6
+       }
+      },
+      "next_1_hours": {
+       "summary": {
+        "symbol_code": "rain"
+       },
+       "details": {
+        "precipitation_amount": 2
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "past the hours of the forecast nothing is said",
+   "day": "2027-04-14",
+   "zone": "Europe/Oslo",
+   "hours": [],
+   "data": [
+    {
+     "time": "2027-04-14T06:00:00Z",
+     "data": {
+      "instant": {
+       "details": {
+        "air_temperature": 6
+       }
+      },
+      "next_6_hours": {
+       "summary": {
+        "symbol_code": "rain"
+       },
+       "details": {
+        "precipitation_amount": 9
+       }
+      }
+     }
+    }
+   ]
+  }
  ],
  "focusCases": [
   {
@@ -660,7 +896,7 @@
     "feels": "Low -1°",
     "today": "High 6° · Low -1°",
     "rainLabel": "Rain",
-    "rain": "20% chance",
+    "rain": "20% chance · 0 mm",
     "wind": "14 km/h",
     "hoursLabel": "Tomorrow · rain chance",
     "hours": [
@@ -790,43 +1026,43 @@
       "day": "Tue 22",
       "sky": "Cloudy",
       "temps": "6° / -1°",
-      "more": "Rain 20% · wind 14 km/h"
+      "more": "Rain 20% · 0 mm · wind 14 km/h"
      },
      {
       "day": "Wed 23",
       "sky": "Light rain",
       "temps": "2° / -1°",
-      "more": "Rain 20% · wind 14 km/h"
+      "more": "Rain 20% · 4 mm · wind 14 km/h"
      },
      {
       "day": "Thu 24",
       "sky": "Cloudy",
       "temps": "3° / -2°",
-      "more": "Rain 60% · wind 26 km/h"
+      "more": "Rain 60% · 4 mm · wind 26 km/h"
      },
      {
       "day": "Fri 25",
       "sky": "Snow showers",
       "temps": "1° / -4°",
-      "more": "Snow 0% · wind 8 km/h"
+      "more": "Snow 0% · 4 mm · wind 8 km/h"
      },
      {
       "day": "Sat 26",
       "sky": "Fair",
       "temps": "2° / -5°",
-      "more": "Rain 10% · wind 11 km/h"
+      "more": "Rain 10% · 4 mm · wind 11 km/h"
      },
      {
       "day": "Sun 27",
       "sky": "Partly cloudy",
       "temps": "3° / -2°",
-      "more": "Rain 80% · wind 30 km/h"
+      "more": "Rain 80% · 4 mm · wind 30 km/h"
      }
     ],
     "more": "Hours and 6 days",
     "credit": "Data from MET Norway"
    },
-   "spoken": "Weather for Ostrelde, as of 10:02. Tomorrow, cloudy, high 6, low -1, 20 percent chance of rain. Wind 14 kilometres per hour."
+   "spoken": "Weather for Ostrelde, as of 10:02. Tomorrow, cloudy, high 6, low -1, 20 percent chance, 0 millimetres of rain. Wind 14 kilometres per hour."
   },
   {
    "name": "Ostrelde Friday, snow and no hourly entries",
@@ -847,7 +1083,7 @@
     "feels": "Low -4°",
     "today": "High 1° · Low -4°",
     "rainLabel": "Snow",
-    "rain": "0% chance",
+    "rain": "0% chance · 4 mm",
     "wind": "8 km/h",
     "hoursLabel": "Fri 25 · rain",
     "hours": [],
@@ -856,43 +1092,43 @@
       "day": "Tue 22",
       "sky": "Cloudy",
       "temps": "6° / -1°",
-      "more": "Rain 20% · wind 14 km/h"
+      "more": "Rain 20% · 0 mm · wind 14 km/h"
      },
      {
       "day": "Wed 23",
       "sky": "Light rain",
       "temps": "2° / -1°",
-      "more": "Rain 20% · wind 14 km/h"
+      "more": "Rain 20% · 4 mm · wind 14 km/h"
      },
      {
       "day": "Thu 24",
       "sky": "Cloudy",
       "temps": "3° / -2°",
-      "more": "Rain 60% · wind 26 km/h"
+      "more": "Rain 60% · 4 mm · wind 26 km/h"
      },
      {
       "day": "Fri 25",
       "sky": "Snow showers",
       "temps": "1° / -4°",
-      "more": "Snow 0% · wind 8 km/h"
+      "more": "Snow 0% · 4 mm · wind 8 km/h"
      },
      {
       "day": "Sat 26",
       "sky": "Fair",
       "temps": "2° / -5°",
-      "more": "Rain 10% · wind 11 km/h"
+      "more": "Rain 10% · 4 mm · wind 11 km/h"
      },
      {
       "day": "Sun 27",
       "sky": "Partly cloudy",
       "temps": "3° / -2°",
-      "more": "Rain 80% · wind 30 km/h"
+      "more": "Rain 80% · 4 mm · wind 30 km/h"
      }
     ],
     "more": "Hours and 6 days",
     "credit": "Data from MET Norway"
    },
-   "spoken": "Weather for Ostrelde, as of 10:02. Fri 25, snow showers, high 1, low -4, 0 percent chance of snow. Wind 8 kilometres per hour."
+   "spoken": "Weather for Ostrelde, as of 10:02. Fri 25, snow showers, high 1, low -4, 0 percent chance, 4 millimetres of snow. Wind 8 kilometres per hour."
   },
   {
    "name": "Lakemont tomorrow in US units with rain amounts",
@@ -1172,6 +1408,550 @@
    "now": "2026-12-21T09:02:00Z",
    "zone": "Europe/Oslo",
    "day": null
+  }
+ ],
+ "rainStates": [
+  {
+   "name": "Nordic both chance and amount (rain)",
+   "chance": 70,
+   "mm": 0.0,
+   "amountMm": 2.4,
+   "legacyNoSteps": false,
+   "units": "metric",
+   "sky": "lightrain",
+   "summary": "70% chance · 2.4 mm",
+   "compact": "70% · 2.4 mm",
+   "spoken": "70 percent chance, 2.4 millimetres of rain"
+  },
+  {
+   "name": "Nordic both chance and amount (snow)",
+   "chance": 60,
+   "mm": 0.0,
+   "amountMm": 3.1,
+   "legacyNoSteps": false,
+   "units": "metric",
+   "sky": "snowshowers",
+   "summary": "60% chance · 3.1 mm",
+   "compact": "60% · 3.1 mm",
+   "spoken": "60 percent chance, 3.1 millimetres of snow"
+  },
+  {
+   "name": "Amount only in US units (Lakemont)",
+   "chance": null,
+   "mm": 3.6,
+   "amountMm": 3.6,
+   "legacyNoSteps": false,
+   "units": "us",
+   "sky": "rain",
+   "summary": "0.14 in",
+   "compact": "0.14 in",
+   "spoken": "0.14 inches of rain"
+  },
+  {
+   "name": "Chance only without stored amount",
+   "chance": 40,
+   "mm": 0.0,
+   "amountMm": null,
+   "legacyNoSteps": false,
+   "units": "metric",
+   "sky": "rain",
+   "summary": "40% chance",
+   "compact": "40%",
+   "spoken": "40 percent chance of rain"
+  },
+  {
+   "name": "Dry with both chance and amount",
+   "chance": 0,
+   "mm": 0.0,
+   "amountMm": 0.0,
+   "legacyNoSteps": false,
+   "units": "metric",
+   "sky": "cloudy",
+   "summary": "0% chance · 0 mm",
+   "compact": "0% · 0 mm",
+   "spoken": "0 percent chance, 0 millimetres of rain"
+  },
+  {
+   "name": "Dry amount only in US units",
+   "chance": null,
+   "mm": 0.0,
+   "amountMm": 0.0,
+   "legacyNoSteps": false,
+   "units": "us",
+   "sky": "cloudy",
+   "summary": "0 in",
+   "compact": "0 in",
+   "spoken": "0 inches of rain"
+  },
+  {
+   "name": "Missing both chance and amount",
+   "chance": null,
+   "mm": 0.0,
+   "amountMm": null,
+   "legacyNoSteps": false,
+   "units": "metric",
+   "sky": "cloudy",
+   "summary": "Not given",
+   "compact": "Not given",
+   "spoken": "rain not given"
+  },
+  {
+   "name": "Legacy saved card with chance and mm 0 without amountMm or steps",
+   "chance": 70,
+   "mm": 0.0,
+   "amountMm": null,
+   "legacyNoSteps": true,
+   "units": "metric",
+   "sky": "lightrain",
+   "summary": "70% chance",
+   "compact": "70%",
+   "spoken": "70 percent chance of rain"
+  },
+  {
+   "name": "Legacy saved dry US card without amountMm or steps",
+   "chance": null,
+   "mm": 0.0,
+   "amountMm": null,
+   "legacyNoSteps": true,
+   "units": "us",
+   "sky": "fair",
+   "summary": "0 in",
+   "compact": "0 in",
+   "spoken": "0 inches of rain"
+  }
+ ],
+ "timelineCases": [
+  {
+   "name": "Ostrelde tomorrow 24 hourly steps windowed to 8 daytime hours",
+   "file": "weather/met-ostrelde.json",
+   "now": "2026-12-21T09:02:00Z",
+   "zone": "Europe/Oslo",
+   "place": "Ostrelde",
+   "region": "Nordmark",
+   "near": false,
+   "units": "metric",
+   "day": "2026-12-22",
+   "cadence": "hourly",
+   "header": "Tue 22 · Hourly",
+   "headerSpoken": "Tuesday 22 December, hourly",
+   "stepCount": 24,
+   "hourlyCount": 24,
+   "sixHourCount": 0,
+   "windowCount": 8,
+   "windowFirst24": "06:00",
+   "windowLast24": "13:00",
+   "truncated": true,
+   "showAllLabel": "Show all 24 hours",
+   "showCollapseFooter": true,
+   "divider24": null,
+   "divider12": null,
+   "first6hRange24": null,
+   "first6hRange12": null,
+   "last6hRange24": null,
+   "last6hRange12": null,
+   "chance": 20,
+   "amountMm": 0.0,
+   "gust": 7.0
+  },
+  {
+   "name": "Ostrelde Wed 23 mixed 1h to 6h transition in UTC+01:00",
+   "file": "weather/met-ostrelde.json",
+   "now": "2026-12-21T09:02:00Z",
+   "zone": "Europe/Oslo",
+   "place": "Ostrelde",
+   "region": "Nordmark",
+   "near": false,
+   "units": "metric",
+   "day": "2026-12-23",
+   "cadence": "mixed",
+   "header": "Wed 23 · Hourly, then every 6 hours",
+   "headerSpoken": "Wednesday 23 December, hourly, then every 6 hours",
+   "stepCount": 5,
+   "hourlyCount": 1,
+   "sixHourCount": 4,
+   "windowCount": 5,
+   "windowFirst24": "00:00",
+   "windowLast24": "00:00",
+   "truncated": false,
+   "showAllLabel": null,
+   "showCollapseFooter": false,
+   "divider24": "Every 6 hours from 01:00",
+   "divider12": "Every 6 hours from 1 AM",
+   "first6hRange24": "01:00-07:00",
+   "first6hRange12": "1 AM-7 AM",
+   "last6hRange24": "19:00-01:00",
+   "last6hRange12": "7 PM-1 AM",
+   "first6hHigh": -0.6,
+   "first6hLow": -1.3,
+   "chance": 20,
+   "amountMm": 4.0,
+   "gust": 7.0
+  },
+  {
+   "name": "Ostrelde Fri 25 pure 6h later day with snow",
+   "file": "weather/met-ostrelde.json",
+   "now": "2026-12-21T09:02:00Z",
+   "zone": "Europe/Oslo",
+   "place": "Ostrelde",
+   "region": "Nordmark",
+   "near": false,
+   "units": "metric",
+   "day": "2026-12-25",
+   "cadence": "six_hourly",
+   "header": "Fri 25 · Every 6 hours",
+   "headerSpoken": "Friday 25 December, every 6 hours",
+   "stepCount": 4,
+   "hourlyCount": 0,
+   "sixHourCount": 4,
+   "windowCount": 4,
+   "windowFirst24": null,
+   "windowLast24": null,
+   "truncated": false,
+   "showAllLabel": null,
+   "showCollapseFooter": false,
+   "divider24": null,
+   "divider12": null,
+   "first6hRange24": "01:00-07:00",
+   "first6hRange12": "1 AM-7 AM",
+   "last6hRange24": "19:00-01:00",
+   "last6hRange12": "7 PM-1 AM",
+   "chance": 0,
+   "amountMm": 4.0,
+   "gust": 7.0
+  },
+  {
+   "name": "Lakemont Wed 23 mixed 15 hourly plus 18:00 6h block",
+   "file": "weather/met-lakemont.json",
+   "now": "2026-12-22T05:30:00Z",
+   "zone": "America/Chicago",
+   "place": "Lakemont",
+   "region": "Illinois",
+   "near": false,
+   "units": "us",
+   "day": "2026-12-23",
+   "cadence": "mixed",
+   "header": "Wed 23 · Hourly, then every 6 hours",
+   "headerSpoken": "Wednesday 23 December, hourly, then every 6 hours",
+   "stepCount": 16,
+   "hourlyCount": 15,
+   "sixHourCount": 1,
+   "windowCount": 9,
+   "windowFirst24": "06:00",
+   "windowLast24": "13:00",
+   "truncated": true,
+   "showAllLabel": "Show all 15 hours",
+   "showCollapseFooter": true,
+   "divider24": "Every 6 hours from 18:00",
+   "divider12": "Every 6 hours from 6 PM",
+   "first6hRange24": "18:00-00:00",
+   "first6hRange12": "6 PM-12 AM",
+   "last6hRange24": "18:00-00:00",
+   "last6hRange12": "6 PM-12 AM",
+   "chance": null,
+   "amountMm": 2.0,
+   "gust": null
+  },
+  {
+   "name": "Lakemont Fri 25 pure 6h later day ending at midnight",
+   "file": "weather/met-lakemont.json",
+   "now": "2026-12-22T05:30:00Z",
+   "zone": "America/Chicago",
+   "place": "Lakemont",
+   "region": "Illinois",
+   "near": false,
+   "units": "us",
+   "day": "2026-12-25",
+   "cadence": "six_hourly",
+   "header": "Fri 25 · Every 6 hours",
+   "headerSpoken": "Friday 25 December, every 6 hours",
+   "stepCount": 4,
+   "hourlyCount": 0,
+   "sixHourCount": 4,
+   "windowCount": 4,
+   "windowFirst24": null,
+   "windowLast24": null,
+   "truncated": false,
+   "showAllLabel": null,
+   "showCollapseFooter": false,
+   "divider24": null,
+   "divider12": null,
+   "first6hRange24": "00:00-06:00",
+   "first6hRange12": "12 AM-6 AM",
+   "last6hRange24": "18:00-00:00",
+   "last6hRange12": "6 PM-12 AM",
+   "chance": null,
+   "amountMm": 8.0,
+   "gust": null
+  },
+  {
+   "name": "Snow fixture tomorrow has 22 hourly steps (fewer than 24)",
+   "file": "weather/met-snow.json",
+   "now": "2026-12-21T06:40:00Z",
+   "zone": "Europe/London",
+   "place": "",
+   "region": "",
+   "near": true,
+   "units": "uk",
+   "day": "2026-12-22",
+   "cadence": "hourly",
+   "header": "Tue 22 · Hourly",
+   "headerSpoken": "Tuesday 22 December, hourly",
+   "stepCount": 22,
+   "hourlyCount": 22,
+   "sixHourCount": 0,
+   "windowCount": 8,
+   "windowFirst24": "06:00",
+   "windowLast24": "13:00",
+   "truncated": true,
+   "showAllLabel": "Show all 22 hours",
+   "showCollapseFooter": true,
+   "divider24": null,
+   "divider12": null,
+   "first6hRange24": null,
+   "first6hRange12": null,
+   "last6hRange24": null,
+   "last6hRange12": null,
+   "chance": 10,
+   "amountMm": 0.0,
+   "gust": 15.2
+  },
+  {
+   "name": "Instant-only tail and next_12_hours-only entries are skipped",
+   "data": [
+    {
+     "time": "2026-12-21T10:00:00Z",
+     "data": {
+      "instant": {
+       "details": {
+        "air_temperature": 4.0,
+        "wind_speed": 3.0
+       }
+      },
+      "next_1_hours": {
+       "summary": {
+        "symbol_code": "cloudy"
+       },
+       "details": {
+        "precipitation_amount": 0.5,
+        "probability_of_precipitation": 40
+       }
+      }
+     }
+    },
+    {
+     "time": "2026-12-21T12:00:00Z",
+     "data": {
+      "instant": {
+       "details": {
+        "air_temperature": 5.0,
+        "wind_speed": 4.0
+       }
+      },
+      "next_6_hours": {
+       "summary": {
+        "symbol_code": "lightrain"
+       },
+       "details": {
+        "precipitation_amount": 1.2,
+        "air_temperature_min": 4.0,
+        "air_temperature_max": 6.0
+       }
+      }
+     }
+    },
+    {
+     "time": "2026-12-21T18:00:00Z",
+     "data": {
+      "instant": {
+       "details": {
+        "air_temperature": 3.0,
+        "wind_speed": 2.0
+       }
+      },
+      "next_12_hours": {
+       "summary": {
+        "symbol_code": "fair_night"
+       },
+       "details": {
+        "probability_of_precipitation": 10
+       }
+      }
+     }
+    },
+    {
+     "time": "2026-12-22T00:00:00Z",
+     "data": {
+      "instant": {
+       "details": {
+        "air_temperature": 1.0,
+        "wind_speed": 1.5
+       }
+      }
+     }
+    }
+   ],
+   "now": "2026-12-21T09:00:00Z",
+   "zone": "UTC",
+   "place": "Ostrelde",
+   "region": "Nordmark",
+   "near": false,
+   "units": "metric",
+   "day": "2026-12-21",
+   "cadence": "mixed",
+   "header": "Mon 21 · Hourly, then every 6 hours",
+   "headerSpoken": "Monday 21 December, hourly, then every 6 hours",
+   "stepCount": 2,
+   "hourlyCount": 1,
+   "sixHourCount": 1,
+   "windowCount": 2,
+   "windowFirst24": "10:00",
+   "windowLast24": "10:00",
+   "truncated": false,
+   "showAllLabel": null,
+   "showCollapseFooter": false,
+   "divider24": "Every 6 hours from 12:00",
+   "divider12": "Every 6 hours from 12 PM",
+   "first6hRange24": "12:00-18:00",
+   "first6hRange12": "12 PM-6 PM",
+   "last6hRange24": "12:00-18:00",
+   "last6hRange12": "12 PM-6 PM",
+   "first6hHigh": 6.0,
+   "first6hLow": 4.0,
+   "chance": 40,
+   "amountMm": 1.7,
+   "gust": null
+  },
+  {
+   "name": "Chance-only and missing-both days parsed honestly from MET entries",
+   "data": [
+    {
+     "time": "2026-12-21T10:00:00Z",
+     "data": {
+      "instant": {
+       "details": {
+        "air_temperature": 4.0,
+        "wind_speed": 3.0
+       }
+      },
+      "next_1_hours": {
+       "summary": {
+        "symbol_code": "cloudy"
+       },
+       "details": {
+        "probability_of_precipitation": 40
+       }
+      }
+     }
+    },
+    {
+     "time": "2026-12-22T06:00:00Z",
+     "data": {
+      "instant": {
+       "details": {
+        "air_temperature": 2.0,
+        "wind_speed": 2.0
+       }
+      },
+      "next_6_hours": {
+       "summary": {
+        "symbol_code": "cloudy"
+       },
+       "details": {}
+      }
+     }
+    }
+   ],
+   "now": "2026-12-21T09:00:00Z",
+   "zone": "UTC",
+   "place": "Ostrelde",
+   "region": "Nordmark",
+   "near": false,
+   "units": "metric",
+   "day": "2026-12-22",
+   "todayRainSummary": "40% chance",
+   "todayChance": 40,
+   "todayAmountMm": null,
+   "cadence": "six_hourly",
+   "header": "Tue 22 · Every 6 hours",
+   "headerSpoken": "Tuesday 22 December, every 6 hours",
+   "stepCount": 1,
+   "hourlyCount": 0,
+   "sixHourCount": 1,
+   "windowCount": 1,
+   "windowFirst24": null,
+   "windowLast24": null,
+   "truncated": false,
+   "showAllLabel": null,
+   "showCollapseFooter": false,
+   "divider24": null,
+   "divider12": null,
+   "first6hRange24": "06:00-12:00",
+   "first6hRange12": "6 AM-12 PM",
+   "last6hRange24": "06:00-12:00",
+   "last6hRange12": "6 AM-12 PM",
+   "chance": null,
+   "amountMm": null,
+   "gust": null,
+   "dayRainSummary": "Not given"
+  }
+ ],
+ "legacyCards": [
+  {
+   "name": "v1 saved Nordic card without amountMm, gust, steps, focus or focusHours",
+   "seen": "2026-12-22T08:00:00Z",
+   "cardJson": {
+    "place": {
+     "name": "Ostrelde",
+     "region": "Nordmark",
+     "near": false
+    },
+    "zone": "Europe/Oslo",
+    "at": 1797843720000,
+    "units": "METRIC",
+    "now": {
+     "temp": 4.2,
+     "feels": 1.1,
+     "sky": "lightrain",
+     "wind": 3.9,
+     "gust": 7.0
+    },
+    "today": {
+     "date": "2026-12-21",
+     "high": 6.2,
+     "low": 0.9,
+     "sky": "lightrain",
+     "chance": 70,
+     "mm": 0.0,
+     "wind": 3.9
+    },
+    "hours": [
+     {
+      "at": 1797847200000,
+      "temp": 4.6,
+      "sky": "lightrain",
+      "chance": 60,
+      "mm": 0.0
+     }
+    ],
+    "days": [
+     {
+      "date": "2026-12-22",
+      "high": 5.1,
+      "low": -0.3,
+      "sky": "cloudy",
+      "chance": 20,
+      "mm": 0.0,
+      "wind": 3.9
+     }
+    ]
+   },
+   "expected": {
+    "rain": "70% chance",
+    "more": "Hours and 1 days",
+    "spoken": "Weather for Ostrelde, as of Monday 21 December, 10:02. 4 degrees, light rain, feels like 1. Today high 6, low 1, 70 percent chance of rain. Wind 14 kilometres per hour, gusts 25.",
+    "dayMore": "Rain 20% · wind 14 km/h",
+    "hasSteps": false
+   }
   }
  ]
 }
