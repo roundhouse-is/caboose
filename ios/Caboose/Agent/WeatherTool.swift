@@ -16,13 +16,21 @@ enum WeatherTool {
 
     static let tool = Tool(name: name, label: "Weather", icon: "cloud.sun",
         description: "The weather forecast from MET Norway: now, the next hours and the coming days, for a place or, without one, where the user is. The person sees the numbers on a card, so answer in one or two sentences.",
-        usual: .auto, parameters: [("place", "The town or area as the person said it, with the country when it helps. Leave out for where the user is", false)],
-        ask: { a in a.text("place").isEmpty ? "The weather where you are" : "The weather for \(a.text("place"))" }) { a, c in try await run(a.text("place").trimmingCharacters(in: .whitespacesAndNewlines), c) }
+        usual: .auto, parameters: [
+            ("place", "The town or area as the person said it, with the country when it helps. Leave out for where the user is", false),
+            ("day", "The day the person asked about: today, tomorrow, a weekday such as Friday, or a date as YYYY-MM-DD. Leave out for today", false),
+        ],
+        ask: { a in a.text("place").isEmpty ? "The weather where you are" : "The weather for \(a.text("place"))" }) { a, c in
+            try await run(a.text("place").trimmingCharacters(in: .whitespacesAndNewlines), c, day: a.text("day"))
+        }
 
     nonisolated static let failed = "No weather source answered: MET Norway did not, and no web search was at hand. Say that the forecast cannot be had now."
 
     /// What one call asks of a source. `spot` is nil when the phone could not find the place: only a source that goes by its name can answer.
-    struct Ask { let words: String, spot: Spot?, place: String, region: String, near: Bool, zone: TimeZone, units: WeatherCard.Units, now: Date }
+    struct Ask {
+        let words: String, spot: Spot?, place: String, region: String, near: Bool, zone: TimeZone, units: WeatherCard.Units, now: Date
+        var day: String? = nil
+    }
     /// What a source gives: the words for the model, and the numbers for a card where they could be read reliably.
     struct Found { let text: String, card: WeatherCard? }
     struct NoAnswer: Error {}
@@ -37,7 +45,7 @@ enum WeatherTool {
         static func met(_ m: Met, base: String) -> Source {
             Source(name: "MET Norway") { a in
                 guard let s = a.spot else { throw NoAnswer() }
-                let card = try WeatherCard.make(try await m.forecast(lat: s.lat, lon: s.lon, base: base), place: a.place, region: a.region, near: a.near, zone: a.zone, now: a.now, units: a.units)
+                let card = try WeatherCard.make(try await m.forecast(lat: s.lat, lon: s.lon, base: base), place: a.place, region: a.region, near: a.near, zone: a.zone, now: a.now, units: a.units, focus: a.day)
                 return Found(text: card.text, card: card)
             }
         }
@@ -58,23 +66,24 @@ enum WeatherTool {
         }
     }
 
-    static func run(_ place: String, _ c: ToolContext) async throws -> String {
-        if let own = c.weatherSources { return try await answer(place, c, own) }
+    static func run(_ place: String, _ c: ToolContext, day: String = "") async throws -> String {
+        if let own = c.weatherSources { return try await answer(place, c, own, day: day) }
         var sources = [Source.met(c.met, base: c.weatherBase.isEmpty ? Met.base : c.weatherBase)]
         // Only offer what the chat has: the web needs a search that it may use.
         if c.webSearch { sources.append(.web(search: { try await c.search($0) }, read: { try await c.weatherPage($0) })) }
-        return try await answer(place, c, sources)
+        return try await answer(place, c, sources, day: day)
     }
 
-    static func answer(_ place: String, _ c: ToolContext, _ sources: [Source]) async throws -> String {
+    static func answer(_ place: String, _ c: ToolContext, _ sources: [Source], day: String = "") async throws -> String {
         let units = c.weatherUnits(), now = c.weatherNow()
         let ask: Ask
         if !place.isEmpty {
             c.progress("Weather for \(PlaceText.flat(place, 60))")
             if let t = await c.position.town(place)?.first {
-                ask = Ask(words: place, spot: t.spot, place: t.name, region: t.region, near: false, zone: t.zone ?? Weather.zone(t.spot.lon, now: now), units: units, now: now)
+                let zone = t.zone ?? Weather.zone(t.spot.lon, now: now)
+                ask = Ask(words: place, spot: t.spot, place: t.name, region: t.region, near: false, zone: zone, units: units, now: now, day: Weather.focusDay(day, now: now, zone: zone))
             } else {
-                ask = Ask(words: place, spot: nil, place: PlaceText.flat(place, 60), region: "", near: false, zone: .current, units: units, now: now)
+                ask = Ask(words: place, spot: nil, place: PlaceText.flat(place, 60), region: "", near: false, zone: .current, units: units, now: now, day: Weather.focusDay(day, now: now, zone: .current))
             }
         } else {
             if c.scheduled { throw ToolFault(noPosition) }
@@ -85,7 +94,7 @@ enum WeatherTool {
             let got = try await c.position.rough()
             let found = await c.position.townAt(got.at.spot)
             // The person is there, so the phone's own clock is the place's.
-            ask = Ask(words: "", spot: got.at.spot, place: found?.name ?? "", region: found?.region ?? "", near: true, zone: .current, units: units, now: now)
+            ask = Ask(words: "", spot: got.at.spot, place: found?.name ?? "", region: found?.region ?? "", near: true, zone: .current, units: units, now: now, day: Weather.focusDay(day, now: now, zone: .current))
         }
         for s in sources {
             c.progress("Asking \(s.name)")

@@ -63,6 +63,23 @@ nonisolated enum Weather {
 
     static let weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
     static let months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+    private static let weekdayKeys: [String: Int] = [
+        "monday": 1, "mon": 1, "tuesday": 2, "tue": 2, "wednesday": 3, "wed": 3,
+        "thursday": 4, "thu": 4, "friday": 5, "fri": 5, "saturday": 6, "sat": 6, "sunday": 7, "sun": 7,
+    ]
+    /// The local day (`YYYY-MM-DD`) a `day` argument asks for in `zone`, or nil when it means today (empty, today, unknown, past or past 6 days).
+    static func focusDay(_ raw: String?, now: Date, zone: TimeZone) -> String? {
+        let t = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !t.isEmpty, t != "today" else { return nil }
+        let today = Caboose.Day(now, zone)
+        if t == "tomorrow" { return today.plus(days: 1).iso }
+        if let w = weekdayKeys[t] {
+            let ahead = (w - today.weekday + 7) % 7
+            return ahead == 0 ? nil : today.plus(days: ahead).iso
+        }
+        if let d = Caboose.Day(t) { return (1...6).contains(today.days(to: d)) ? d.iso : nil }
+        return nil
+    }
 }
 
 /// What a forecast comes to, kept with its step so that an old chat shows the card as it was. The numbers are MET's, in its units; they are
@@ -78,12 +95,14 @@ nonisolated struct WeatherCard: Codable, Equatable, Sendable {
     var temp: Double, feels: Double?, sky: String?, wind: Double, gust: Double?
     var high: Double, low: Double, rain: Rain
     var hours: [Hour], days: [Day]
+    var focus: String? = nil
+    var focusHours: [Hour]? = nil
 
     /// The lines of the card, as a person reads them on the day `seen`.
     struct Shown: Equatable {
         struct Hour: Equatable { let time: String, temp: String, rain: String }
         struct Day: Equatable { let day: String, sky: String, temps: String, more: String }
-        var head = "", asOf = "", temp = "", sky = "", feels = "", today = "", rainLabel = "", rain = "", wind = "", hoursLabel = "", more = "", credit = ""
+        var dayLabel = "Today", head = "", asOf = "", temp = "", sky = "", feels = "", today = "", rainLabel = "", rain = "", wind = "", hoursLabel = "", more = "", credit = ""
         /// The source and the time in one, for Live.
         var source: String { credit.replacing("Data from ", with: "") + ", " + asOf.replacing("As of ", with: "") }
         var hours: [Hour] = [], days: [Day] = []
@@ -151,7 +170,7 @@ nonisolated struct WeatherCard: Codable, Equatable, Sendable {
         return Day(date: d, sky: sky, high: h, low: l, rain: rain(des), wind: des.compactMap(\.wind).max() ?? 0)
     }
 
-    static func make(_ data: Data, place: String, region: String, near: Bool, zone: TimeZone, now: Date, units: Units) throws -> WeatherCard {
+    static func make(_ data: Data, place: String, region: String, near: Bool, zone: TimeZone, now: Date, units: Units, focus: String? = nil) throws -> WeatherCard {
         let es = try entries(data).filter { $0.at.addingTimeInterval(3_600) > now }
         guard let first = es.first, let temp = first.temp else { throw Fault() }
         let cal = calendar(zone), today = day(now, cal)
@@ -164,9 +183,19 @@ nonisolated struct WeatherCard: Codable, Equatable, Sendable {
         let days: [Day] = byDay.keys.filter { $0 > today }.sorted().prefix(6).compactMap { d in
             whole(d, byDay[d] ?? [], cal)
         }
+        let wanted: String? = focus.flatMap { raw in
+            let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let d = Caboose.Day(t), d.iso > today, days.contains(where: { $0.date == d.iso }) else { return nil }
+            return d.iso
+        }
+        let focusHours: [Hour]? = wanted.map { f in
+            Array((byDay[f] ?? []).sorted { $0.at < $1.at }.filter { $0.n1 != nil }.compactMap { e in
+                e.temp.map { Hour(at: e.at, temp: $0, sky: e.n1?.sky, chance: e.n1?.chance.map(Weather.halfUp), mm: e.n1?.mm ?? 0) }
+            }.prefix(24))
+        }
         return WeatherCard(place: place, region: region, near: near, zone: zone.identifier, units: units, at: now, temp: temp, feels: first.feels,
                            sky: first.n1?.sky ?? first.n6?.sky ?? first.n12?.sky, wind: first.wind ?? 0, gust: first.gust,
-                           high: hi, low: lo, rain: rain(byDay[today] ?? []), hours: Array(hours), days: days)
+                           high: hi, low: lo, rain: rain(byDay[today] ?? []), hours: Array(hours), days: days, focus: wanted, focusHours: focusHours)
     }
 
     /// Every whole day of the answer by its date, and what is left of today. The last one that ends before the afternoon is left out: its highest
@@ -233,37 +262,73 @@ nonisolated struct WeatherCard: Codable, Equatable, Sendable {
 
     private func sameDay(_ seen: Date) -> Bool { Self.day(seen, cal) == Self.day(at, cal) }
     private static func capital(_ s: String?) -> String { guard let s, let f = s.first else { return "" }; return f.uppercased() + s.dropFirst() }
+    /// The future day this card focuses on, when `focus` names a day in `days`.
+    var focusDay: Day? {
+        guard let f = focus, f > Self.day(at, cal) else { return nil }
+        return days.first { $0.date == f }
+    }
+    private func focusLabel(_ d: Day) -> String {
+        if d.date == Caboose.Day(at, tz).plus(days: 1).iso { return "Tomorrow" }
+        let p = parts(d.date)
+        return "\(Weather.weekdays[p.weekday].prefix(3)) \(p.day)"
+    }
 
     /// What the card shows, read on the day `seen`: the time alone on the day of the forecast, the day too later.
     func shown(seen: Date = .now, twelve: Bool = false) -> Shown {
-        let l = long(at), kind = Weather.kind(sky)
+        let l = long(at)
         var s = Shown()
         s.head = "Weather · " + (place.isEmpty ? "where you are" : place)
         s.asOf = "As of " + (sameDay(seen) ? clock(at, twelve: twelve) : "\(l.weekday.prefix(3)) \(l.day) \(l.month.prefix(3)), \(clock(at, twelve: twelve))")
-        s.temp = "\(deg(temp))°"
-        s.sky = Self.capital(Weather.sky(sky))
-        s.feels = feels.map { "Feels like \(deg($0))°" } ?? ""
-        s.today = "High \(deg(high))° · Low \(deg(low))°"
-        s.rainLabel = kind
-        s.rain = rain.chance.map { "\($0)% chance" } ?? Weather.amount(rain.mm, units)
-        s.wind = "\(speed(wind)) \(windUnit)" + (gust.map { ", gusts \(speed($0))" } ?? "")
-        s.hoursLabel = "Next hours · " + (hours.allSatisfy { $0.chance != nil } ? "rain chance" : "rain")
-        s.hours = hours.map { .init(time: clock($0.at, twelve: twelve, hourOnly: true), temp: "\(deg($0.temp))°", rain: hourRain($0)) }
+        if let d = focusDay {
+            let label = focusLabel(d), fh = focusHours ?? []
+            s.dayLabel = label
+            s.temp = "\(deg(d.high))°"
+            s.sky = Self.capital(Weather.sky(d.sky))
+            s.feels = "Low \(deg(d.low))°"
+            s.today = "High \(deg(d.high))° · Low \(deg(d.low))°"
+            s.rainLabel = Weather.kind(d.sky)
+            s.rain = d.rain.chance.map { "\($0)% chance" } ?? Weather.amount(d.rain.mm, units)
+            s.wind = "\(speed(d.wind)) \(windUnit)"
+            s.hoursLabel = "\(label) · " + (!fh.isEmpty && fh.allSatisfy { $0.chance != nil } ? "rain chance" : "rain")
+            s.hours = fh.map { .init(time: clock($0.at, twelve: twelve, hourOnly: true), temp: "\(deg($0.temp))°", rain: hourRain($0)) }
+            s.more = "Hours and \(days.count) days"
+        } else {
+            let kind = Weather.kind(sky)
+            s.temp = "\(deg(temp))°"
+            s.sky = Self.capital(Weather.sky(sky))
+            s.feels = feels.map { "Feels like \(deg($0))°" } ?? ""
+            s.today = "High \(deg(high))° · Low \(deg(low))°"
+            s.rainLabel = kind
+            s.rain = rain.chance.map { "\($0)% chance" } ?? Weather.amount(rain.mm, units)
+            s.wind = "\(speed(wind)) \(windUnit)" + (gust.map { ", gusts \(speed($0))" } ?? "")
+            s.hoursLabel = "Next hours · " + (hours.allSatisfy { $0.chance != nil } ? "rain chance" : "rain")
+            s.hours = hours.map { .init(time: clock($0.at, twelve: twelve, hourOnly: true), temp: "\(deg($0.temp))°", rain: hourRain($0)) }
+            s.more = "Next hours and \(days.count) days"
+        }
         s.days = days.map { d in
             let p = parts(d.date)
             let rain = d.rain.chance.map { "\(Weather.kind(d.sky)) \($0)%" } ?? "\(Weather.kind(d.sky)) \(Weather.amount(d.rain.mm, units))"
             return .init(day: "\(Weather.weekdays[p.weekday].prefix(3)) \(p.day)", sky: Self.capital(Weather.sky(d.sky)), temps: "\(deg(d.high))° / \(deg(d.low))°", more: "\(rain) · wind \(speed(d.wind)) \(windUnit)")
         }
-        s.more = "Next hours and \(days.count) days"
         s.credit = "Data from MET Norway"
         return s
     }
 
     /// The card in one sentence, for VoiceOver.
     func spoken(seen: Date = .now, twelve: Bool = false) -> String {
-        let l = long(at), kind = Weather.kind(sky).lowercased()
+        let l = long(at)
         var s = place.isEmpty ? "Weather where you are" : "Weather for \(place)"
-        s += ", as of \(sameDay(seen) ? clock(at, twelve: twelve) : "\(l.weekday) \(l.day) \(l.month), \(clock(at, twelve: twelve))"). \(deg(temp)) degrees"
+        s += ", as of \(sameDay(seen) ? clock(at, twelve: twelve) : "\(l.weekday) \(l.day) \(l.month), \(clock(at, twelve: twelve))"). "
+        if let d = focusDay {
+            let label = focusLabel(d), kind = Weather.kind(d.sky).lowercased()
+            s += label
+            if let w = Weather.sky(d.sky) { s += ", \(w)" }
+            s += ", high \(deg(d.high)), low \(deg(d.low)), "
+            s += d.rain.chance.map { "\($0) percent chance of \(kind)" } ?? "\(Weather.amount(d.rain.mm, units, words: true)) of \(kind)"
+            return s + ". Wind \(speed(d.wind)) \(units == .metric ? "kilometres per hour" : "miles per hour")."
+        }
+        let kind = Weather.kind(sky).lowercased()
+        s += "\(deg(temp)) degrees"
         if let w = Weather.sky(sky) { s += ", \(w)" }
         if let f = feels { s += ", feels like \(deg(f))" }
         s += ". Today high \(deg(high)), low \(deg(low)), "

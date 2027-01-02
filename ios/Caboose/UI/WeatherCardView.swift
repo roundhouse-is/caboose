@@ -19,10 +19,10 @@ struct WeatherCardView: View {
                 head(s)
                 now(s)
                 if talk, !type.isAccessibilitySize {
-                    WeatherThree { part("Today", s.today); part(s.rainLabel, s.rain); part("Wind", s.wind) }.padding(.vertical, 8).overlay(alignment: .top) { rule }
+                    WeatherThree { part(s.dayLabel, s.today); part(s.rainLabel, s.rain); part("Wind", s.wind) }.padding(.vertical, 8).overlay(alignment: .top) { rule }
                 } else {
                     VStack(spacing: 0) {
-                        row("Today", s.today)
+                        row(s.dayLabel, s.today)
                         row(s.rainLabel, s.rain)
                         row("Wind", s.wind)
                     }
@@ -77,7 +77,7 @@ struct WeatherCardView: View {
 
     private func now(_ s: WeatherCard.Shown) -> some View {
         HStack(alignment: .center, spacing: 12) {
-            Image(systemName: Self.icon(card.sky)).font(.system(size: 30)).symbolRenderingMode(.monochrome).foregroundStyle(Ink.text).accessibilityHidden(true)
+            Image(systemName: Self.icon(card.focusDay != nil ? card.focusDay?.sky : card.sky)).font(.system(size: 30)).symbolRenderingMode(.monochrome).foregroundStyle(Ink.text).accessibilityHidden(true)
             Text(s.temp).voice(.display(44)).fixedSize()
             VStack(alignment: .leading, spacing: 2) {
                 if !s.sky.isEmpty { Text(s.sky).voice(.title) }
