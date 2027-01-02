@@ -4,6 +4,9 @@ import app.caboose.net.RhException
 import app.caboose.place.Spot
 import app.caboose.place.Town
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -99,6 +102,42 @@ class WeatherToolTest {
         }
         runBlocking { WeatherTool.answer("Lakemont", true, west, listOf(src), late, show = {}, day = "tomorrow") }
         assertEquals(LocalDate.parse("2026-12-22"), asked)
+    }
+
+    @Test fun tomorrowReturnsFocusCardAndTwentyFourHours() {
+        val (plainText, _) = ask("Ostrelde", metOk)
+        val (text, card) = ask("Ostrelde", metOk, day = "tomorrow")
+        assertEquals("2026-12-22", card?.focus)
+        assertEquals(24, card?.focusHours?.size)
+        assertEquals(plainText, text)
+    }
+
+    @Test fun aDayMissingFromMetFallsBackToTodayWithoutSecondForecast() {
+        val oslo = ZoneId.of("Europe/Oslo")
+        val missing = LocalDate.parse("2026-12-25")
+        val root = Json.parseToJsonElement(met).jsonObject
+        val props = root["properties"]!!.jsonObject
+        val kept = JsonArray(props["timeseries"]!!.jsonArray.filter {
+            Instant.parse(it.jsonObject["time"]!!.jsonPrimitive.content).atZone(oslo).toLocalDate() != missing
+        })
+        val truncated = JsonObject(root + ("properties" to JsonObject(props + ("timeseries" to kept)))).toString()
+        var calls = 0
+        var asked: LocalDate? = null
+        val src = source("MET Norway") { a ->
+            calls++
+            asked = a.focus
+            val c = Met.read(truncated, a.now, a.zone, a.place, a.units, a.focus)
+            WeatherTool.Found(WeatherWords.text(c), c)
+        }
+        val (plainText, _) = ask("Ostrelde", src)
+        calls = 0
+        asked = null
+        val (text, card) = ask("Ostrelde", src, day = "Friday")
+        assertEquals(1, calls)
+        assertEquals(missing, asked)
+        assertNull(card?.focus)
+        assertTrue(card?.focusHours.orEmpty().isEmpty())
+        assertEquals(plainText, text)
     }
 
     @Test fun anOutOfRangeDayFallsBackToTodayWithoutSecondForecast() {

@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.caboose.agent.ToolStep
 import app.caboose.weather.Sky
@@ -89,12 +90,17 @@ fun WeatherCardView(card: WeatherCard, steps: List<ToolStep> = emptyList(), live
             else Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { icon(); temp(); words() }
             Rule()
             val rows = listOf(l.dayLabel to l.today, l.rainLabel to l.rain, "Wind" to l.wind)
+            val labelWidth = when {
+                l.dayLabel.length > 6 -> 104.dp
+                l.dayLabel.length > 5 -> 84.dp
+                else -> 72.dp
+            }
             if (talk && !big) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     rows.forEachIndexed { i, (label, value) -> Column(Modifier.weight(if (i == 0) 1.5f else 1f)) { Text(label, style = T.small, color = C.text2); Text(value.replace(NUMBER, "$1\u00A0"), style = T.bold, color = C.text) } }
                 }
                 Rule()
-            } else rows.forEach { (label, value) -> WeatherRow(label, value, big) }
+            } else rows.forEach { (label, value) -> WeatherRow(label, value, big, labelWidth) }
         }
         if (l.hours.isNotEmpty() || l.days.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRing().clickable(role = Role.Button) { open = !open }
@@ -118,11 +124,11 @@ fun WeatherCardView(card: WeatherCard, steps: List<ToolStep> = emptyList(), live
 }
 
 @Composable
-private fun WeatherRow(label: String, value: String, big: Boolean) {
+private fun WeatherRow(label: String, value: String, big: Boolean, labelWidth: Dp) {
     if (big) Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Text(label, style = T.small, color = C.text2); Text(value, style = T.body.copy(fontWeight = FontWeight.Bold), color = C.text)
     } else Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = T.body, color = C.text2, modifier = Modifier.width(72.dp)); Text(value, style = T.body.copy(fontWeight = FontWeight.Bold), color = C.text)
+        Text(label, style = T.body, color = C.text2, modifier = Modifier.width(labelWidth)); Text(value, style = T.body.copy(fontWeight = FontWeight.Bold), color = C.text)
     }
     Rule()
 }
@@ -137,11 +143,14 @@ private fun ColumnScope.Hours(l: WeatherWords.Lines, big: Boolean) {
             Text(h.rain, style = T.body, color = C.text2, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
         }
         Rule()
-    } else Row(Modifier.fillMaxWidth()) {
-        l.hours.forEach { h ->
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(h.time, style = T.small, color = C.text2); Text(h.temp, style = T.body.copy(fontWeight = FontWeight.Bold), color = C.text); Text(h.rain, style = T.small, color = C.text2)
+    } else l.hours.chunked(6).forEachIndexed { rowIndex, chunk ->
+        Row(Modifier.fillMaxWidth().padding(top = if (rowIndex > 0) 8.dp else 0.dp)) {
+            chunk.forEach { h ->
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(h.time, style = T.small, color = C.text2); Text(h.temp, style = T.body.copy(fontWeight = FontWeight.Bold), color = C.text); Text(h.rain, style = T.small, color = C.text2)
+                }
             }
+            repeat(6 - chunk.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }
