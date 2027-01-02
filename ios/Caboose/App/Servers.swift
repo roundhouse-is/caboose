@@ -295,7 +295,7 @@ extension AppModel {
         // The list first: as soon as the server has a job, the screens ask what it can do.
         settled(at, r.list)
         settings = s
-        if let sv = settings.server(at: at) { probeRealtime(sv, r.list) }
+        if let sv = settings.server(at: at) { probeRealtime(sv, states[at].list ?? r.list) }
         learnVoices(at)
     }
     /// The server of the first run is connected, and the new chat carries one green line about what works.
@@ -404,7 +404,7 @@ extension AppModel {
         case .notAllowed(let said, key: true): states.set(at, link: .refused, said: said)
         case .listed(let new): states.set(at, link: .ok); states.set(at, list: new); newList(at)
             // One that has no job, such as a spare, is asked for its list at most.
-            if settings.inUse.contains(where: { $0.id == s.id }) { probeRealtime(s, new) }
+            if settings.inUse.contains(where: { $0.id == s.id }) { probeRealtime(s, states[at].list) }
         // An empty list never replaces one with models: the server may only be starting.
         // What it does not allow can be the list alone. A chat says so when it is refused too.
         // A proxy or a tunnel answers in the place of a server that is off.

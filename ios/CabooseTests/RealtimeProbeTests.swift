@@ -363,6 +363,12 @@ import Testing
         await RealtimeProbe.shared.idle()
         #expect(s.requests.filter { $0.path.hasPrefix("/props?model=") }.count == 1)
 
+        // Fresh app start with persisted ttsProbed does not probe /props again.
+        RealtimeProbe.shared.forget()
+        await a.refresh()
+        await RealtimeProbe.shared.idle()
+        #expect(s.requests.filter { $0.path.hasPrefix("/props?model=") }.count == 1)
+
         // Changed source drops stale voice probe state.
         let changedBody = #"{"object":"list","data":[{"id":"kokoro","owned_by":"llamacpp"},{"id":"other","owned_by":"llamacpp"}]}"#
         let changed = try #require(ModelList.parse(Data(changedBody.utf8), url: s.url))
@@ -463,7 +469,10 @@ import Testing
         await RealtimeProbe.shared.idle()
         #expect(rtFound == ["talk-2b": ["female", "male"]])
         #expect(voiced.isEmpty)
-        #expect(s.requests.filter { $0.path == "/props?model=talk-2b" }.count == 1)
+        let propsModels = s.requests.filter { $0.path.hasPrefix("/props?model=") }.compactMap {
+            URLComponents(string: "http://x" + $0.path)?.queryItems?.first { $0.name == "model" }?.value
+        }
+        #expect(propsModels == ["talk-2b"])
         let talk = try #require(list.marking(rtFound).models.first { $0.id == "talk-2b" })
         #expect(talk.realtime == true && talk.realtimeProbed == true && talk.ttsProbed == true && talk.voices == ["female", "male"])
     }

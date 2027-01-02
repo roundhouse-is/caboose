@@ -365,19 +365,23 @@ nonisolated enum RealtimeProbeWire {
     private func lookVoices(_ s: ModelServer, _ list: ModelList, _ key: String, _ k: String, skip: Set<String>) async -> [String: [String]] {
         let ordered = RealtimeProbeRules.voiceOrder(list.models)
         guard !ordered.isEmpty else { return [:] }
-        voiceProbed.insert(k)
         let candidates = ordered.filter { !skip.contains($0.id) }
-        guard !candidates.isEmpty else { return [:] }
+        guard !candidates.isEmpty else {
+            if !Task.isCancelled { voiceProbed.insert(k) }
+            return [:]
+        }
         let server = Server(url: s.url, key: key, list: list)
         var found: [String: [String]] = [:]
         var firstAttempt = true
         for m in candidates {
             if Task.isCancelled { return [:] }
             if !firstAttempt { try? await Task.sleep(for: spread) }
+            if Task.isCancelled { return [:] }
             firstAttempt = false
             let v = await first(within: timeout) { await server.voices(of: m.id) } ?? []
             if !v.isEmpty { found[m.id] = v }
         }
+        if !Task.isCancelled { voiceProbed.insert(k) }
         return found
     }
     /// The models that open a session, each with its voices.
