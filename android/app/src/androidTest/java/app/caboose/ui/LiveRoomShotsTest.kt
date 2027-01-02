@@ -193,10 +193,10 @@ class LiveRoomShotsTest {
         show { steps.value = weather }; shot("$tag-3-weather"); still("the weather")
         // A small window keeps two lines of it in sight over the card.
         if (tag == "normal") whole(told)
-        if (!short && !big) { page.onNodeWithTag("weather-card").assertExists(); whole("Next hours and 6 days") }
+        if (!short && !big) { page.onNodeWithTag("weather-card").assertExists(); whole("Hours and 6 days") }
         // In the largest text the weather is under the words, and all of it is reached by scrolling.
         if (big) {
-            page.onNodeWithText("Next hours and 6 days").performScrollTo().assertIsDisplayed().performClick(); page.onNodeWithText("COMING DAYS").performScrollTo().assertIsDisplayed()
+            page.onNodeWithText("Hours and 6 days").performScrollTo().assertIsDisplayed().performClick(); page.onNodeWithText("COMING DAYS").performScrollTo().assertIsDisplayed()
             shot("$tag-3-weather-open"); still("the weather is open", words = false)
         }
         assertEquals("no word that opens a step", 0, page.onAllNodesWithText("show").fetchSemanticsNodes().size)

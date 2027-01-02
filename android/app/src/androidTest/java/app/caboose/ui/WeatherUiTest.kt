@@ -11,10 +11,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -36,6 +40,7 @@ import app.caboose.weather.WeatherWords
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
@@ -102,10 +107,53 @@ class WeatherUiTest {
         // The card has the hours in the form of the phone, 12 or 24.
         val hour24 = android.text.format.DateFormat.is24HourFormat(ctx)
         assertEquals(1, page.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(WeatherWords.spoken(card, Instant.now(), hour24)))).fetchSemanticsNodes().size)
-        page.onNodeWithText("Next hours and 6 days").scrollOverTheBox(page).performClick()
+        page.onNodeWithText("Hours and 6 days").scrollOverTheBox(page).performClick()
         page.onNodeWithText("COMING DAYS").performScrollTo().assertIsDisplayed()
+        page.onNode(hasText("Rain", ignoreCase = true) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).scrollOverTheBox(page).performClick()
+        assertTrue(page.onAllNodesWithText("20% chance", substring = true).fetchSemanticsNodes().isNotEmpty())
+        page.onNode(hasText("Wind", ignoreCase = true) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).scrollOverTheBox(page).performClick()
+        page.onAllNodesWithText("gusts", substring = true).onFirst().performScrollTo().assertIsDisplayed()
+        page.onNode(hasText("Temperature", ignoreCase = true) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).scrollOverTheBox(page).performClick()
+        val tomorrowShort = WeatherWords.dayShortText(card.days.first().date)
+        page.onNodeWithText(tomorrowShort).scrollOverTheBox(page).performClick()
+        page.onNodeWithText("Show all 24 hours").scrollOverTheBox(page).performClick()
+        page.onNodeWithText("Collapse $tomorrowShort").scrollOverTheBox(page).performClick()
         page.onNodeWithText(WeatherWords.CREDIT).scrollOverTheBox(page).performClick()
         page.waitUntil(5_000) { page.onAllNodesWithText("Weather for Ostrelde", substring = true).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun focusCardAutoExpandsFocusDayInlineWithoutTopNextHours() {
+        val focusDay = card.days[3]
+        val focused = card.copy(focus = focusDay.date)
+        page.setContent {
+            CabooseTheme("light") {
+                Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                    WeatherCardView(focused)
+                }
+            }
+        }
+        page.onNodeWithText("Hours and 6 days").performScrollTo().performClick()
+        assertEquals(0, page.onAllNodesWithText("Next hours", substring = true, ignoreCase = true).fetchSemanticsNodes().size)
+        page.onNodeWithText(WeatherWords.timelineHeader(focusDay).uppercase()).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun legacyCardHidesDeadChevronsAndExplainsMissingWind() {
+        val legacy = card.copy(
+            today = card.today.copy(amountMm = null, gust = null, steps = emptyList()),
+            days = card.days.map { it.copy(amountMm = null, gust = null, steps = emptyList()) },
+        )
+        page.setContent {
+            CabooseTheme("light") {
+                Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                    WeatherCardView(legacy)
+                }
+            }
+        }
+        page.onNodeWithText("Hours and 6 days").performScrollTo().performClick()
+        page.onNodeWithText("Step timelines were not saved in this older forecast.", substring = true).assertIsDisplayed()
+        assertEquals(0, page.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed")).fetchSemanticsNodes().size)
+        page.onNode(hasText("Wind", ignoreCase = true) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).performScrollTo().performClick()
+        page.onNodeWithText("Hourly wind was not saved in this older forecast.").assertIsDisplayed()
     }
 
     private fun shots(scale: Float, tag: String) {
@@ -114,7 +162,7 @@ class WeatherUiTest {
         page.waitUntil(10_000) { page.onAllNodesWithText(ANSWER).fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithTag("weather-card").performScrollTo()
         shot("android-chat-card-$tag")
-        page.onNodeWithText("Next hours and 6 days").scrollOverTheBox(page).performClick()
+        page.onNodeWithText("Hours and 6 days").scrollOverTheBox(page).performClick()
         page.onNodeWithText("COMING DAYS").performScrollTo()
         shot("android-chat-open-$tag")
         // The place under the last day is behind the message box after a scroll to it, so the way to the end shows the foot with its line.
@@ -147,7 +195,7 @@ class WeatherUiTest {
         assertEquals("the source stands in the head only", 0, page.onAllNodesWithText("Data from MET Norway").fetchSemanticsNodes().size)
         page.onNodeWithText("show").assertDoesNotExist()
         // In the largest text the row is under the edge of the screen. A tap there would reach nothing.
-        page.onNodeWithText("Next hours and 6 days").performScrollTo().performClick()
+        page.onNodeWithText("Hours and 6 days").performScrollTo().performClick()
         page.onNodeWithText("COMING DAYS").performScrollTo().assertIsDisplayed()
         shot("android-live-card-$tag")
     }
