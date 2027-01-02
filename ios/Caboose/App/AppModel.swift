@@ -259,10 +259,11 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         keep(next)
         return WhatsNew.showsLine(shown, seen: settings.newsSeen, window: next, app: currentVersion, now: currentNow)
     }
-    /// Marks the current version's news as seen and clears the local expiry window.
+    /// Marks the version's news as seen and clears the local expiry window unless it belongs to a newer version.
     func markNewsSeen(version: String? = nil) {
-        settings.newsSeen = WhatsNew.seen(settings.newsSeen, app: version ?? newsVersion)
-        keep(.empty)
+        let v = version ?? newsVersion
+        settings.newsSeen = WhatsNew.seen(settings.newsSeen, app: v)
+        if !newsWindow.isEmpty, !WhatsNew.after(newsWindow.version, v) { keep(.empty) }
     }
     /// What is known of each server. What follows here without the name of a job is about the server that chats run on.
     let states: ServerStates
@@ -389,7 +390,12 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         ran = WhatsNew.Ran(last: defaults.string(forKey: WhatsNew.ranKey) ?? "", before: defaults.string(forKey: WhatsNew.beforeKey) ?? "")
         let winVersion = defaults.string(forKey: WhatsNew.versionKey) ?? ""
         let winUntil = defaults.double(forKey: WhatsNew.untilKey)
-        newsWindow = (winVersion.isEmpty || winUntil <= 0) ? .empty : WhatsNew.Window(version: winVersion, until: winUntil)
+        let loadedWindow = WhatsNew.Window(version: winVersion, until: winUntil)
+        newsWindow = loadedWindow.isEmpty ? .empty : loadedWindow
+        if loadedWindow.isEmpty, defaults.object(forKey: WhatsNew.versionKey) != nil || defaults.object(forKey: WhatsNew.untilKey) != nil {
+            defaults.removeObject(forKey: WhatsNew.untilKey)
+            defaults.removeObject(forKey: WhatsNew.versionKey)
+        }
         states = ServerStates(defaults, kept.servers.map(\.url), secrets)
         chatGpt = ChatGptAccounts(secrets)
         blind = load("blind") ?? [:]; takesTools = load("tools") ?? [:]; strictTools = load("strict") ?? [:]; inWords = load("inWords") ?? [:]; nameless = load("nameless") ?? []; learned = load("learned") ?? [:]; edits = load("edits") ?? [:]
@@ -422,7 +428,6 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         audio.title = { [weak self] in self?.playing($0, $1) ?? $0 }
         audio.hush = { [weak self] in self?.hush($0, $1) }
         keep(WhatsNew.start(ran, app: version, fresh: fresh))
-        syncNewsWindow()
     }
 
     /// The chat stands behind the shut lock, so no list, search or tool gives anything of it but the title that Chats shows.
