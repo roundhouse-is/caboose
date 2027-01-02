@@ -459,7 +459,7 @@ struct WeatherCardView: View {
         case .wind:
             let main = "\(card.speedValue(d.wind)) \(card.speedUnit)"
             let gust = d.gust.map { "gusts \(card.speedValue($0))" }
-            return (main, gust, main, gust.map { "Gusts: \(card.speedValue(d.gust ?? 0)) \(card.speedUnit)" })
+            return (main, gust, main, d.gust.map { g in "Gusts: \(card.speedValue(g)) \(card.speedUnit)" })
         }
     }
 
@@ -693,7 +693,7 @@ struct WeatherCardView: View {
             guard let w = step.wind else { return ("Not given", nil, "Not given", nil) }
             let main = "\(card.speedValue(w)) \(card.speedUnit)"
             let gust = step.gust.map { "gusts \(card.speedValue($0))" }
-            return (main, gust, main, gust.map { "Gusts: \(card.speedValue(step.gust ?? 0)) \(card.speedUnit)" })
+            return (main, gust, main, step.gust.map { g in "Gusts: \(card.speedValue(g)) \(card.speedUnit)" })
         }
     }
 
