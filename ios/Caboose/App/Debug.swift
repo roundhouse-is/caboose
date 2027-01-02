@@ -3563,6 +3563,7 @@ enum Debug {
         func step(_ at: Date, span: Int, _ t: Double, high: Double? = nil, low: Double? = nil, _ sky: String, _ p: Int, _ mm: Double, wind: Double, gust: Double? = nil) -> WeatherCard.Step {
             .init(at: at, span: span, temp: t, high: high, low: low, sky: sky, chance: p, mm: mm, wind: wind, gust: gust)
         }
+        let tomorrowStart = dateAt(1, 0)
         let todaySteps: [WeatherCard.Step] = [
             step(top.addingTimeInterval(1 * 3_600), span: 1, 4.4, "lightrain", 70, 0.8, wind: 4.0, gust: 7.0),
             step(top.addingTimeInterval(2 * 3_600), span: 1, 5.1, "lightrain", 60, 0.6, wind: 3.8, gust: 6.5),
@@ -3570,7 +3571,7 @@ enum Debug {
             step(top.addingTimeInterval(4 * 3_600), span: 1, 6.1, "cloudy", 20, 0.0, wind: 3.2),
             step(top.addingTimeInterval(5 * 3_600), span: 1, 4.9, "partlycloudy_day", 10, 0.0, wind: 2.9),
             step(top.addingTimeInterval(6 * 3_600), span: 1, 3.2, "fair_night", 10, 0.0, wind: 2.5),
-        ]
+        ].filter { $0.at < tomorrowStart }
         let tomorrowSteps: [WeatherCard.Step] = (0..<24).map { h in
             let t = h < 6 ? 1.0 : h < 14 ? Double(h - 5) * 0.6 + 0.5 : max(-0.8, 5.5 - Double(h - 14) * 0.6)
             let p = (8...9).contains(h) ? 20 : 10

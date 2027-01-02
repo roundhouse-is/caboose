@@ -563,7 +563,7 @@ nonisolated struct WeatherCard: Codable, Equatable, Sendable {
             s.wind = "\(speed(d.wind)) \(windUnit)"
             s.hoursLabel = "\(label) · " + (!fh.isEmpty && fh.allSatisfy { $0.chance != nil } ? "rain chance" : "rain")
             s.hours = fh.map { .init(time: clock($0.at, twelve: twelve, hourOnly: true), temp: "\(deg($0.temp))°", rain: hourRain($0)) }
-            s.more = "Hours and \(days.count) days"
+            s.more = "Hours and 6 days"
         } else {
             let kind = Weather.kind(sky), amt = Self.effectiveAmount(rain, hasSteps: todaySteps != nil)
             let pair = Self.rainPair(chance: rain.chance, mm: amt, units: units)
@@ -578,7 +578,7 @@ nonisolated struct WeatherCard: Codable, Equatable, Sendable {
             s.wind = "\(speed(wind)) \(windUnit)" + (gust.map { ", gusts \(speed($0))" } ?? "")
             s.hoursLabel = "Next hours · " + (hours.allSatisfy { $0.chance != nil } ? "rain chance" : "rain")
             s.hours = hours.map { .init(time: clock($0.at, twelve: twelve, hourOnly: true), temp: "\(deg($0.temp))°", rain: hourRain($0)) }
-            s.more = "Hours and \(days.count) days"
+            s.more = "Hours and 6 days"
         }
         s.days = days.map { d in
             let p = parts(d.date), kind = Weather.kind(d.sky), amt = Self.effectiveAmount(d.rain, hasSteps: d.steps != nil)

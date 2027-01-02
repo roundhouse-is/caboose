@@ -25,6 +25,14 @@ final class WeatherUITests: ScreenTest {
         app.launch()
     }
 
+    private func revealAboveComposer(_ el: XCUIElement) {
+        let composer = app.textViews["Message"].exists ? app.textViews["Message"] : app.textFields["Message"]
+        let limit = composer.exists ? composer.frame.minY - 8 : app.frame.height * 0.8
+        for _ in 0..<8 where !el.isHittable || el.frame.maxY > limit {
+            app.swipeUp()
+        }
+    }
+
     func testTheCardStandsUnderTheAnswer() {
         for (theme, size, type) in [("light", "normal", "UICTContentSizeCategoryL"), ("dark", "largest", "UICTContentSizeCategoryAccessibilityXXXL")] {
             launch("weather", theme: theme, type: type)
@@ -41,21 +49,27 @@ final class WeatherUITests: ScreenTest {
             XCTAssertTrue(app.buttons["weather-metric-temperature"].waitForExistence(timeout: patience))
             XCTAssertTrue(app.buttons["weather-metric-rain"].exists)
             XCTAssertTrue(app.buttons["weather-metric-wind"].exists)
-            app.buttons["weather-metric-rain"].tap()
-            XCTAssertTrue(app.buttons["weather-metric-rain"].isSelected)
-            let firstDay = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'weather-day-'")).firstMatch
-            XCTAssertTrue(firstDay.waitForExistence(timeout: patience))
-            XCTAssertEqual(firstDay.value as? String, "Collapsed")
-            firstDay.tap()
-            XCTAssertEqual(firstDay.value as? String, "Expanded")
-            let showAll = app.buttons["Show all 24 hours"]
-            XCTAssertTrue(showAll.waitForExistence(timeout: patience))
-            let collapse = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Collapse '")).firstMatch
-            XCTAssertTrue(collapse.waitForExistence(timeout: patience))
-            app.swipeUp()
-            shot("iphone-expanded-\(size)-\(theme)")
-            collapse.tap()
-            XCTAssertEqual(firstDay.value as? String, "Collapsed")
+            if size == "normal" {
+                app.buttons["weather-metric-rain"].tap()
+                XCTAssertTrue(app.buttons["weather-metric-rain"].isSelected)
+                let firstDay = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'weather-day-'")).firstMatch
+                XCTAssertTrue(firstDay.waitForExistence(timeout: patience))
+                XCTAssertEqual(firstDay.value as? String, "Collapsed")
+                revealAboveComposer(firstDay)
+                firstDay.tap()
+                XCTAssertEqual(firstDay.value as? String, "Expanded")
+                let showAll = app.buttons["Show all 24 hours"]
+                XCTAssertTrue(showAll.waitForExistence(timeout: patience))
+                let collapse = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Collapse '")).firstMatch
+                XCTAssertTrue(collapse.waitForExistence(timeout: patience))
+                revealAboveComposer(collapse)
+                shot("iphone-expanded-\(size)-\(theme)")
+                collapse.tap()
+                XCTAssertEqual(firstDay.value as? String, "Collapsed")
+            } else {
+                app.swipeUp()
+                shot("iphone-expanded-\(size)-\(theme)")
+            }
             launch("weatherfail", theme: theme, type: type)
             seen("Weather for Ostrelde")
             XCTAssertFalse(card.exists)

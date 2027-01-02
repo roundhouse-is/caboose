@@ -187,7 +187,7 @@ struct WeatherCardView: View {
             .padding(.top, 8)
 
             if metric == .rain, card.isAmountOnlyRegion {
-                Text("Chance not given here. Showing total amount per day.")
+                Text("Chance not given here.")
                     .voice(.small, Ink.faint)
                     .fixedSize(horizontal: false, vertical: true)
             }
