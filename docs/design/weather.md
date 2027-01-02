@@ -138,7 +138,7 @@ When `day` resolves to a future day `d` in the card's `days`, the card focuses o
 
 Outside the Nordic area (such as Lakemont, Illinois), MET `complete` omits `probability_of_precipitation` and gives only `precipitation_amount`. Inside the Nordic area (such as Ostrelde, Nordmark), it gives both. Never merge, substitute, hide, or invent either number.
 
-| Case | Data available | Collapsed row (`Rain` / `Snow`) | Expanded day row (Rain tab) | Timeline step (Rain tab) | Screen reader phrase |
+| Case | Data available (`amountMm` on days, `Step.mm` on steps) | Collapsed row (`Rain` / `Snow`) | Expanded day row (Rain tab) | Timeline step (Rain tab) | Screen reader phrase |
 |---|---|---|---|---|---|
 | Both present (e.g. Ostrelde) | `chance = 70%`, `mm = 2.4` | `70% chance · 2.4 mm` | `70% chance` and `2.4 mm` | `20% chance · 0.1 mm` | `70 percent chance, 2.4 millimetres of rain` |
 | Amount only (e.g. Lakemont) | `chance = null`, `mm = 3.6` | `0.14 in` | `0.14 in` (quiet caption once under switch: `Chance not given here.`) | `0.04 in` | `0.14 inches of rain` |
@@ -147,7 +147,7 @@ Outside the Nordic area (such as Lakemont, Illinois), MET `complete` omits `prob
 | Dry, amount only | `chance = null`, `mm = 0.0` | `0 in` | `0 in` (empty bar track) | `0 in` | `0 inches of rain` |
 | Missing both | `chance = null`, `mm = null` | `Not given` | `Not given` | `Not given` | `rain not given` |
 
-- **Legacy v0.29 cards:** earlier parsers stored non-optional `mm = 0.0` whenever `chance` was present on a `Day`, discarding the real amount. When `amountMm == null` and `chance != null` (including `mm == 0.0`), treat amount as not stored and show chance only (for example `70% chance`), never `0 mm`. Fall back to `mm` only when both `amountMm` and `chance` are null.
+- **Legacy v0.29 cards:** earlier parsers stored non-optional `mm = 0.0` whenever `chance` was present on a `Day`, discarding the real amount. When `amountMm == null` and `chance != null` (including `mm == 0.0`), treat amount as not stored and show chance only (for example `70% chance`), never `0 mm`. On legacy saved cards (no stored `steps` / `todaySteps`), fall back to `mm` only when both `amountMm` and `chance` are null; on new cards with stored steps, `amountMm == null && chance == null` displays `Not given`.
 - **Snow vs Rain:** a sky code containing `snow` labels the row `Snow`; otherwise `Rain`. The metric switch always stays `Rain`, while row labels inside the Rain tab switch to `Snow` on snowy days (for example `Wed 23: Snow 60% chance · 3.1 mm`).
 
 ### Expanded card (Proposal A)
@@ -180,7 +180,7 @@ Screen reader behaviour (TalkBack and VoiceOver):
 
 | Element | Spoken output and semantics |
 |---|---|
-| Summary block | Single merged sentence (`clearAndSetSemantics` / `.accessibilityElement(children: .ignore)`), speaking both chance and amount when both exist: `"Weather for Ostrelde, as of 10:02. 4 degrees, light rain, feels like 1. Today high 6, low 1, 70 percent chance, 2.4 millimetres of rain. Wind 14 kilometres per hour, gusts 25."` Amount-only example (Lakemont): `"Weather for Lakemont, as of 9:00 AM. 34 degrees, cloudy, feels like 28. Today high 39, low 27, 0.08 inches of rain. Wind 11 miles per hour."` Focus cards drop empty sky/comma, omit gusts when absent, and begin with `"Weather where you are"` when place is empty |
+| Summary block | Single merged sentence (`clearAndSetSemantics` / `.accessibilityElement(children: .ignore)`), speaking both chance and amount when both exist: `"Weather for Ostrelde, as of 10:02. 4 degrees, light rain, feels like 1. Today high 6, low 1, 70 percent chance, 2.4 millimetres of rain. Wind 14 kilometres per hour, gusts 25."` Amount-only example (Lakemont): `"Weather for Lakemont, as of 9:00 AM. 34 degrees, cloudy, feels like 28. Today high 39, low 27, 0.08 inches of rain. Wind 11 miles per hour."` Focus cards omit gusts on the collapsed summary (for example, `"Weather for Ostrelde, as of 10:02. Tomorrow, partly cloudy, high 6, low minus 1, 20 percent chance, 0.2 millimetres of rain. Wind 14 kilometres per hour."`). On all cards, empty sky words omit their comma, and an empty place name starts with `"Weather where you are"` |
 | Decorative sky icons | Hidden (`contentDescription = null` on Android, `.accessibilityHidden(true)` on iOS) |
 | Expand toggle | `"Hours and 6 days, collapsed"` / `"Hours and 6 days, expanded"` |
 | Metric switch | `selectableGroup()` with `Role.Tab` and `selected` on Android (`.isSelected` tab buttons in a segmented group on iOS). Native semantics announce selection and position (`1 of 3`); do not bake `"selected, 1 of 3"` into the label |
@@ -195,7 +195,7 @@ Screen reader behaviour (TalkBack and VoiceOver):
 | Where | Placement |
 |---|---|
 | Chat | Under the answer. With other steps the step line stays as it is |
-| Live | In place of the finished step list, [on the buttons](live-room.md). Live is dark on both phones, so the card is too. Collapsed Live stays compact: head says `MET Norway, 10:02` in one line, today, rain and wind share a 3-part row, and there is no foot. When both rain chance and amount exist, line 1 shows `70% chance` and a quieter second line (`small`, `text2`) shows `2.4 mm`. Expanding Live reuses the same metric switch and inline day timeline directly inside Live's scrolling area (no modal sheet over the turntable or End button). At the largest text each summary part takes its own row again |
+| Live | In place of the finished step list, [on the buttons](live-room.md). Live is dark on both phones, so the card is too. Collapsed Live stays compact: head says `MET Norway, 10:02` in one line, today, rain and wind share a 3-part row, and there is no foot. When both rain chance and amount exist, line 1 shows `70% chance` and a quieter second line (`T.small` / `C.text2` on Android, `.small` / `Ink.soft` on iPhone) shows `2.4 mm`. Expanding Live reuses the same metric switch and inline day timeline directly inside Live's scrolling area (no modal sheet over the turntable or End button). At the largest text each summary part takes its own row again |
 | MET failed | No card: the answer comes from the web path inside the tool, and the step's details name the source |
 
 ## Data model and compatibility
@@ -222,7 +222,7 @@ Backward-compatibility rules on both phones:
 - **Android (`kotlinx.serialization`):** new properties carry default values so older saved JSON decodes cleanly; keep `ignoreUnknownKeys` safe on downgrade paths where supported.
 - **iPhone (Swift `Codable`):** synthesized `Decodable` throws `keyNotFound` for non-optional properties even when they have Swift defaults (such as `var span: Int = 1`), so newly added properties on `WeatherCard`, `Day`, `Rain`, and `Hour` are optional (`?`) or decoded via explicit `decodeIfPresent`. Both phones carry unit tests decoding v1 fixtures from disk.
 - **Transition fields:** `hours` and `focusHours` stay populated so callers outside the card view keep working; `day.steps` (plus Android `today.steps` / iPhone `todaySteps`) is the source of truth when present.
-- **Legacy `Day.mm` / `Rain.mm`:** when `amountMm == null`, fall back to `mm` only if `chance == null`. When `chance != null && amountMm == null` (including legacy `mm == 0.0`), display chance only.
+- **Legacy `Day.mm` / `Rain.mm`:** on legacy saved cards (no stored `steps` / `todaySteps`), when `amountMm == null`, fall back to `mm` only if `chance == null`. When `chance != null && amountMm == null` (including legacy `mm == 0.0`), display chance only. On new cards with stored steps, `amountMm == null && chance == null` displays `Not given`.
 - **Legacy `Hour` wind gap:** existing `WeatherCard.Hour` stores no `wind` or `gust`; hide legacy hourly rows on `Wind` and show `Hourly wind was not saved in this older forecast.`
 
 Shared test vectors in `android/app/src/test/resources/weather.json` cover Nordic chance + amount, US amount-only, mixed `1h -> 6h` transition days with dynamic divider start times, pure `6h` days using `18:00-00:00` / `6 PM-12 AM`, skipped `instant`-only tails, `<24h` tomorrow days using dynamic `Show all <N> hours`, chance-only and missing-both rain cases, and legacy v1 JSON without `steps` or `amountMm` (`chance != null, mm = 0.0`). Both phones share the same `halfUp` rounding, `Rain` / `Snow` switching, `Chance not given here.` caption, 12-hour/24-hour interval strings, and spoken sentences. Icons are monochrome outlines matching each platform's own set (`Ic.*` on Android, SF Symbols on iPhone), always decorative.

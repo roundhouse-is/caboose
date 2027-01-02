@@ -57,7 +57,7 @@ On iPhone this happens after a chart that could not be drawn. An answer that onl
 
 ## Weather
 
-Ask "What is the weather today?", or about a town by name. Caboose asks MET Norway for the forecast in one step and draws a card under a short answer: now, today's high and low, rain, wind, and one row that opens the next hours and 6 days. In Live the card takes the place of the finished steps.
+Ask "What is the weather today?", or about a town by name. Caboose asks MET Norway for the forecast in one step and draws a card under a short answer: now, today's high and low, rain (both chance and amount when MET gives both), wind, and a row named **Hours and 6 days** that opens a **Temperature**, **Rain** and **Wind** switch with inline day timelines. In Live the card takes the place of the finished steps.
 
 | Question | Answer |
 |---|---|
