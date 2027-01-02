@@ -67,13 +67,13 @@ A build can be tested for 90 days [2].
 | Share extension | Inside, with the version and build number of the app |
 | Icon | One picture of 1024 pixels. Xcode makes the sizes. There is no drawing of our own for the dark and the tinted look, so iOS derives them |
 | Launch screen | The colour of the ground, set in the property list |
-| Usage texts | Microphone, calendar, reminders, location, alarms and the local network. Photos need none, because the picker of iOS hands over only what is picked |
+| Usage texts | Microphone, camera, calendar, reminders, location, alarms and the local network. Photos need none, because the picker of iOS hands over only what is picked |
 | Privacy manifest | In the app and in the extension, see [the privacy manifest](../reference/app-store-policy.md#the-privacy-manifest) |
 | Debug entries | None. The launch flags for tests are only in debug builds |
 
 ## Encryption
 
-`ITSAppUsesNonExemptEncryption` is `false` in the property list, so App Store Connect does not ask at each upload. Read on 13 December 2026:
+`ITSAppUsesNonExemptEncryption` is currently `false` in `ios/project.yml`, which is **open for owner review** before TestFlight or App Store submission now that release builds link Tendril (`ComputerLine`). Read on 13 December 2026:
 
 | What Apple says | Source |
 |---|---|
@@ -89,12 +89,13 @@ A build can be tested for 90 days [2].
 | Hashes | CryptoKit |
 | The backup file: AES, the key from the passphrase, random numbers | CommonCrypto |
 | The check value of the backup file (GHASH, the second half of AES-GCM) | Own code, after the published standard NIST SP 800-38D |
+| The encrypted line to a computer (Tendril / `ComputerLine`) | Standard cryptography in Rust crates outside iOS (`line/Cargo.lock`: `chacha20poly1305`, `x25519-dalek`, `ed25519-dalek`, `argon2`, `blake2`, `ring`, `rustls`) |
 
 | How sure | What |
 |---|---|
-| Sure | The app has no encryption of its own invention and no library for it. All that makes text unreadable comes from iOS |
-| Very likely, not confirmed by Apple | `false` is right. The own code checks that a file was not changed and hides nothing, and iOS has the same standard as `AES.GCM` in CryptoKit. Read very strictly it could count as the second case in Apple's table. That asks for a paper only for the App Store in France |
-| Not settled | The law of the United States beyond Apple's question. Apple says that an app with exempt encryption may have to send a yearly report to the government [3]. It is due on 1 February for the year before [5]. Source code that anyone can get is outside these rules when its cryptography is standard [6], and the source of Caboose is public. Whether that also covers the app that Apple hands out was not found. Ask Apple or a lawyer before the App Store |
+| Needs owner review | Release builds link Tendril (`ComputerLine`) with standard third-party Rust cryptography outside iOS, so encryption is no longer limited to Apple's operating system |
+| Open before submission | Confirm whether `ITSAppUsesNonExemptEncryption` stays `false` in `ios/project.yml`, and whether a French encryption declaration is required for the App Store in France, covering both Tendril's Rust cryptography and the own GHASH check value |
+| Not settled | The law of the United States beyond Apple's question (including BIS export compliance and annual self-classification). Apple says that an app with exempt encryption may have to send a yearly report to the government [3]. It is due on 1 February for the year before [5]. Source code that anyone can get is outside these rules when its cryptography is standard [6], and the source of Caboose is public. Whether that also covers the app that Apple hands out (now including Tendril's Rust cryptography) was not found. Ask Apple or a lawyer before TestFlight or App Store submission |
 
 Apple puts the responsibility for the answer on the maker of the app [7].
 
