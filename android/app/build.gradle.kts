@@ -215,7 +215,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
     implementation("androidx.lifecycle:lifecycle-process:2.11.1")
-    implementation("androidx.core:core-ktx:1.19.1")
+    implementation("androidx.core:core-ktx:1.20.0")
     implementation("androidx.core:core-splashscreen:1.2.0")
 
     implementation("androidx.room:room-runtime:2.8.5")
@@ -233,14 +233,14 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
-    implementation("org.mozilla:rhino:1.9.2")
+    implementation("org.mozilla:rhino:1.9.3")
     // The runtime of the speech model on the phone, for arm64 only, see packaging above.
     implementation("com.k2fsa:sherpa-onnx-static-link-onnxruntime:2.0.4@aar")
     // Calls the line to a computer, which is written in Rust.
     implementation("net.java.dev.jna:jna:5.19.1@aar")
 
     // Codes on bills: finding and drawing them.
-    implementation("com.google.zxing:core:3.5.4")
+    implementation("com.google.zxing:core:3.6.0")
     // Printed words on the photo of a bill. It has no network code and needs no Google services.
     implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
     tessdata("org.tesseract-ocr:deu:4.1.0@traineddata")
