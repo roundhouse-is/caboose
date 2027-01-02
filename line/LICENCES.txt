@@ -3650,9 +3650,9 @@ limitations under the License.
 
 Apache License 2.0
 
-tendril-core 0.8.0, https://github.com/agync/tendril
-tendril-relay 0.8.0, https://github.com/agync/tendril
-tendril-runtime 0.8.0, https://github.com/agync/tendril
+tendril-core 0.11.0, https://github.com/agync/tendril
+tendril-relay 0.11.0, https://github.com/agync/tendril
+tendril-runtime 0.11.0, https://github.com/agync/tendril
 caboose-line 0.0.0
 caboose-phone-line 0.0.0
 anyhow 1.0.105, https://github.com/dtolnay/anyhow
