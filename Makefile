@@ -193,7 +193,7 @@ line/check: ## Check the copied files, and lint and test the line
 	cd line && $(CARGO) test --locked --workspace
 	cd line && $(CARGO) test --locked -p caboose-phone-line --features loopback
 
-line/android: ## Build the line for every processor of a release, which no release has yet
+line/android: ## Build the line for every processor of a release
 	$(GRADLE) :app:lineRelease
 
 line/ios: ## Build the line for a real iPhone and for a simulator (on a Mac)
@@ -227,7 +227,6 @@ line/take: ## Copy the layer from the desktop project (DESKTOP=its folder, AT=th
 # IOS_LINE_READY=1 takes the libraries that are in ios/build already. The checks on GitHub set it.
 ios/generate: $(if $(IOS_LINE_READY),,line/ios) ios/project ## Build the line to a computer and make the Xcode project from ios/project.yml
 
-# All that a release needs: it has no line to a computer.
 ios/project:
 	cd ios && xcodegen generate
 
@@ -239,7 +238,7 @@ ios/build/tests: ios/generate ## Build the iPhone app and its tests for IOS_SIMU
 
 # The tests build Debug alone. What stands inside #if DEBUG is missing here, as it is in ios/archive. The optimizer
 # stays off: it takes most of the half hour of an archive and finds no missing name.
-ios/build/release: ios/project ## Compile the iPhone app as a release for a real iPhone, unsigned (needs no account)
+ios/build/release: ios/generate ## Compile the iPhone app as a release for a real iPhone, unsigned (needs no account)
 	cd ios && xcodebuild -project Caboose.xcodeproj -scheme Caboose -derivedDataPath build -configuration Release \
 		-destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \
 		SWIFT_OPTIMIZATION_LEVEL=-Onone SWIFT_COMPILATION_MODE=singlefile build
@@ -266,7 +265,7 @@ ios/install: ios/build ## Install the iPhone app on the booted simulator and sta
 
 # The export takes the entitlements from the archive, and an archive without a signature has none. The signature "-" needs no certificate.
 IOS_ARCHIVED := build/Caboose.xcarchive/Products/Applications/Caboose.app
-ios/archive: ios/project ## Archive the iPhone app for a real iPhone (needs no account)
+ios/archive: ios/generate ## Archive the iPhone app for a real iPhone (needs no account)
 	cd ios && xcodebuild -project Caboose.xcodeproj -scheme Caboose -derivedDataPath build -destination 'generic/platform=iOS' \
 		-archivePath build/Caboose.xcarchive $(IOS_GOOGLE) CODE_SIGNING_ALLOWED=NO archive
 	@# Xcode adds an empty shell for each library that is built into the app. The App Store wants it signed, and its oldest iOS to be that of the app.

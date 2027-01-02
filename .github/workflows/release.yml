@@ -157,6 +157,19 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      # The version that android/app/build.gradle.kts names, for the line to a computer.
+      - name: NDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" > /dev/null
+      # rustup fetches the toolchain named in line/rust-toolchain.toml.
+      - name: Rust
+        run: |
+          set -euo pipefail
+          if ! command -v rustup > /dev/null && [ -x "$HOME/.cargo/bin/rustup" ]; then
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          command -v rustup > /dev/null || { echo "::error::rustup is not installed on this runner."; exit 1; }
+          (cd line && rustc --version && cargo --version)
       # No cache: what is released is built from its sources only.
       - name: Build
         env:
@@ -233,10 +246,52 @@ jobs:
           persist-credentials: false
       - name: XcodeGen
         run: command -v xcodegen || brew install xcodegen
+      - name: Xcode version
+        id: xcode
+        run: echo "version=$(xcodebuild -version | tr -s ' \n' '--')" >> "$GITHUB_OUTPUT"
+      - name: Key of the line cache
+        id: keys
+        run: |
+          set -euo pipefail
+          echo "line=$(git rev-parse HEAD:line HEAD:Makefile | shasum -a 256 | cut -c1-64)" >> "$GITHUB_OUTPUT"
+      # Same key as the ios job in ci.yml, so a release reuses the exact libraries built for these sources.
+      - name: The line of an earlier run
+        id: line
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ios/build/libComputerLineFFI-*.a
+          key: line-${{ runner.os }}-${{ steps.xcode.outputs.version }}-${{ steps.keys.outputs.line }}
+      # The line is written in Rust. rustup takes the version from line/rust-toolchain.toml. The machines of
+      # GitHub have it. One that has none gets this version, and a file with another sum ends the job here.
+      - name: Rust
+        if: steps.line.outputs.cache-hit != 'true'
+        env:
+          RUSTUP: "1.29.4"
+          RUSTUP_SHA256: 217d1f3386b158fa54c14e234bf59b060abfb955d511e2603e94ace0467796f8
+        run: |
+          set -euo pipefail
+          command -v rustup && exit 0
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/rustup-init" \
+            "https://static.rust-lang.org/rustup/archive/$RUSTUP/aarch64-apple-darwin/rustup-init"
+          echo "$RUSTUP_SHA256  $RUNNER_TEMP/rustup-init" | shasum -a 256 --check
+          chmod +x "$RUNNER_TEMP/rustup-init"
+          "$RUNNER_TEMP/rustup-init" -y --no-modify-path --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Build the line
+        if: steps.line.outputs.cache-hit != 'true'
+        run: make line/ios
+      - name: Keep the line
+        if: steps.line.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ios/build/libComputerLineFFI-*.a
+          key: ${{ steps.line.outputs.cache-primary-key }}
       - name: Archive
         env:
           # Not a secret either. It is a client of its own, of the type iOS, in the same Google project.
           CABOOSE_GOOGLE_CLIENT: ${{ vars.GOOGLE_CLIENT_ID_IOS }}
+          # The steps above fetch the line or build it once, so make ios/archive does not build it again.
+          IOS_LINE_READY: "1"
         run: |
           [ -n "$CABOOSE_GOOGLE_CLIENT" ] || echo "::warning::The repository variable GOOGLE_CLIENT_ID_IOS is empty. The iPhone app has no backup to Google Drive."
           make ios/archive
