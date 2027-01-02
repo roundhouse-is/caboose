@@ -4,8 +4,9 @@
 
 ### New
 
-- Weather: the card follows the day you ask about. Ask about tomorrow and it leads with tomorrow, with that day's hours.
+- Weather: the forecast follows the day you ask about. Switch between Temperature, Rain and Wind, tap a day for its timeline, and see rain chance and amount.
 - Text to speech: voices on a llama.cpp server, such as Kokoro, are found and offered as server voices. When picked, the sound streams.
+- Your computer: connect your phone to Caboose on your computer to chat with its AI, use its folders and files, and look things up on websites.
 
 ## 0.29.1 (2 January 2027)
 
