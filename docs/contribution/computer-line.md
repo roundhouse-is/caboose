@@ -8,9 +8,9 @@ tags: [rust, tendril, desktop, build, contribution]
 
 # The line to a computer
 
-The line between a phone and [a computer](../design/your-computer.md) is written in Rust and is the same code in both apps. Only debug builds have it, and there nothing starts it as long as the feature is switched off: it asks for no permission, opens no port and calls nobody.
+The line between a phone and [a computer](../design/your-computer.md) is written in Rust and is the same code in both apps. Release and debug builds on Android and iPhone both include it and its licence text (`line/LICENCES.txt`). Nothing starts the line until a person connects a computer: it asks for no permission, opens no port and calls nobody.
 
-A release has neither the library nor the list of its packages, and says nothing about it. So a release needs no Rust and no NDK. On Android, Gradle gives the library, JNA and the licences to debug builds alone. A release is compiled against JNA and does not carry it, so nothing there may reach the line: `ComputerBuildTest` looks for that. On the iPhone, `ios/project.yml` leaves the same out of the Release configuration, and `RealLines`, `LineRules` and `LineLicences` stand in `#if DEBUG`.
+On Android, release builds include the four-ABI `lineRelease` libraries (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64` with 16 KB page alignment), the JNA runtime, and `line/LICENCES.txt` in assets. Debug builds compile only `arm64-v8a` and `x86_64` and add the debug door for pretend computers and `PlainLine`, which stay out of release builds. On the iPhone, release builds link the `ComputerLine` static libraries (the device slice for releases, the simulator slice with `loopback` for simulator builds) and include `LICENCES.txt`; `RealLines`, `LineRules` and `LineLicences` ship in release builds as well as debug builds. Release workflows therefore include the Rust toolchain (pinned in `line/rust-toolchain.toml`) and, for Android, the NDK.
 
 | Part | Where | Whose |
 |---|---|---|
@@ -26,19 +26,19 @@ A release has neither the library nor the list of its packages, and says nothing
 - For Android the NDK that `android/app/build.gradle.kts` names: `sdkmanager "ndk;28.2.13676358"`.
 - For the iPhone app nothing more than [Xcode and XcodeGen](iphone-app.md#what-you-need).
 
-Only a debug build that makes an app compiles the Rust part. Unit tests and lint of the Android app do not need it.
+Every Android or iPhone build that makes an app (debug or release) compiles the Rust part. Unit tests and lint of the Android app do not need it.
 
 | Command | What it does |
 |---|---|
 | `make line/check` | Compares the copied files with their checksums, then lints and tests |
-| `make line/android` | Builds for the four processors of a release, with pages of 16 KB, though no release has it yet. A debug build takes only `arm64-v8a` and `x86_64` |
-| `make line/ios` | Builds for a real iPhone and for a simulator, where it also calls `127.0.0.1`. `make ios/generate` does it by itself |
+| `make line/android` | Builds the four ABIs of a release (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), with pages of 16 KB. A debug build takes only `arm64-v8a` and `x86_64` |
+| `make line/ios` | Builds for a real iPhone (used by release archives too) and for a simulator, where it also calls `127.0.0.1`. `make ios/generate` does it by itself |
 | `make line/bindings` | Writes the calls for Kotlin and Swift anew, after a change in `line/phone/src` |
 | `make line/licences` | Writes the licences anew, after a change of `line/Cargo.lock`. Needs `cargo install --locked cargo-about@0.8.4` |
 
 ## Talk to a computer
 
-A debug build with the door `line` pairs with real computers and keeps one line to each, see [Debug flags](../reference/debug-flags.md#computer). The pretend program of the desktop project plays such a computer:
+Release builds use the real line with no launch flag. A debug build also has the door (`computer_door` / `CABOOSE_COMPUTER_DOOR`), a testing convenience for pretend computers, a local `PlainLine` test computer, or `line` (real computers with optional `computer_code` / `CABOOSE_COMPUTER_CODE`), see [Debug flags](../reference/debug-flags.md#computer). The pretend program of the desktop project plays such a computer:
 
 ```sh
 caboose-pretend --port 0 --line 0 --say 10.0.2.2

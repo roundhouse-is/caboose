@@ -1,14 +1,14 @@
 ---
 type: Design
 title: Your computer
-description: "What the phone does with Caboose on a computer at home: who owns what, how the two connect, the contract in short, the order of the work, what never happens and what is still open. Its first pages are built and hidden."
+description: "What the phone does with Caboose on a computer at home: who owns what, how the two connect, the contract in short, the order of the work, what never happens and what is still open."
 status: draft
 tags: [design, desktop, contract, privacy, android, ios]
 ---
 
 # Your computer
 
-**A released version shows nothing of this yet:** no row in Settings, no link and no call. It stays hidden until it is ready. This is the approved design for both phones, written in the present tense only to be short. A debug build has the pages to [connect a computer](#connect-and-end), to [see its folders](#its-folders), to [open a file](#a-file-of-a-folder) and to [use it for chats](#chats-with-a-computer), with a pretend computer behind them, see [debug flags](../reference/debug-flags.md#computer). The rest is not built.
+**Release builds on Android and iPhone include this feature:** the Settings row, the pairing camera, folders and folder tools, file opening, websites, chats with a computer, chat jobs and the real encrypted line with its licence text. This is the approved design for both phones, written in the present tense only to be short. Planned tasks that run on the computer while the phone sleeps, the 7-day record page, external addresses and any relay are not built yet. Debug builds also keep the debug door (`computer_door` / `CABOOSE_COMPUTER_DOOR`) for pretend and local test computers, see [debug flags](../reference/debug-flags.md#computer).
 
 Caboose on a computer at home helps the phone. It answers with an AI that runs there, looks things up on websites, works with files, and does planned tasks while the phone sleeps. The phone stays the place where everything is kept and decided. The program for the computer is a project of its own, not part of this repository. This page describes the phone's part.
 
@@ -405,7 +405,7 @@ Most steps are built for both phones against a pretend computer first, a program
 |---|---|
 | 1 | The contract and the pretend computer |
 | 2 | Connect, see the computer in Settings, disconnect. Then ask it |
-| 3 | The real line between a phone and a computer. A phone calls the computer at its address in the home network, or in a tunnel of the person, see [Away from home](#away-from-home). Until it has been tried, nobody outside development gets any of this |
+| 3 | The real line between a phone and a computer. A phone calls the computer at its address in the home network, or in a tunnel of the person, see [Away from home](#away-from-home). Shipped builds include this line with no relay |
 | 4 | The square, AI services, an answer that is kept although you left, cards and the record |
 | 5 | Folders, any other file, small jobs, websites |
 | 6 | Tasks while the phone sleeps, then mail and calendar for them. How late runs start today is measured before |

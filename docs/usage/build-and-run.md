@@ -12,7 +12,7 @@ tags: [build, android]
 |---|---|
 | JDK | 21 or newer (the unit tests run Android 36 under Robolectric, which needs 21) |
 | Android SDK | platform 37.1 and build tools 36.0.0; set `sdk.dir` in `android/local.properties` |
-| Rust, for a debug build | [rustup](https://rustup.rs) and the Android NDK 28.2.13676358, see [The line to a computer](../contribution/computer-line.md) |
+| Rust, for app builds | [rustup](https://rustup.rs) and the Android NDK 28.2.13676358, see [The line to a computer](../contribution/computer-line.md) (unit tests and lint do not need them) |
 | Device | Android 10 (API 29) or newer |
 
 ```sh
