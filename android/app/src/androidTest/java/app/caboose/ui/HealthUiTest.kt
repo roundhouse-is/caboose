@@ -368,21 +368,26 @@ class HealthUiTest {
         }
         page.waitUntil(5_000) { page.onAllNodesWithText(HealthWords.MEDICINES).fetchSemanticsNodes().isNotEmpty() }
 
+        fun span(label: String, node: androidx.compose.ui.semantics.SemanticsNode): Triple<String, Float, Float> {
+            assertTrue("$label must have positive height (got ${node.size.height})", node.size.height > 0)
+            val top = node.positionInRoot.y
+            return Triple(label, top, top + node.size.height)
+        }
         val ordered = listOf(
-            "review banner" to page.onNodeWithText(HealthWords.reviewBanner(1, 1)).fetchSemanticsNode().boundsInRoot,
-            "today and next" to page.onNodeWithText(HealthWords.TODAY_AND_NEXT.uppercase()).fetchSemanticsNode().boundsInRoot,
-            "order card" to page.onNodeWithText("Kitepril", substring = true).fetchSemanticsNode().boundsInRoot,
-            "active episode" to page.onNodeWithText(ep1Title).fetchSemanticsNode().boundsInRoot,
-            "overview medicines" to page.onNodeWithText(HealthWords.MEDICINES).fetchSemanticsNode().boundsInRoot,
-            "overview documents" to page.onNodeWithText(HealthWords.DOCUMENTS).fetchSemanticsNode().boundsInRoot,
-            "care episodes" to page.onNodeWithText(HealthWords.CARE_EPISODES.uppercase()).fetchSemanticsNode().boundsInRoot,
-            "second episode" to page.onNodeWithText(ep2Title).fetchSemanticsNode().boundsInRoot,
-            "past episodes" to page.onNodeWithText("${HealthWords.PAST_EPISODES} (1)").fetchSemanticsNode().boundsInRoot,
+            span("review banner", page.onNodeWithText(HealthWords.reviewBanner(1, 1)).fetchSemanticsNode()),
+            span("today and next", page.onNodeWithText(HealthWords.TODAY_AND_NEXT.uppercase()).fetchSemanticsNode()),
+            span("order card", page.onNodeWithText("Kitepril", substring = true).fetchSemanticsNode()),
+            span("active episode", page.onNodeWithText(ep1Title).fetchSemanticsNode()),
+            span("overview medicines", page.onNodeWithText(HealthWords.MEDICINES).fetchSemanticsNode()),
+            span("overview documents", page.onNodeWithText(HealthWords.DOCUMENTS).fetchSemanticsNode()),
+            span("care episodes", page.onNodeWithText(HealthWords.CARE_EPISODES.uppercase()).fetchSemanticsNode()),
+            span("second episode", page.onNodeWithText(ep2Title).fetchSemanticsNode()),
+            span("past episodes", page.onNodeWithText("${HealthWords.PAST_EPISODES} (1)").fetchSemanticsNode()),
         )
         for (i in 0 until ordered.lastIndex) {
-            val (aName, a) = ordered[i]
-            val (bName, b) = ordered[i + 1]
-            assertTrue("$aName (bottom=${a.bottom}) must sit above $bName (top=${b.top})", a.bottom <= b.top + 1f)
+            val (aName, _, aBottom) = ordered[i]
+            val (bName, bTop, _) = ordered[i + 1]
+            assertTrue("$aName (bottom=$aBottom) must sit above $bName (top=$bTop)", aBottom <= bTop + 1f)
         }
     }
 }
