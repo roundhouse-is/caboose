@@ -73,7 +73,7 @@ A build can be tested for 90 days [2].
 
 ## Encryption
 
-`ITSAppUsesNonExemptEncryption` is currently `false` in `ios/project.yml`, which is **open for owner review** before TestFlight or App Store submission now that release builds link Tendril (`ComputerLine`). Read on 13 December 2026:
+`ITSAppUsesNonExemptEncryption` is `true` in `ios/project.yml` since 2 January 2027 (0.30.0) because release builds link Tendril (`ComputerLine`), which uses standard cryptography in Rust crates outside iOS. It is not proprietary, so no US CCATS applies. Read on 13 December 2026:
 
 | What Apple says | Source |
 |---|---|
@@ -93,9 +93,10 @@ A build can be tested for 90 days [2].
 
 | How sure | What |
 |---|---|
-| Needs owner review | Release builds link Tendril (`ComputerLine`) with standard third-party Rust cryptography outside iOS, so encryption is no longer limited to Apple's operating system |
-| Open before submission | Confirm whether `ITSAppUsesNonExemptEncryption` stays `false` in `ios/project.yml`, and whether a French encryption declaration is required for the App Store in France, covering both Tendril's Rust cryptography and the own GHASH check value |
-| Not settled | The law of the United States beyond Apple's question (including BIS export compliance and annual self-classification). Apple says that an app with exempt encryption may have to send a yearly report to the government [3]. It is due on 1 February for the year before [5]. Source code that anyone can get is outside these rules when its cryptography is standard [6], and the source of Caboose is public. Whether that also covers the app that Apple hands out (now including Tendril's Rust cryptography) was not found. Ask Apple or a lawyer before TestFlight or App Store submission |
+| Decided (2 January 2027) | `ITSAppUsesNonExemptEncryption` is `true` in `ios/project.yml` for 0.30.0 because Tendril (`ComputerLine`) uses standard, public cryptography in third-party Rust crates outside Apple's operating system. Not proprietary, so no US CCATS applies. Apple requires the French encryption declaration in App Store Connect only when the app is distributed on the App Store in France [4]; no documentation upload is required while France is not enabled |
+| Current distribution | TestFlight only. App Store availability is not set up, so France is not enabled. Before external beta review, create an App Encryption Declaration in App Store Connect with "available on French App Store" set to no and link it to the build, with no document upload |
+| If France is enabled later | Before enabling France on the App Store, file the ANSSI French encryption declaration and upload its attestation to App Encryption Documentation in App Store Connect. After Apple approves the declaration, put the App Store Connect code into `ITSEncryptionExportComplianceCode` in `ios/project.yml` for a later build |
+| Not settled | The law of the United States beyond Apple's question (including BIS export compliance and annual self-classification). Apple says that an app with exempt encryption may have to send a yearly report to the government [3]. It is due on 1 February for the year before [5]. Source code that anyone can get is outside these rules when its cryptography is standard [6], and the source of Caboose is public. Whether that also covers the app that Apple hands out (now including Tendril's Rust cryptography) was not found. This is not legal advice; ask Apple or a lawyer |
 
 Apple puts the responsibility for the answer on the maker of the app [7].
 
