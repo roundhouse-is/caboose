@@ -201,7 +201,7 @@ object FolderTool {
             else StepText.forModel((if (isHealth(w.folder)) (if (room < SMALL) HealthWords.FROM_HERE_SMALL else HealthWords.FROM_HERE) else "Answer from this alone, in one or two sentences.") + " Name where it comes from: the sender and the day of the mail, or that the user said it. Say so when an entry is not confirmed, not checked or undecided. If the answer is not in here, say that" +
             (if (search.isEmpty()) ", or call this again with words to search for in its mails" else "") + ". The folder is ${at(env)} and opens with a tap.")
         val left = room - head.length - foot.length
-        val found = if (search.isEmpty() || w.folder.isPeople) "" else FolderAsk.found(w, search.split(',', ';', ' '), left / 2)
+        val found = if (search.isEmpty() || w.folder.isPeople) "" else FolderAsk.found(w, search.split(',', ';', ' '), (left * 2 / 3).coerceAtLeast(0))
         val page = FolderAsk.page(w, left - found.length - 1, search, private)
         MailTaint.note(page + found)
         return head + page + (if (found.isEmpty()) (if (search.isEmpty() || w.folder.isPeople) "" else "\nNo mail in the folder has these words.") else "\n" + found) + foot
